@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild retained renderer sources without historical build-tree dependencies."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -9,10 +10,13 @@ import subprocess
 import sys
 import time
 
-from common import DEMO, FEATURE, ROOT, load, module, save, sha
+import caret
+from common import DEMO, FEATURE, HERE, ROOT, load, module, save, sha
 
 QT_COMMIT = 'b6a75270d23f4213f256a78ae7e2a2b80ff333eb'
 SKIA_COMMIT = '00227028b0c3cb3052432a456af2027a49e598b2'
+CARET_PATCH_SHA = '86eb75fbda77438619357c80673aef9cb69cff99ba4cd3d7b7a1219d888db226'
+CARET_SOURCE_SHA = '5103120c0025987678ed108c4bebfdbfb9aa157ef7c3b514b60c177188d172e8'
 MAX_SECONDS = 4 * 3600
 MAX_BYTES = 20 * 1024**3
 
@@ -133,7 +137,60 @@ class Preparation:
             raise ValueError('isolated SDK version mismatch')
         return sdk
 
-    def adapters(self, sdk):
+    def caret_stage(self):
+        stage = module('renderer_qt_stage', DEMO / 'stage.py')
+        stage.COMMIT = QT_COMMIT
+        prepared = self.output / f'prepared-caret-{self.offset:03}'
+        stage.stage(prepared)
+        receipt = prepared / 'demo-source.json'
+        identity = load(receipt)
+        if identity['commit'] != QT_COMMIT or identity['patchSha256'] != sha(DEMO / 'prepared-cursor.patch'):
+            raise ValueError('Qt preparation identity drift')
+        if any(sha(prepared / p) != h for p, h in identity['files'].items()):
+            raise ValueError('Qt preparation source drift')
+        patch = HERE / 'caret-geometry.patch'
+        if sha(patch) != CARET_PATCH_SHA:
+            raise ValueError('caret patch identity drift')
+        self.run(['git', 'apply', '--check', patch], prepared)
+        self.run(['git', 'apply', patch], prepared)
+        source = 'src/QMarkdown/private/formattedtext.cpp'
+        if sha(prepared / source) != CARET_SOURCE_SHA:
+            raise ValueError('caret staged-source identity drift')
+        identity['caretPatchSha256'] = CARET_PATCH_SHA
+        identity['files'][source] = CARET_SOURCE_SHA
+        receipt.write_text(json.dumps(identity, indent=2) + '\n')
+        return prepared
+
+    def check_adapter(self, role, kind, manifest, prefix=None):
+        self.check()
+        target = self.output / role / 'study-layout-check'
+        env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
+        if prefix:
+            plugins = prefix / 'plugins'
+            if not plugins.is_dir():
+                plugins = prefix / 'lib/qt6/plugins'
+            env.update(LD_DEBUG='libs', LD_LIBRARY_PATH=str(prefix / 'lib'), QT_PLUGIN_PATH=str(plugins),
+                       QT_QPA_PLATFORM_PLUGIN_PATH=str(plugins / 'platforms'))
+        result = subprocess.run([target, manifest], env=env, capture_output=True, timeout=120)
+        stem = self.output / f'{role}-{kind}'
+        stem.with_suffix('.jsonl').write_bytes(result.stdout)
+        stem.with_suffix('.stderr').write_bytes(result.stderr)
+        runtime = {}
+        if prefix:
+            initialized = [Path(p) for p in re.findall(r'calling init: (/[^\n]+)', result.stderr.decode())]
+            libraries = sorted({p.resolve() for p in initialized if p.name.startswith('libQt6')})
+            platform = {p.resolve() for p in initialized if p.name == 'libqoffscreen.so'}
+            expected_version = '6.8.0' if role == 'minimum' else '6.12.0'
+            if (not libraries or any(not p.is_relative_to(prefix / 'lib') for p in libraries)
+                    or prefix / 'lib' / f'libQt6Core.so.{expected_version}' not in libraries
+                    or platform != {(plugins / 'platforms/libqoffscreen.so').resolve()}):
+                raise ValueError(f'{role} checker did not load isolated Qt {expected_version} and offscreen plugin')
+            runtime = dict(version=expected_version, libraries=list(map(str, libraries)),
+                           platform=str(next(iter(platform))))
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+        return result.returncode, records, dict(checkerSha256=sha(target), **runtime)
+
+    def adapters(self, sdk, development):
         checkout = self.output / 'skia'
         provenance = load(FEATURE / 'evidence/boundary-experiment/build.json')
         revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=checkout, text=True).strip()
@@ -149,6 +206,7 @@ class Preparation:
             self.run(['git', 'diff', '--exit-code', 'HEAD', '--'], target)
         if subprocess.check_output([sdk / 'bin/qmake', '-query', 'QT_VERSION'], text=True).strip() != '6.8.0':
             raise ValueError('isolated SDK version mismatch')
+        prepared = self.caret_stage()
         generator = module('renderer_contract_generator', DEMO / 'scale-contract/prepare.py')
         generator.generate(self.output / 'source')
         cmake = self.output / 'source/CMakeLists.txt'
@@ -162,44 +220,58 @@ class Preparation:
             raise ValueError('fixture matrix drift')
         fonts = {name: sha(Path(name)) for name in data['fonts'].values()}
         save(self.output / 'fixtures.json', data)
-        checks = []
-        for role, version, prefix in [('minimum', '6.8.0', sdk), ('development', '6.12.0', Path('/usr'))]:
+        diagnostic_manifest = caret.manifest(data)
+        save(self.output / 'caret-fixtures.json', diagnostic_manifest)
+        prefixes = {'minimum': sdk, 'development': development}
+        for role, version in [('minimum', '6.8.0'), ('development', '6.12.0')]:
+            prefix = prefixes[role]
+            env = dict(os.environ, LD_LIBRARY_PATH=str(prefix / 'lib'))
             demo = self.output / ('demo-' + role)
-            self.run(['cmake', '-S', DEMO, '-B', demo, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-                      '-DPREPARED_STAGE=' + str(self.output / 'prepared'), '-DCMAKE_PREFIX_PATH=' + str(prefix)])
-            self.run(['cmake', '--build', demo, '--target', 'QMarkdown', '-j2'])
+            self.run(['cmake', '--fresh', '-S', DEMO, '-B', demo, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+                      '-DPREPARED_STAGE=' + str(prepared), '-DCMAKE_PREFIX_PATH=' + str(prefix)], env=env)
+            self.run(['cmake', '--build', demo, '--target', 'QMarkdown', '-j2'], env=env)
             build = self.output / role
-            self.run(['cmake', '-S', self.output / 'source', '-B', build, '-G', 'Ninja',
+            self.run(['cmake', '--fresh', '-S', self.output / 'source', '-B', build, '-G', 'Ninja',
                       '-DCMAKE_BUILD_TYPE=Release', '-DSTUDY_QT=ON', '-DEXPECTED_QT=' + version,
-                      '-DCMAKE_PREFIX_PATH=' + str(prefix), '-DPREPARED_STAGE=' + str(self.output / 'prepared'),
-                      '-DPREPARED_LIBRARY=' + str(demo / 'prepared/src/QMarkdown/libQMarkdown.so')])
-            self.run(['cmake', '--build', build, '-j2'])
+                      '-DCMAKE_PREFIX_PATH=' + str(prefix), '-DPREPARED_STAGE=' + str(prepared),
+                      '-DPREPARED_LIBRARY=' + str(demo / 'prepared/src/QMarkdown/libQMarkdown.so')], env=env)
+            self.run(['cmake', '--build', build, '-j2'], env=env)
         self.run(['cmake', '-S', self.output / 'source', '-B', self.output / 'skia-adapter',
                   '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DSKIA=' + str(self.output / 'skia')])
         self.run(['cmake', '--build', self.output / 'skia-adapter', '-j2'])
-        for role in ('minimum', 'development', 'skia-adapter'):
-            target = self.output / role / 'study-layout-check'
-            env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
-            result = subprocess.run([target, self.output / 'fixtures.json'], env=env,
-                                    capture_output=True, timeout=120)
-            (self.output / (role + '-layout.jsonl')).write_bytes(result.stdout)
-            (self.output / (role + '-layout.stderr')).write_bytes(result.stderr)
-            records = [__import__('json').loads(line) for line in result.stdout.splitlines()]
-            rows = [r for r in records if r.get('stage') == 'study-check']
-            expected_sources = {f['id']: next((b['text'] for b in f['blocks'] if b.get('text')), '')
-                                for f in data['fixtures']}
-            failed_inputs = [r['fixture'] for r in records if r.get('stage') == 'offline-input-check' and not r['passed']]
-            passed = not (result.returncode or len(rows) != 15 or any(
-                    not r['inverse'] or not r.get('contained', True) or
-                    r['forward'] != expected_sources.get(r['checkpoint']) or r['reverse'] != r['forward'] for r in rows))
-            checks.append(dict(role=role, fixtures=len(rows), passed=passed,
-                               exit=result.returncode, failedInputFixtures=failed_inputs))
-        save(self.output / 'offline-checks.json', dict(checks=checks, fonts=fonts))
-        if any(not r['passed'] for r in checks):
-            raise ValueError('offline preflight failed: ' + ', '.join(
-                r['role'] + ' ' + str(r['failedInputFixtures']) for r in checks if not r['passed']))
+        diagnostics = []
+        for role, prefix in prefixes.items():
+            code, records, runtime = self.check_adapter(role, 'caret', self.output / 'caret-fixtures.json', prefix)
+            results = caret.evaluate(diagnostic_manifest['fixtures'], records)
+            diagnostics.append(dict(role=role, exit=code, runtime=runtime, fixtures=results,
+                                    passed=code == 0 and all(r['passed'] for r in results)))
+        save(self.output / 'caret-checks.json', diagnostics)
 
-    def execute(self, adapters_only=False):
+        checks = []
+        expected_sources = {f['id']: next((b['text'] for b in f['blocks'] if b.get('text')), '')
+                            for f in data['fixtures']}
+        for role in ('minimum', 'development', 'skia-adapter'):
+            code, records, runtime = self.check_adapter(role, 'layout', self.output / 'fixtures.json',
+                                                        prefixes.get(role))
+            rows = [r for r in records if r.get('stage') == 'study-check']
+            inputs = [r for r in records if r.get('stage') == 'offline-input-check']
+            failed_inputs = [r['fixture'] for r in inputs if not r['passed']]
+            layout_passed = (sorted(r['checkpoint'] for r in rows) == sorted(expected_sources)
+                and all(r['inverse'] and r.get('contained', True) and
+                        r['forward'] == expected_sources[r['checkpoint']] and r['reverse'] == r['forward']
+                        for r in rows))
+            inputs_passed = (role not in prefixes or
+                             sorted(r['fixture'] for r in inputs) == sorted(expected_sources) and not failed_inputs)
+            checks.append(dict(role=role, fixtures=len(rows), eventFixtures=len(inputs),
+                               passed=code == 0 and layout_passed and inputs_passed, layoutPassed=layout_passed,
+                               exit=code, failedInputFixtures=failed_inputs, runtime=runtime))
+        save(self.output / 'offline-checks.json', dict(checks=checks, fonts=fonts))
+        failures = [r['role'] + ' caret' for r in diagnostics if not r['passed']]
+        failures += [r['role'] + ' layout/events ' + str(r['failedInputFixtures']) for r in checks if not r['passed']]
+        if failures:
+            raise ValueError('offline preflight failed: ' + ', '.join(failures))
+
+    def execute(self, development, adapters_only=False):
         result = dict(complete=False, graphicalLaunches=0)
         try:
             if adapters_only:
@@ -207,18 +279,15 @@ class Preparation:
                 source = self.output / 'source'
                 if source.exists():
                     source.rename(self.output / f'source-before-{self.offset:03}')
-                fixtures = self.output / 'fixtures.json'
-                if fixtures.exists():
-                    fixtures.rename(self.output / f'fixtures-before-{self.offset:03}.json')
-                checks = self.output / 'offline-checks.json'
-                if checks.exists():
-                    checks.rename(self.output / f'offline-checks-before-{self.offset:03}.json')
-                for path in self.output.glob('*-layout.*'):
-                    path.rename(path.with_name(f'before-{self.offset:03}-' + path.name))
+                for name in ('fixtures.json', 'offline-checks.json', 'caret-fixtures.json', 'caret-checks.json',
+                             '*-layout.*', '*-caret.*'):
+                    for path in self.output.glob(name):
+                        if not path.name.startswith('before-'):
+                            path.rename(path.with_name(f'before-{self.offset:03}-' + path.name))
             else:
                 self.sources()
                 sdk = self.sdk()
-            self.adapters(sdk)
+            self.adapters(sdk, development)
             self.check()
             result['complete'] = True
         except BaseException as exc:
@@ -234,5 +303,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--adapters-only', action='store_true')
+    parser.add_argument('--development-qt-prefix', type=Path, required=True)
     args = parser.parse_args()
-    Preparation(args.output.resolve()).execute(args.adapters_only)
+    Preparation(args.output.resolve()).execute(args.development_qt_prefix.resolve(), args.adapters_only)

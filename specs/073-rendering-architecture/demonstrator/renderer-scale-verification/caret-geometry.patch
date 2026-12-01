@@ -1,0 +1,42 @@
+--- a/src/QMarkdown/private/formattedtext.cpp
++++ b/src/QMarkdown/private/formattedtext.cpp
+@@ -505,4 +505,25 @@
+                 if (!m_layout->isValidCursorPosition(pos) || layoutText[pos] == QChar::LineSeparator) continue;
+                 qreal a = line.cursorToX(pos, QTextLine::Leading), b = line.cursorToX(pos, QTextLine::Trailing);
++                const int next = m_layout->nextCursorPosition(pos);
++                if (atoms[pos] < 0 && next < line.textStart() + line.textLength() && atoms[next] < 0) {
++                    const qreal split = line.cursorToX(next, QTextLine::Leading);
++                    if (qMin(a, b) < split && split < qMax(a, b)) {
++                        const int end = m_layout->nextCursorPosition(next);
++                        const auto currentRuns = line.glyphRuns(pos, next - pos);
++                        const auto followingRuns = line.glyphRuns(next, end - next);
++                        if (currentRuns.size() == 1 && followingRuns.size() == 1) {
++                            const auto &current = currentRuns.first();
++                            const auto &following = followingRuns.first();
++                            if (current.flags().testFlag(QGlyphRun::SplitLigature)
++                                && following.flags().testFlag(QGlyphRun::SplitLigature)
++                                && current.rawFont() == following.rawFont()
++                                && current.isRightToLeft() == following.isRightToLeft()
++                                && current.glyphIndexes().size() == 1
++                                && current.glyphIndexes() == following.glyphIndexes()
++                                && current.positions() == following.positions())
++                                b = split;
++                        }
++                    }
++                }
+                 // At a wrapped bidi boundary Qt can return the opposite run's
+                 // edge for both affinities. Recover the complete grapheme cell
+@@ -520,5 +541,12 @@
+             }
+             if (!m_padded && line.width() != originalWidth) line.setLineWidth(originalWidth);
+-            std::stable_sort(cells.begin(), cells.end(), [](const Cell &a, const Cell &b) { return a.rect.left() < b.rect.left(); });
++            auto isPlaceholder = [&](const Cell &cell) {
++                return atoms[cell.source] >= 0 && cell.rect.width() == 0;
++            };
++            std::stable_sort(cells.begin(), cells.end(), [&](const Cell &a, const Cell &b) {
++                if (a.rect.left() != b.rect.left()) return a.rect.left() < b.rect.left();
++                // Reserve the object width before positioning text that starts here.
++                return isPlaceholder(a) && !isPlaceholder(b);
++            });
+             return cells;
+         };

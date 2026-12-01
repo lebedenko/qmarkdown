@@ -57,7 +57,7 @@ places the ligature failure in cursor-edge selection and the RTL failure in
 overlapping layout geometry with painted-object precedence. Event dispatch
 did not introduce either observed difference.
 
-## Proposed correction for separate approval
+## Correction proposed at the time of diagnosis
 
 Derive ligature caret edges from the shaped cluster's internal caret stops
 and preserve the logical terminal stop when resolving the outer edge.
@@ -68,8 +68,8 @@ recorded width. Use the resulting geometry for the painted object and hit
 regions together. Confirm that the object interior maps to its source
 boundaries and the adjacent text retains a reachable caret edge of its own.
 Retain the existing 0.0001 coincident-edge tolerance and exact full-source
-expectations. The correction is proposed only. Both failures still block
-preflight.
+expectations. Both failures blocked preflight at the time of diagnosis. See the
+[approved correction and offline results](renderer-scale-caret-fix.md).
 
 ## Verification and reproduction
 

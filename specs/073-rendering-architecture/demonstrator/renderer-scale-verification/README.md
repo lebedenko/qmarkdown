@@ -2,7 +2,7 @@
 
 Sibling implementation of the [approved plan](../../renderer-scale-verification-protocol.md).
 Historical runners and shipping code are unchanged. Actual execution status and
-the current preflight blocker are in the [results](../../renderer-scale-verification-results.md).
+the preflight history are in the [results](../../renderer-scale-verification-results.md).
 The coordinator has offline tests; its graphical path is not qualified by a live run.
 
 ## Preparation and checks
@@ -16,10 +16,14 @@ clients or change output settings.
 
 ```sh
 python3 -m unittest discover -s specs/073-rendering-architecture/demonstrator/renderer-scale-verification -p 'test_*.py'
-python3 specs/073-rendering-architecture/demonstrator/renderer-scale-verification/prepare.py build-ci/073-renderer-scale-new
+python3 specs/073-rendering-architecture/demonstrator/renderer-scale-verification/prepare.py build-ci/073-renderer-scale-new \
+    --development-qt-prefix "$development_qt_prefix"
 ```
 
-Qt staging overrides only the historical staging module's commit in memory.
+Set `development_qt_prefix` to the exact Qt 6.12.0 installation prefix.
+Preparation regenerates the pinned Qt source with the existing preparation patch,
+then checks and applies the Feature 073 caret patch and verifies the resulting
+source hash. Both Qt checkers must load their own Qt libraries and offscreen plugin.
 Skia's normalized patch must reproduce all five retained source hashes; libraries
 and executables get new identities. The generated adapter requires exact SDL
 3.4.20. The installer pins remain aqtinstall 3.3.0 / py7zr 0.22.0. System packages
@@ -37,14 +41,15 @@ layout edge (0.0001 geometry tolerance). Full-source drags still require the exa
 fixture source in both directions. Expectations never come from cursorAt or the
 handler under test. Qt selection/native paths are restored after each block.
 
-The [caret diagnostics](../../renderer-scale-caret-diagnostics.md) provide a
-separate four-fixture manifest assembled from retained font and viewport settings,
-with reproduction commands and direct versus dispatched hit observations.
+The [caret correction record](../../renderer-scale-caret-fix.md) gives the
+offline reproduction commands. Preparation runs the four caret fixtures
+separately on Qt and requires exact terminal hits, full drags, the object's
+source boundaries and a reachable edge on the adjacent RTL cell. Both the
+caret checks and the fifteen-fixture matrix must pass for preparation to complete.
 
 ## Frozen graphical cohort
 
-Preparation must pass before freeze. The current failed preparation cannot enter
-this phase. A successful freeze records SDKs, source, fonts, binaries, possible
+Preparation must pass before freeze. A successful freeze records SDKs, source, fonts, binaries, possible
 dynamic libraries, the running runtime and the exact 50-attempt schedule. When
 compositor metadata is protected, use the existing tested read-only observer in
 a separate terminal and supply its fresh JSONL path:

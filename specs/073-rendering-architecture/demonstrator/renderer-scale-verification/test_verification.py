@@ -4,10 +4,49 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import caret
 import contract as c
 from common import DEMO, HERE, module
 from instrument import generate
 from prepare import MAX_BYTES, MAX_SECONDS, Preparation
+
+
+class CaretTests(unittest.TestCase):
+    def observations(self, name):
+        fixture = next(f for f in caret.manifest({})['fixtures'] if f['id'] == name)
+        block, = fixture['blocks']
+        cells = [dict(start=i, end=i + 1, width=48 if i == 2 and block['objects'] else 10,
+                      rtl=name == 'rtl-object' and i < 2) for i in range(len(block['text']))]
+        tests = [dict(kind='hit', block=0, expected=offset, actual=offset, allowed=[offset])
+                 for c in cells for offset in ([c['end'], c['start']] if c['rtl'] else [c['start'], c['end']])]
+        tests += [dict(kind=kind, actual=block['text']) for kind in ('source-forward', 'source-reverse')]
+        records = [dict(stage='study-check', checkpoint=name, geometry=[dict(cells=cells)]),
+                   dict(stage='offline-input-check', fixture=name, passed=True, tests=tests)]
+        return fixture, records, tests
+
+    def test_coincident_allowance_cannot_mask_terminal_hit_or_partial_drag(self):
+        fixture, records, tests = self.observations('terminal-fl')
+        self.assertTrue(caret.evaluate([fixture], records)[0]['passed'])
+        tests[3].update(actual=1, allowed=[1, 2])
+        tests[-1]['actual'] = 'f'
+        result, = caret.evaluate([fixture], records)
+        self.assertFalse(result['passed'])
+        self.assertFalse(result['checks']['terminal'])
+        self.assertFalse(result['checks']['source-reverse'])
+
+    def test_object_boundaries_and_adjacent_text_each_require_dispatched_hits(self):
+        fixture, records, tests = self.observations('rtl-object')
+        self.assertTrue(caret.evaluate([fixture], records)[0]['passed'])
+        tests[3]['actual'] = 2
+        tests[4]['actual'] = 3
+        result, = caret.evaluate([fixture], records)
+        self.assertFalse(result['passed'])
+        self.assertFalse(result['checks']['objectBoundaries'])
+        self.assertFalse(result['checks']['adjacentRtlEdge'])
+
+    def test_absent_event_receipt_fails(self):
+        fixture, records, _ = self.observations('ltr-object')
+        self.assertFalse(caret.evaluate([fixture], records[:1])[0]['passed'])
 
 
 class ContractTests(unittest.TestCase):

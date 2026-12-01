@@ -1,8 +1,9 @@
 # Current-runtime renderer verification results
 
-Date: 2026-11-17. Status: **blocked by offline source/input preflight**.
+2026-11-17 status: **blocked by offline source/input preflight**.
 Approval: [owner-approved requirements, design and tasks](renderer-scale-verification-protocol.md).
 The [offscreen follow-up](renderer-scale-caret-diagnostics.md) was verified on 2026-12-01.
+See the [caret correction record](renderer-scale-caret-fix.md) for the later preflight.
 
 The sibling [harness](demonstrator/renderer-scale-verification/README.md), reproducible
 preparation, generated event/resource instrumentation, coordinator and reporting
