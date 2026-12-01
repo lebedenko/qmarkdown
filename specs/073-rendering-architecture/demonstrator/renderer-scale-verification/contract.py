@@ -85,11 +85,14 @@ def checkpoint(rows, label, scale, previous=None):
         resource.get('buffer') == expected and end.get('buffer') == expected and
         mapping.get('density') == scale and mapping.get('zoom') == 1 and mapping.get('scroll') == 0) else 'failed'
     identity = resource.get('identity')
-    if not isinstance(identity, dict) or any(identity.get(k) in (None, '', 0, '0') for k in ('window', 'surface', 'context', 'device')):
-        raise ValueError('missing native resource identities')
-    if previous and identity != previous['identity']:
+    prior = previous.get('identity') if previous else None
+    keys = ('window', 'surface', 'context', 'device')
+    missing = (None, '', 0, '0')
+    current = {k: identity[k] for k in keys if isinstance(identity, dict) and identity.get(k) not in missing}
+    earlier = {k: prior[k] for k in keys if isinstance(prior, dict) and prior.get(k) not in missing}
+    if any(current[k] != earlier[k] for k in current.keys() & earlier.keys()):
         result['resourceContinuity'] = 'failed'
-    else:
+    elif len(current) == len(keys) and (previous is None or len(earlier) == len(keys)):
         result['resourceContinuity'] = 'passed'
     tests = inputs.get('tests')
     if not isinstance(tests, list) or not tests:

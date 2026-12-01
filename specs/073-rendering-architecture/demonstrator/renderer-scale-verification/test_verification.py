@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import contract as c
@@ -87,14 +88,17 @@ class ContractTests(unittest.TestCase):
         rows = self.receipt();rows[2]['tests'][0]['actual'] = 'wrong'
         self.assertEqual(c.checkpoint(rows, 'test', 1.25)['inputSource'], 'failed')
 
-    def test_malformed_and_reordered(self):
+    def test_reordered_evidence_is_rejected(self):
         rows = self.receipt();rows.reverse()
         with self.assertRaises(ValueError):
             c.checkpoint(rows, 'test', 1.25)
+
+    def test_missing_native_identity_is_incomplete(self):
         for key in ('context', 'device'):
             rows = self.receipt();del rows[1]['identity'][key]
-            with self.assertRaises(ValueError):
-                c.checkpoint(rows, 'test', 1.25)
+            gates = c.checkpoint(rows, 'test', 1.25)
+            self.assertEqual(gates['resourceContinuity'], 'incomplete')
+            self.assertEqual(gates['inputSource'], 'passed')
 
     def test_shutdown_does_not_discard_preexit_pass(self):
         result = c.aggregate([c.checkpoint(self.receipt(), 'test', 1.25)], -9, False)
@@ -149,6 +153,107 @@ class ContractTests(unittest.TestCase):
             self.assertTrue(runner.pixels_equal(left, right))
             Image.new('RGB', (3, 3), 'black').save(right)
             self.assertFalse(runner.pixels_equal(left, right))
+
+    def test_checkpoint_capture_evidence(self):
+        absent = None
+        for kind, post, pre, fresh, repeat, expected in (
+                ('fresh', 'white', 'white', absent, absent, 'passed'),
+                ('fresh', 'white', 'white', 'black', 'black', 'passed'),
+                ('fresh', 'white', absent, absent, absent, 'incomplete'),
+                ('fresh', absent, 'white', absent, absent, 'incomplete'),
+                ('persistent', 'white', 'white', absent, absent, 'incomplete'),
+                ('persistent', 'white', 'white', 'missing', absent, 'incomplete'),
+                ('persistent', 'white', 'white', 'white', 'missing', 'incomplete'),
+                ('persistent', 'white', 'white', 'white', 'white', 'passed'),
+                ('persistent', 'white', absent, 'black', absent, 'failed'),
+                ('persistent', 'white', 'black', 'white', absent, 'failed'),
+                ('persistent', 'white', 'white', absent, 'black', 'failed')):
+            with self.subTest(kind=kind, post=post, pre=pre, fresh=fresh, repeat=repeat):
+                gates, _ = self.observe(kind=kind, post=post, pre=pre, fresh=fresh, repeat=repeat)
+                self.assertEqual(gates['renderingEquality'], expected)
+                self.assertEqual(gates['resourceContinuity'], 'passed')
+                self.assertEqual(gates['inputSource'], 'passed')
+
+    wire = ('wl_output@8.name("DP-1")\nwl_surface@12.enter(wl_output@8)\n'
+            'wp_fractional_scale_v1@15.preferred_scale(150)\n')
+    creation = 'wl_compositor@3.create_surface(new id wl_surface@12)\n'
+
+    def observe(self, kind='fresh', post='white', pre='white', fresh=None, repeat=None,
+                wire=None, prior=None, native_changed=False, index=0):
+        from PIL import Image
+        from common import save
+        runner = module('verification_runner_checkpoint_test', HERE / 'run.py')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+
+            def capture(name, color):
+                path = root / name
+                if color not in (None, 'missing'):
+                    Image.new('RGB', (3, 3), color).save(path)
+                return path
+
+            label = f'point-{index}'
+            capture(f'checkpoint-pre-{label}.png', pre)
+            capture(f'checkpoint-{label}.png', post)
+            reference = capture('fresh.png', fresh) if fresh is not None else None
+            repeats = {1.25: capture('repeat.png', repeat)} if repeat is not None else {}
+            save(root / 'fixtures.json', dict(fixtures=[dict(id='document', blocks=[dict(text='x')])]))
+            (root / 'wayland.log').write_text(self.creation + self.wire if wire is None else wire)
+            rows = self.receipt()
+            rows[-1]['id'] = rows[-2]['id'] = label
+            rows[-2]['tests'] = [dict(kind='hit', block=0, actual=i, expected=i) for i in (0, 1)]
+            rows[-2]['tests'] += [dict(kind='source-' + direction, block=0, actual='x', expected='x')
+                                  for direction in ('forward', 'reverse')]
+            identity = rows[1]['identity'].copy()
+            if native_changed:
+                rows[1]['identity']['device'] = 5
+            previous = (dict(generation=1, scale=1.25, identity=identity, wireSurfaces=prior)
+                        if prior is not None else None)
+            client = SimpleNamespace(folder=root, frozen=dict(build=str(root)), rows=rows,
+                                     attempt=dict(kind=kind), command=lambda *_: None,
+                                     loaded_identity=lambda: {})
+            state, next_previous = runner.observe_checkpoint(client, index, 1.25, previous, reference, repeats)
+            return state['gates'], next_previous
+
+    def test_checkpoint_surface_evidence(self):
+        complete = self.creation + self.wire
+        xdg = complete.replace('wl_output@8.name("DP-1")',
+            'get_xdg_output(new id zxdg_output_v1@9, wl_output@8)\nzxdg_output_v1@9.name("DP-1")')
+        for wire, prior, changed, density, continuity in (
+                ('', None, False, 'incomplete', 'incomplete'),
+                ('wp_fractional_scale_v1@15.preferred_scale(150)', None, False, 'incomplete', 'incomplete'),
+                (complete.replace('DP-1', 'DP-2'), None, False, 'failed', 'failed'),
+                (complete + 'wl_output@8.name("DP-2")', None, False, 'failed', 'failed'),
+                (complete.replace('wl_output@8.name("DP-1")', ''), None, False, 'incomplete', 'incomplete'),
+                (self.wire, None, False, 'passed', 'incomplete'),
+                (xdg, None, False, 'passed', 'passed'),
+                (xdg + 'wl_output@8.name("DP-2")', None, False, 'failed', 'failed'),
+                (complete.split('wp_fractional_scale')[0], None, False, 'incomplete', 'passed'),
+                (complete.replace('preferred_scale(150)', 'preferred_scale(120)'), None, False, 'failed', 'passed'),
+                (complete, [], False, 'passed', 'incomplete'),
+                ('', ['12'], False, 'incomplete', 'incomplete'),
+                (complete, ['12'], False, 'passed', 'passed'),
+                (complete, ['10'], False, 'passed', 'failed'),
+                (complete + self.creation, ['12'], False, 'passed', 'failed'),
+                (complete + 'wl_surface@12.destroy()', ['12'], False, 'passed', 'failed'),
+                ('', [], True, 'incomplete', 'failed')):
+            with self.subTest(wire=wire, prior=prior, changed=changed):
+                transition = prior is not None
+                gates, _ = self.observe(wire=wire, prior=prior, native_changed=changed,
+                    index=int(transition), kind='persistent' if transition else 'fresh', fresh='white')
+                self.assertEqual(gates['physicalSizing'], 'passed')
+                self.assertEqual(gates['renderingEquality'], 'passed')
+                self.assertEqual(gates['inputSource'], 'passed')
+                self.assertEqual(gates['rasterDensity'], density)
+                self.assertEqual(gates['resourceContinuity'], continuity)
+
+    def test_checkpoint_requires_prior_observation_and_repeat_capture(self):
+        gates, _ = self.observe(kind='persistent', fresh='white', index=1)
+        self.assertEqual(gates['resourceContinuity'], 'incomplete')
+        self.assertEqual(gates['renderingEquality'], 'passed')
+        gates, _ = self.observe(kind='persistent', fresh='white', index=4, prior=['12'])
+        self.assertEqual(gates['resourceContinuity'], 'passed')
+        self.assertEqual(gates['renderingEquality'], 'incomplete')
 
     def test_complete_restoration_and_wrong_output(self):
         runner = module('verification_runner_restore_test', HERE / 'run.py')

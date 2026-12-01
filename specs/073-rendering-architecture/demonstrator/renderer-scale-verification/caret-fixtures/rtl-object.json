@@ -1,0 +1,10 @@
+[
+  {"id": "rtl-object", "width": 240, "blocks": [{
+    "text": "ש X", "spans": [],
+    "objects": [{"start": 2, "length": 1, "width": 48, "ascent": 28, "descent": 8}]
+  }]},
+  {"id": "ltr-object", "width": 240, "blocks": [{
+    "text": "a X b", "spans": [],
+    "objects": [{"start": 2, "length": 1, "width": 48, "ascent": 28, "descent": 8}]
+  }]}
+]

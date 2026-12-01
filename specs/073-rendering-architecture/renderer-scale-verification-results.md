@@ -2,6 +2,7 @@
 
 Date: 2026-11-17. Status: **blocked by offline source/input preflight**.
 Approval: [owner-approved requirements, design and tasks](renderer-scale-verification-protocol.md).
+The [offscreen follow-up](renderer-scale-caret-diagnostics.md) was verified on 2026-12-01.
 
 The sibling [harness](demonstrator/renderer-scale-verification/README.md), reproducible
 preparation, generated event/resource instrumentation, coordinator and reporting

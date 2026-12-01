@@ -13,7 +13,7 @@ import time
 from PIL import Image
 
 from common import DEMO, HERE, load, module, save, sha
-from contract import GATES, aggregate, checkpoint, reserve, schedule, validate_inputs
+from contract import GATES, TRANSITIONS, aggregate, checkpoint, reserve, schedule, validate_inputs
 from prepare import MAX_BYTES, allocated
 
 diagnosis = module('diagnosis', DEMO / 'fractional-scale-diagnosis/diagnosis.py')
@@ -202,6 +202,68 @@ class Client:
                     peakRSS=self.peak, errors=self.errors)
 
 
+def observe_wire(raw):
+    names, bindings = {}, {}
+    conflict = False
+
+    def bind(table, key, value):
+        nonlocal conflict
+        conflict |= table.setdefault(key, value) != value
+
+    for xdg, output in re.findall(
+            r'get_xdg_output\(new id zxdg_output_v1[@#](\d+), wl_output[@#](\d+)\)', raw):
+        bind(bindings, xdg, output)
+    for output, name in re.findall(r'wl_output[@#](\d+)\.name\("([^"]+)"\)', raw):
+        bind(names, output, name)
+    unbound_names = []
+    for xdg, name in re.findall(r'zxdg_output_v1[@#](\d+)\.name\("([^"]+)"\)', raw):
+        if xdg in bindings:
+            bind(names, bindings[xdg], name)
+        else:
+            unbound_names.append(xdg)
+
+    enters = re.findall(r'wl_surface[@#](\d+)\.enter\(wl_output[@#](\d+)\)', raw)
+    associated = {surface for surface, output in enters if names.get(output) == 'DP-1'}
+    if conflict or any(output in names and names[output] != 'DP-1' for _, output in enters):
+        association = 'failed'
+    elif unbound_names or not enters or any(output not in names for _, output in enters):
+        association = 'incomplete'
+    else:
+        association = 'passed'
+    return dict(outputNames=names, xdgOutputBindings=bindings, surfaceEnters=enters,
+        outputAssociation=association, associatedSurfaces=sorted(associated), unboundOutputNames=unbound_names,
+        fractionalScale120ths=[int(n) for n in re.findall(
+            r'wp_fractional_scale_v1[@#]\d+\.preferred_scale\((\d+)\)', raw)],
+        viewportDestinations=re.findall(r'wp_viewport[@#]\d+\.set_destination\((\d+), (\d+)\)', raw),
+        bufferScales=re.findall(r'wl_surface[@#]\d+\.set_buffer_scale\((\d+)\)', raw))
+
+
+def observe_surface_lifetime(raw, wire, previous, transition, native):
+    surfaces = set(wire['associatedSurfaces'])
+    prior = set(previous.get('wireSurfaces', ())) if previous else set()
+    creations = re.findall(r'create_surface\(new id wl_surface[@#](\d+)\)', raw)
+    destroyed = set(re.findall(r'wl_surface[@#](\d+)\.destroy\(\)', raw))
+    observed = {surface for surface, _ in wire['surfaceEnters']} | prior
+    association = wire['outputAssociation']
+    if (native == 'failed' or association == 'failed' or len(surfaces) > 1 or
+            (prior and surfaces and prior != surfaces) or destroyed & observed or
+            any(creations.count(surface) > 1 for surface in observed)):
+        return 'failed'
+    if (native == 'incomplete' or association == 'incomplete' or
+            (transition and not prior) or any(surface not in creations for surface in surfaces)):
+        return 'incomplete'
+    return 'passed'
+
+
+def compare_capture(path, reference):
+    if reference is None:
+        return None
+    try:
+        return pixels_equal(path, reference)
+    except FileNotFoundError:
+        return None
+
+
 def observe_checkpoint(client, index, scale, previous, reference, repeats):
     label = f'point-{index}'
     # The preliminary capture establishes the current generation before event injection.
@@ -218,34 +280,40 @@ def observe_checkpoint(client, index, scale, previous, reference, repeats):
     if not validate_inputs(inputs, fixture):
         gates['inputSource'] = 'failed'
     path = client.folder / ('checkpoint-' + label + '.png')
-    gates['renderingEquality'] = 'passed' if pixels_equal(path, before_input) else 'failed'
-    if reference is not None and reference.exists():
-        gates['renderingEquality'] = 'passed' if pixels_equal(path, reference) and pixels_equal(path, before_input) else 'failed'
-    if scale in repeats:
-        repeated = pixels_equal(path, repeats[scale])
-        if not repeated:
-            gates['renderingEquality'] = 'failed'
-    else:
-        repeated = None
-    repeats[scale] = path
-    wire = study.protocol_output((client.folder / 'wayland.log').read_text(errors='replace'))
-    if not wire['fractionalScale120ths'] or wire['fractionalScale120ths'][-1] != round(scale * 120):
+    persistent = client.attempt['kind'] == 'persistent'
+    comparisons = [compare_capture(path, before_input)]
+    if persistent:
+        comparisons.append(compare_capture(path, reference))
+    repeated = None
+    if persistent and (scale in repeats or scale in TRANSITIONS[:index]):
+        repeated = compare_capture(path, repeats.get(scale))
+        comparisons.append(repeated)
+    repeats.setdefault(scale, path)
+    gates['renderingEquality'] = ('failed' if False in comparisons else
+                                  'incomplete' if None in comparisons else 'passed')
+
+    try:
+        raw = (client.folder / 'wayland.log').read_text(errors='replace')
+    except FileNotFoundError:
+        raw = ''
+    wire = observe_wire(raw)
+    association = wire['outputAssociation']
+    if association == 'failed':
         gates['rasterDensity'] = 'failed'
-    surfaces = {surface for surface, _ in wire['surfaceEnters']}
-    raw = (client.folder / 'wayland.log').read_text(errors='replace')
-    for surface in surfaces:
-        creations = re.findall(r'create_surface\(new id wl_surface[@#]' + re.escape(surface) + r'\)', raw)
-        destructions = re.findall(r'wl_surface[@#]' + re.escape(surface) + r'\.destroy\(\)', raw)
-        if len(creations) != 1 or destructions:
-            gates['resourceContinuity'] = 'failed'
-    if previous and surfaces != set(previous['wireSurfaces']):
-        gates['resourceContinuity'] = 'failed'
+    elif gates['rasterDensity'] != 'failed':
+        scales = wire['fractionalScale120ths']
+        if association == 'incomplete' or not scales:
+            gates['rasterDensity'] = 'incomplete'
+        elif scales[-1] != round(scale * 120):
+            gates['rasterDensity'] = 'failed'
+    gates['resourceContinuity'] = observe_surface_lifetime(
+        raw, wire, previous, persistent and index > 0, gates['resourceContinuity'])
     state = dict(label=label, scale=scale, gates=gates, mapping=mapping, resource=resource,
-                 inputTests=inputs, wire=wire, captureSha256=sha(path), repeatedPixels=repeated,
-                 loadedIdentity=client.loaded_identity())
+                 inputTests=inputs, wire=wire, captureSha256=sha(path) if path.is_file() else None,
+                 repeatedPixels=repeated, loadedIdentity=client.loaded_identity())
     save(client.folder / (label + '.json'), state)
     next_previous = dict(generation=mapping['generation'], scale=scale,
-                         identity=resource['identity'], wireSurfaces=sorted(surfaces))
+                         identity=resource.get('identity'), wireSurfaces=wire['associatedSurfaces'])
     return state, next_previous
 
 

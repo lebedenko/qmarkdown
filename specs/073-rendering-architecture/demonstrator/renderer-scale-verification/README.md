@@ -37,6 +37,10 @@ layout edge (0.0001 geometry tolerance). Full-source drags still require the exa
 fixture source in both directions. Expectations never come from cursorAt or the
 handler under test. Qt selection/native paths are restored after each block.
 
+The [caret diagnostics](../../renderer-scale-caret-diagnostics.md) provide a
+separate four-fixture manifest assembled from retained font and viewport settings,
+with reproduction commands and direct versus dispatched hit observations.
+
 ## Frozen graphical cohort
 
 Preparation must pass before freeze. The current failed preparation cannot enter

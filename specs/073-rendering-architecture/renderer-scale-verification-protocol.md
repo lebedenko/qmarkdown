@@ -57,3 +57,30 @@ approved plan. This authorizes the requirements, design, tasks, dependency
 preparation and automatic output changes above. No graphical attempt may start
 until preparation and instrumentation gates pass. Historical results and the
 existing uncommitted diagnosis continuation remain intact.
+
+
+## Approved offscreen follow-up
+
+On 2026-12-01 the owner requested implementation of the supplied approved
+follow-up plan. Its scope is the standalone coordinator, regression tests
+through `observe_checkpoint`, and two offscreen caret diagnostics with passing
+controls. The original fifteen-fixture manifest and its input contract remain
+the preflight gate.
+
+Fresh controls require their own pre- and post-input captures. Persistent
+checkpoints also require the matching configuration-and-scale fresh reference
+and the first capture on repeat visits. Missing comparisons are incomplete.
+Any observed pixel difference fails the gate.
+
+Resource continuity requires a DP-1 association, surface creation and native
+identity evidence, plus a prior observed surface on persistent transitions.
+Missing evidence is incomplete. Observed replacement, duplicate creation,
+destruction, native identity change, or wrong or conflicting output association
+fails the gate. Wire-dependent raster density requires a confirmed output
+association. Independent checkpoint observations remain available when another
+gate lacks evidence.
+
+Run the focused tests first, then the existing offscreen preflight on both Qt
+versions and Skia, followed by `task check` and `git diff --check`. Record the
+caret evidence and a proposed correction for separate approval. The 50-attempt
+cohort stays pending until the complete offline preflight passes.
