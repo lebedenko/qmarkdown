@@ -15,6 +15,7 @@ from PIL import Image
 from common import DEMO, HERE, load, module, save, sha
 from contract import GATES, TRANSITIONS, aggregate, checkpoint, reserve, schedule, validate_inputs
 from prepare import MAX_BYTES, allocated
+from readiness import build_inputs, qt_dependencies, qt_environment, verify_qt_paths, verify_receipts
 
 diagnosis = module('diagnosis', DEMO / 'fractional-scale-diagnosis/diagnosis.py')
 runtime = module('renderer_runtime', DEMO / 'fractional-scale-diagnosis/run.py')
@@ -54,43 +55,68 @@ def change_scale(original, scale):
         raise Fatal('unreliable sole-output identity')
     enabled[0]['scale'] = scale
     # Reuse the tested atomic complete-output writer and read-back verifier.
-    runtime.restore(changed)
+    try:
+        runtime.restore(changed)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise Fatal('could not apply and verify the desktop scale') from exc
     return changed
 
 
-def freeze(build, directory, snapshot):
-    preparation = load(build / 'preparation-result.json')
-    if preparation.get('complete') is not True:
-        raise ValueError('preparation incomplete')
-    offline = load(build / 'offline-checks.json')
-    if len(offline['checks']) != 3 or any(r.get('fixtures') != 15 or r.get('passed') is not True for r in offline['checks']):
-        raise ValueError('offline layout gates incomplete')
+def read_outputs():
+    try:
+        return runtime.outputs()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise Fatal('could not read live output configuration') from exc
+
+
+def readiness(build):
+    fonts = verify_receipts(build)
+    stage, prefixes = build_inputs(build)
     if not all('input-check' in (build / 'source' / name).read_text() for name in ('qt.cpp', 'native.cpp')):
         raise ValueError('event instrumentation absent')
+    return fonts, stage, prefixes, qt_dependencies(build, prefixes)
+
+
+def freeze(build, directory, snapshot):
     if directory.exists():
         raise ValueError('freeze destination must be new; attempts cannot be retried')
+    fonts, stage, prefixes, dependencies = readiness(build)
     runtime.RUNTIME_SNAPSHOT = snapshot
-    original = runtime.outputs()
-    study.output_scale(original, next(r['scale'] for r in original if r.get('enabled')))
-    binaries = sorted({executable(build, r['config']) for r in schedule()})
+    original = read_outputs()
+    enabled = [r for r in original if r.get('enabled')]
+    if [r['name'] for r in enabled] != ['DP-1']:
+        raise Fatal('DP-1 must be the sole enabled output')
+    study.output_scale(original, enabled[0]['scale'])
+    attempts = schedule()
+    binaries = sorted({executable(build, r['config']) for r in attempts})
     inventories = {str(p): runtime.inventory(p) for p in binaries}
     paths = set()
-    for root in (HERE, build / 'source', build / 'prepared', build / 'Qt', build / 'skia'):
+    for root in (HERE, build / 'source', stage, *prefixes.values(), build / 'skia'):
         paths.update(p.resolve() for p in root.rglob('*') if p.is_file() and
                      '__pycache__' not in p.parts and '.git' not in p.parts)
     paths.update(binaries)
-    paths.update(build / name for name in ('fixtures.json', 'offline-checks.json', 'source-provenance.json', 'preparation-result.json'))
-    paths.update(Path(p) for p in offline['fonts'])
+    paths.update(build / name for name in ('fixtures.json', 'caret-fixtures.json', 'offline-checks.json',
+                                          'caret-checks.json', 'source-provenance.json', 'preparation-result.json'))
+    for role in prefixes:
+        paths.update(build / subdir / 'CMakeCache.txt' for subdir in (role, 'demo-' + role))
+    for checks in dependencies.values():
+        for file, linked in checks.items():
+            paths.add(Path(file).resolve())
+            paths.update(Path(p).resolve() for p in linked)
+    paths.update(map(Path, fonts))
     # Freeze possible dynamic libraries before any client. A loaded, unfrozen library stops the cohort.
     for root in (Path('/usr/lib'), build):
         paths.update(p.resolve() for p in root.rglob('*.so*') if p.is_file())
     paths.update(Path(p) for value in inventories.values() for p in value['hashes'])
     identities = {str(p): sha(p) for p in sorted(paths)}
     directory.mkdir(parents=True)
+    schedule_path = directory / 'schedule.json'
+    save(schedule_path, attempts)
     save(directory / 'frozen.json', dict(build=str(build), original=original, inventories=inventories,
          identities=identities, runtimeSnapshot=str(snapshot) if snapshot else None,
+         preparedStage=str(stage), qtPrefixes={role: str(prefix) for role, prefix in prefixes.items()},
+         qtDependencies=dependencies, scheduleSha256=sha(schedule_path),
          maxLaunches=50, graphicalSeconds=7200, fixture='document'))
-    save(directory / 'schedule.json', schedule())
     print('Frozen 50 attempts; no graphical clients launched.', flush=True)
 
 
@@ -99,7 +125,11 @@ def verify_frozen(frozen):
         if diagnosis.cached_sha(Path(path)) != expected:
             raise Fatal('frozen identity changed: ' + path)
     for binary, identity in frozen['inventories'].items():
-        if not runtime.same_identity(runtime.inventory(Path(binary)), identity):
+        try:
+            current = runtime.inventory(Path(binary))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            raise Fatal('could not verify running compositor/GPU/library identity') from exc
+        if not runtime.same_identity(current, identity):
             raise Fatal('running compositor/GPU/library identity drift')
 
 
@@ -117,7 +147,10 @@ class Client:
         argv = [str(executable(build, config)), str(build / 'fixtures.json'), 'document',
                 config['api'] if config['renderer'] == 'skia' else config['renderer'],
                 str(folder), '--scale-live', '--motion-replay']
-        self.process = subprocess.Popen(argv, env=study.environment(config), stdin=subprocess.PIPE,
+        env = study.environment(config)
+        if config.get('qt'):
+            env = qt_environment(env, Path(frozen['qtPrefixes'][config['role']]))
+        self.process = subprocess.Popen(argv, env=env, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=self.err, start_new_session=True)
         os.set_blocking(self.process.stdout.fileno(), False)
         save(folder / 'launch.json', dict(pid=self.process.pid, argv=argv))
@@ -166,10 +199,26 @@ class Client:
         while time.monotonic() < until:
             self.pump();time.sleep(.01)
 
-    def loaded_identity(self):
+    def loaded_identity(self, evidence_path=None):
         observation = runtime.mapped_runtime(self.process.pid)
+        if evidence_path is not None:
+            save(evidence_path, observation)
+        config = self.attempt['config']
+        if config.get('qt'):
+            try:
+                verify_qt_paths(observation['hashes'], Path(self.frozen['qtPrefixes'][config['role']]),
+                                config['qt'], require_platform=True)
+            except ValueError as exc:
+                raise Fatal(str(exc)) from exc
+        code = set()
+        for line in observation['maps'].splitlines():
+            fields = line.split(maxsplit=5)
+            if len(fields) == 6 and fields[5].startswith('/') and diagnosis.is_file_code(fields[1], fields[5]):
+                code.add(fields[5])
         for path, digest in observation['hashes'].items():
-            if self.frozen['identities'].get(str(Path(path).resolve())) != digest:
+            expected = self.frozen['identities'].get(str(Path(path).resolve()))
+            # Retain incidental data mappings such as glibc locale files in the raw observation.
+            if (expected is not None or path in code) and expected != digest:
                 raise Fatal('client mapped an unfrozen or changed file: ' + path)
         return observation
 
@@ -319,25 +368,27 @@ def observe_checkpoint(client, index, scale, previous, reference, repeats):
 
 def execute(directory):
     frozen = load(directory / 'frozen.json')
-    if load(directory / 'schedule.json') != schedule():
+    schedule_path = directory / 'schedule.json'
+    attempts = load(schedule_path)
+    if sha(schedule_path) != frozen['scheduleSha256'] or attempts != schedule():
         raise Fatal('frozen schedule drift')
     runtime.RUNTIME_SNAPSHOT = Path(frozen['runtimeSnapshot']) if frozen['runtimeSnapshot'] else None
     if events(directory):
         raise RuntimeError('cohort has already started; no automatic resume or retries')
     verify_frozen(frozen)
     original, build = frozen['original'], Path(frozen['build'])
-    if diagnosis.canonical(runtime.outputs()) != diagnosis.canonical(original):
+    if diagnosis.canonical(read_outputs()) != diagnosis.canonical(original):
         raise Fatal('output configuration changed since freeze')
     start = time.monotonic()
     references = {}
     journal = directory / 'journal.jsonl'
-    for attempt in schedule():
+    for attempt in attempts:
         client = None;states = [];errors = [];facts = dict(exit=None)
         folder = directory / attempt['id'];folder.mkdir()
         try:
             if allocated(build) + allocated(directory) >= MAX_BYTES:
                 raise Fatal('20 GiB new artifact budget exhausted')
-            if diagnosis.canonical(runtime.outputs()) != diagnosis.canonical(original):
+            if diagnosis.canonical(read_outputs()) != diagnosis.canonical(original):
                 raise Fatal('original output configuration drift between attempts')
             verify_frozen(frozen)
             change_scale(original, attempt['scales'][0])
@@ -350,13 +401,14 @@ def execute(directory):
             if ready.get('platform') != 'wayland' or ready.get('api') != expected_api or (
                     config.get('qt') and ready.get('qt') != config['qt']):
                 raise Fatal('wrong client runtime/toolkit/API identity')
+            client.loaded_identity(folder / 'ready-runtime.json')
             previous = None;repeats = {}
             for index, scale in enumerate(attempt['scales']):
                 changed = change_scale(original, scale)
                 append(journal, dict(event='output-verified', id=attempt['id'], checkpoint=index,
                                      scale=scale, configuration=changed))
                 client.converge()
-                if diagnosis.canonical(runtime.outputs()) != diagnosis.canonical(changed):
+                if diagnosis.canonical(read_outputs()) != diagnosis.canonical(changed):
                     raise Fatal('display loss or output drift at checkpoint')
                 verify_frozen(frozen)
                 key = (config['id'], scale)
@@ -411,7 +463,7 @@ def execute(directory):
                                      elapsed=time.monotonic() - start))
         print(attempt['id'], attempt['config']['id'], gates, errors, flush=True)
     save(directory / 'complete.json', dict(reservations=50,
-         launches=sum((directory / r['id'] / 'launch.json').exists() for r in schedule()),
+         launches=sum((directory / r['id'] / 'launch.json').exists() for r in attempts),
          seconds=time.monotonic() - start))
 
 
@@ -419,7 +471,7 @@ def main():
     if os.geteuid() == 0:
         raise RuntimeError('renderer clients must run as the ordinary desktop user')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('freeze', 'run'))
+    parser.add_argument('action', choices=('readiness', 'freeze', 'run'))
     parser.add_argument('directory', type=Path)
     parser.add_argument('--build', type=Path)
     parser.add_argument('--runtime-snapshot', type=Path)
@@ -428,7 +480,11 @@ def main():
         raise KeyboardInterrupt('signal ' + str(signum))
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGINT, interrupted)
-    if args.action == 'freeze':
+    if args.action == 'readiness':
+        _, stage, prefixes, dependencies = readiness(args.directory.resolve())
+        print(json.dumps(dict(preparedStage=str(stage), qtPrefixes={k: str(v) for k, v in prefixes.items()},
+                              qtDependencies=dependencies), indent=2))
+    elif args.action == 'freeze':
         if args.build is None:
             parser.error('freeze requires --build')
         freeze(args.build.resolve(), args.directory.resolve(), args.runtime_snapshot)

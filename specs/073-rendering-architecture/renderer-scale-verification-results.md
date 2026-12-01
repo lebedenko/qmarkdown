@@ -1,5 +1,122 @@
 # Current-runtime renderer verification results
 
+## Authorized Wayland rerun
+
+On 2026-12-01 the owner authorized a new cohort after the locale-mapping fix.
+Zero-launch readiness and all 31 focused tests passed. The new freeze included
+the patched Qt stage, the strict caret and full-matrix receipts, the Qt and
+Wayland dependencies, and the same approved schedule.
+
+All **50 attempts launched serially** in 27 minutes 11 seconds. The journal
+records 50 unique reservations in schedule order and 50 verified restorations.
+A final independent read-back matched the original output configuration in
+every field. The observer was stopped. All 50 Ready mapping records passed
+identity validation. The longest process ran for 88.2 seconds and the highest
+observed RSS was 398.2 MiB.
+
+| Configuration | Physical sizing | Raster density | Pixel equality | Input/source | Resource continuity | Shutdown |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qt 6.8 distance OpenGL | Passed | Passed | Failed | Passed | Passed | Passed |
+| Qt 6.8 distance Vulkan | Passed | Passed | Failed | Passed | Passed | Failed |
+| Qt 6.8 curve OpenGL | Passed | Passed | Failed | Passed | Passed | Passed |
+| Qt 6.8 curve Vulkan | Incomplete | Incomplete | Incomplete | Incomplete | Incomplete | Failed |
+| Qt 6.12 distance OpenGL | Passed | Passed | Failed | Passed | Passed | Passed |
+| Qt 6.12 distance Vulkan | Incomplete | Incomplete | Failed | Incomplete | Incomplete | Passed |
+| Qt 6.12 curve OpenGL | Passed | Passed | Failed | Passed | Passed | Passed |
+| Qt 6.12 curve Vulkan | Passed | Passed | Failed | Passed | Passed | Passed |
+| Skia OpenGL | Passed | Passed | Passed | Passed | Passed | Passed |
+| Skia Vulkan | Passed | Passed | Passed | Passed | Passed | Passed |
+
+- **Checkpoints.** The run completed 101 of 110. Attempts 43 and 45 ended
+  their checkpoint sequence on stale mapping generations, after 1 and 4 of 7
+  checkpoints respectively. All 101 completed checkpoints passed physical
+  sizing, raster density, input/source and resource continuity.
+- **Rendering.** Qt fresh attempt 12 differed before and after input at 125%.
+  Seven Qt persistent configurations differed from their matching fresh
+  references at one or more scales. All 24 completed repeat comparisons
+  matched their earlier visits. Both Skia configurations passed all
+  fresh-reference and repeat comparisons.
+- **Fresh exercises.** All eight Skia controls and one Qt control completed
+  motion and resize/reset exercise checks. The remaining 31 Qt controls
+  timed out waiting for exercise completion. Their captured checkpoint
+  results remain in the raw report. The exercise audit records this coverage
+  as incomplete even where the checkpoint pixel comparison passed.
+- **Shutdown.** All ten Qt 6.8 Vulkan attempts failed the shutdown gate.
+  The other 40 clients exited cleanly.
+
+The ignored run directory `build-ci/073-renderer-wayland-rerun/` contains
+the gate report, exercise audit, ten contact sheets and raw checkpoint,
+client and Wayland traces. It occupies 476 MiB. The shared preparation
+directory `build-ci/073-renderer-scale/` occupies 2.8 GiB, including the
+rerun's read-only compositor trace. These hashes identify the frozen inputs
+and artifact inventory.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `frozen.json` | `c4dd306a40fff01846a395d357c13f1bead959ce345c623b5e5476d314b3890e` |
+| `schedule.json` | `dad133562ef9760c953bef541c76ba8168257750e3d2021d202681033d2f6b21` |
+| `artifact-manifest.json` | `da219e725a05dbabbef5f1f509fd17968de8985c83238ccb3854da519cf430a4` |
+
+To inspect the pixel discrepancy without launching clients, compare
+`00/checkpoint-pre-point-0.png` and `40/checkpoint-pre-point-3.png` in the
+rerun directory. These are the fresh and persistent Qt 6.8 distance OpenGL
+captures at 100%. Attempts 43 and 45 retain their mapping events around the
+stale transitions. To investigate the fresh exercise timeout, compare the
+`stdout.jsonl` records from attempt 00 and the completed Qt exercise in
+attempt 11. Review the Qt exercise command's render scheduling and how its
+completion is reflected in the gate report before proposing a separate
+reproducer for Qt fresh-reference pixel differences.
+
+## Wayland handoff and cohort stop
+
+On 2026-12-01, the zero-launch check verified the strict caret and fifteen-fixture
+receipts against the current checkers. Both builds reference the patched
+`prepared-caret-072` stage. With isolated library and plugin paths, both Qt
+executables and all three Wayland platform plugins resolved their Qt dependencies
+from the matching 6.8.0 or 6.12.0 prefix. The ordinary desktop query confirmed
+DP-1 as the sole enabled output at 3840×2160 and 125%. The read-only labwc
+observer supplied protected runtime identity for freeze and was stopped after
+the run.
+
+The frozen cohort reserved and launched **1 of 50 attempts**. Attempt 00
+(Qt 6.8.0 distance OpenGL at 100%) reported Ready on Wayland, and its mapped Qt
+libraries and platform plugin passed the prefix check. The broader mapped-file
+identity check then stopped the cohort on the glibc locale data file
+`/usr/lib/locale/C.utf8/LC_ADDRESS`, which was absent from the frozen inventory.
+There were **0 of 110 completed checkpoints**. The client exited with code 0
+and emitted its exit record. The complete original output configuration was
+restored, with a second independent desktop read-back confirming every field.
+
+| Coverage | Physical sizing | Raster density | Pixel equality | Input/source | Resource continuity | Shutdown |
+| --- | --- | --- | --- | --- | --- | --- |
+| Attempt 00 | Incomplete | Incomplete | Incomplete | Incomplete | Incomplete | Passed |
+| Remaining 49 attempts | Incomplete | Incomplete | Incomplete | Incomplete | Incomplete | Incomplete |
+
+The interrupted coverage yields incomplete aggregate gates for all ten
+configurations. There are no comparison captures. The existing report command
+generated the per-configuration table and an artifact manifest in
+`build-ci/073-renderer-wayland-run/` (7.6 MiB). Preparation, static dependency
+results and the observer trace remain in `build-ci/073-renderer-scale/`
+(approximately 2.5 GiB).
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `frozen.json` | `c81e0f38dd77e5263f08c701e6750fe0f6a1a05197b6806e8cb719b8cf496c87` |
+| `schedule.json` | `dad133562ef9760c953bef541c76ba8168257750e3d2021d202681033d2f6b21` |
+| `artifact-manifest.json` | `9b90459492440b60de55e142fbfda0604fd26a62550edcb69548cca0789704e5` |
+| `wayland-readiness.json` | `b7e76204e635291b4e025382e7ad556c32ad6fdf95ce081e69ef2a8653ceb2c6` |
+
+After the stop, the harness was corrected to retain incidental data mappings in
+the evidence while still rejecting unfrozen executable code and shared libraries, and changed hashes for any mapped frozen file. A
+focused test covers the locale file and an unknown library. Ready-time mapping
+evidence is now saved before validation so it survives a failed identity check.
+The correction was verified offline only. The frozen run was preserved and no
+attempt was retried. Use the
+[harness commands](demonstrator/renderer-scale-verification/README.md) for
+readiness and reporting. A new graphical cohort requires approval.
+
+## Historical preflight record
+
 2026-11-17 status: **blocked by offline source/input preflight**.
 Approval: [owner-approved requirements, design and tasks](renderer-scale-verification-protocol.md).
 The [offscreen follow-up](renderer-scale-caret-diagnostics.md) was verified on 2026-12-01.

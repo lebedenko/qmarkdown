@@ -323,13 +323,14 @@ class ContractTests(unittest.TestCase):
                     runner.freeze(root, root / 'run', None)
 
     def test_interruption_restores_and_terminally_records_reservation(self):
-        from common import load, save
+        from common import load, save, sha
         runner = module('verification_runner_interrupt_test', HERE / 'run.py')
         original = [dict(name='DP-1', enabled=True, scale=1.25)]
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            save(root / 'frozen.json', dict(build=temp, original=original, runtimeSnapshot=None))
             save(root / 'schedule.json', c.schedule()[:1])
+            save(root / 'frozen.json', dict(build=temp, original=original, runtimeSnapshot=None,
+                                            scheduleSha256=sha(root / 'schedule.json')))
             with patch.object(runner, 'schedule', return_value=c.schedule()[:1]), patch.object(
                     runner, 'verify_frozen'), patch.object(runner, 'allocated', return_value=0), patch.object(
                     runner.runtime, 'outputs', return_value=original), patch.object(

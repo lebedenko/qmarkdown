@@ -84,3 +84,19 @@ Run the focused tests first, then the existing offscreen preflight on both Qt
 versions and Skia, followed by `task check` and `git diff --check`. Record the
 caret evidence and a proposed correction for separate approval. The 50-attempt
 cohort stays pending until the complete offline preflight passes.
+
+
+## Approved Wayland handoff
+
+On 2026-12-01 the owner approved a zero-launch check of both Qt graphical
+executables and their Wayland platform plugins, verification and hashing of the
+patched Qt stage and passing offline receipts, and a desktop read-back confirming
+DP-1 as the sole enabled output. The existing 40 fresh and 10 persistent attempts
+were authorized once these prerequisites passed. The no-retry and output
+restoration rules above apply to this cohort. See the
+[Wayland handoff results](renderer-scale-verification-results.md#wayland-handoff-and-cohort-stop).
+
+The owner subsequently authorized a single new cohort after the locale mapping
+correction. The original stopped run remains preserved. The new cohort retained
+the same schedule, output restoration and no-retry requirements. See the
+[rerun results](renderer-scale-verification-results.md#authorized-wayland-rerun).

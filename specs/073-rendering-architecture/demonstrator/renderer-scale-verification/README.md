@@ -49,8 +49,22 @@ caret checks and the fifteen-fixture matrix must pass for preparation to complet
 
 ## Frozen graphical cohort
 
-Preparation must pass before freeze. A successful freeze records SDKs, source, fonts, binaries, possible
-dynamic libraries, the running runtime and the exact 50-attempt schedule. When
+Run the zero-launch dependency check before freeze.
+
+```sh
+python3 specs/073-rendering-architecture/demonstrator/renderer-scale-verification/run.py readiness build-ci/073-renderer-scale-new
+wlr-randr --json
+```
+
+Run the output query from the ordinary desktop session and confirm that DP-1
+is the sole enabled output. Readiness verifies the patched source configured in
+both Qt builds, both offline receipts, and the dependencies of each graphical
+executable and Wayland platform plugin under its matching Qt prefix.
+
+Freeze repeats those checks and hashes the patched stage, receipts, schedule,
+SDKs, fonts, binaries, and libraries. At each client's ready event and
+subsequent checkpoints, the runner checks the mapped Qt libraries and Wayland
+platform plugin against the matching prefix. A foreign mapping stops the cohort. When
 compositor metadata is protected, use the existing tested read-only observer in
 a separate terminal and supply its fresh JSONL path:
 
