@@ -8,6 +8,7 @@
 - Preserve existing style. Use simple, maintainable code; introduce libraries, frameworks, or large abstractions only with clear justification. Explain architectural trade-offs.
 - Use one PR per meaningful change and squash merge by default. Keep implementation, tests, documentation, and verification together.
 - Follow [development workflow](docs/development-workflow.md) for current delivery guidance; it supersedes historical delivery procedures while preserving historical approvals and verification records.
+- Use Conventional Commits for commit messages, with the format `type(scope): description`. The scope is optional.
 
 ## Safety and verification
 
