@@ -658,3 +658,17 @@ required checks/review. Existing research work must remain intact.
 - SG4: Port selectively from `eeb0ce0` onto refreshed `origin/main`; exclude
   unpublished scale-contract sources/results, shipping changes, dependency or
   release changes, history rewrites, system changes and artifact uploads.
+
+## Approved fractional-scale diagnosis continuation — 2026-11-17
+
+See the [requirements, design, tasks and approval](fractional-scale-diagnosis-protocol.md)
+and [actual results](fractional-scale-diagnosis-results.md). Historical records above
+remain unchanged; live execution requires the accessible original workstation.
+
+## Approved current-runtime renderer verification — 2026-11-17
+
+See the [approved requirements, design and tasks](renderer-scale-verification-protocol.md).
+The owner requested implementation of that approved plan on 2026-11-17.
+
+The approved plan defines the ten configurations, 40 fresh controls, ten serial
+persistent windows, six independent acceptance gates and bounded runtime scope.

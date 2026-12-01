@@ -1899,3 +1899,18 @@ documentation/local links, configuration/evidence syntax and storage policy.
 `git diff --check` passes. No renderer code changed during conflict resolution;
 historical graphical studies were not rerun. Checkout disk usage is about 43 MiB;
 the check log is outside the repository in `/tmp`.
+
+## Approved fractional-scale diagnosis continuation — 2026-11-17
+
+See the [requirements, design, tasks and approval](fractional-scale-diagnosis-protocol.md)
+and [actual results](fractional-scale-diagnosis-results.md). Historical records above
+remain unchanged; live execution requires the accessible original workstation.
+
+## Approved current-runtime renderer verification — 2026-11-17
+
+See the [approved requirements, design and tasks](renderer-scale-verification-protocol.md).
+The owner requested implementation of that approved plan on 2026-11-17.
+
+Actual preparation, implementation and execution results belong in the
+[renderer verification results](renderer-scale-verification-results.md). Planned
+checks above are not claims of execution.

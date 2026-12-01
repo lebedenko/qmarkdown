@@ -1,0 +1,388 @@
+{
+  "date": "2026-11-17",
+  "result": "not reproduced on current runtime",
+  "clientLaunches": 6,
+  "directLaunches": 0,
+  "checkpointCount": 30,
+  "automatedSeconds": 307.02962234899314,
+  "peakRSS": 379924480,
+  "runtime": {
+    "pid": 1514,
+    "packages": {
+      "labwc": "0.20.3-2",
+      "wlroots0.20": "0.20.2-1",
+      "sdl3": "3.4.20-1",
+      "wayland": "1.26.0-1",
+      "wayland-protocols": "1.50-1"
+    },
+    "sha256": {
+      "/usr/bin/labwc": "d0301a0053231bc112ce8f51f1d3dedc8cd0202e2dfda16581e3c658dfee9505",
+      "/usr/lib/libwlroots-0.20.so": "7edca9a7d65855addda68e29ba5db94d57c803eb5fa7d0f86db3136b90ca9837",
+      "/usr/lib/libSDL3.so.0": "ff806eab64b21f832e80e410749e69f8667d48550116bcda5146be1d43943e2e"
+    },
+    "gpu": "NVIDIA GeForce GTX 1660 SUPER; NVIDIA open kernel module/userspace 620.70.06"
+  },
+  "finalOutput": [
+    {
+      "name": "DP-1",
+      "make": "Samsung Electric Company",
+      "model": "U32J59x",
+      "serial": "H4ZM900512",
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "transform": "normal",
+      "scale": 1.25,
+      "adaptive_sync": false,
+      "mode": [
+        {
+          "width": 3840,
+          "height": 2160,
+          "refresh": 59.997002,
+          "preferred": true,
+          "current": true
+        }
+      ]
+    }
+  ],
+  "attempts": [
+    {
+      "id": "sdl-0-0",
+      "pid": 51603,
+      "windowId": 4,
+      "surfaceId": 3,
+      "fractionalObjectId": 38,
+      "preferences120": [
+        240,
+        180,
+        150,
+        120,
+        150,
+        180,
+        240
+      ],
+      "logical": [
+        800,
+        600
+      ],
+      "buffers": [
+        [
+          1600,
+          1200
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1000,
+          750
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          1000,
+          750
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1600,
+          1200
+        ]
+      ],
+      "density": [
+        2,
+        1.5,
+        1.25,
+        1,
+        1.25,
+        1.5,
+        2
+      ],
+      "checkpoints": 7,
+      "allNotificationsReceived": true,
+      "allConverged": true,
+      "lifecycle": "one create; one destroy after final checkpoint",
+      "restorationVerified": true,
+      "automatedSeconds": 71.67941519799933,
+      "peakRSS": 379924480
+    },
+    {
+      "id": "sdl-0-1",
+      "pid": 52416,
+      "windowId": 4,
+      "surfaceId": 3,
+      "fractionalObjectId": 38,
+      "preferences120": [
+        240,
+        180,
+        150,
+        120,
+        150,
+        180,
+        240
+      ],
+      "logical": [
+        800,
+        600
+      ],
+      "buffers": [
+        [
+          1600,
+          1200
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1000,
+          750
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          1000,
+          750
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1600,
+          1200
+        ]
+      ],
+      "density": [
+        2,
+        1.5,
+        1.25,
+        1,
+        1.25,
+        1.5,
+        2
+      ],
+      "checkpoints": 7,
+      "allNotificationsReceived": true,
+      "allConverged": true,
+      "lifecycle": "one create; one destroy after final checkpoint",
+      "restorationVerified": true,
+      "automatedSeconds": 71.60161002299719,
+      "peakRSS": 308146176
+    },
+    {
+      "id": "sdl-0-2",
+      "pid": 54762,
+      "windowId": 4,
+      "surfaceId": 3,
+      "fractionalObjectId": 38,
+      "preferences120": [
+        240,
+        180,
+        150,
+        120,
+        150,
+        180,
+        240
+      ],
+      "logical": [
+        800,
+        600
+      ],
+      "buffers": [
+        [
+          1600,
+          1200
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1000,
+          750
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          1000,
+          750
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1600,
+          1200
+        ]
+      ],
+      "density": [
+        2,
+        1.5,
+        1.25,
+        1,
+        1.25,
+        1.5,
+        2
+      ],
+      "checkpoints": 7,
+      "allNotificationsReceived": true,
+      "allConverged": true,
+      "lifecycle": "one create; one destroy after final checkpoint",
+      "restorationVerified": true,
+      "automatedSeconds": 71.51368798199837,
+      "peakRSS": 308060160
+    },
+    {
+      "id": "sdl-1-0",
+      "pid": 56635,
+      "windowId": 4,
+      "surfaceId": 3,
+      "fractionalObjectId": 38,
+      "preferences120": [
+        150,
+        180,
+        150
+      ],
+      "logical": [
+        800,
+        600
+      ],
+      "buffers": [
+        [
+          1000,
+          750
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1000,
+          750
+        ]
+      ],
+      "density": [
+        1.25,
+        1.5,
+        1.25
+      ],
+      "checkpoints": 3,
+      "allNotificationsReceived": true,
+      "allConverged": true,
+      "lifecycle": "one create; one destroy after final checkpoint",
+      "restorationVerified": true,
+      "automatedSeconds": 30.71272340699943,
+      "peakRSS": 282931200
+    },
+    {
+      "id": "sdl-1-1",
+      "pid": 57232,
+      "windowId": 4,
+      "surfaceId": 3,
+      "fractionalObjectId": 38,
+      "preferences120": [
+        150,
+        180,
+        150
+      ],
+      "logical": [
+        800,
+        600
+      ],
+      "buffers": [
+        [
+          1000,
+          750
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1000,
+          750
+        ]
+      ],
+      "density": [
+        1.25,
+        1.5,
+        1.25
+      ],
+      "checkpoints": 3,
+      "allNotificationsReceived": true,
+      "allConverged": true,
+      "lifecycle": "one create; one destroy after final checkpoint",
+      "restorationVerified": true,
+      "automatedSeconds": 30.81438840299961,
+      "peakRSS": 283017216
+    },
+    {
+      "id": "sdl-1-2",
+      "pid": 57749,
+      "windowId": 4,
+      "surfaceId": 3,
+      "fractionalObjectId": 38,
+      "preferences120": [
+        150,
+        180,
+        150
+      ],
+      "logical": [
+        800,
+        600
+      ],
+      "buffers": [
+        [
+          1000,
+          750
+        ],
+        [
+          1200,
+          900
+        ],
+        [
+          1000,
+          750
+        ]
+      ],
+      "density": [
+        1.25,
+        1.5,
+        1.25
+      ],
+      "checkpoints": 3,
+      "allNotificationsReceived": true,
+      "allConverged": true,
+      "lifecycle": "one create; one destroy after final checkpoint",
+      "restorationVerified": true,
+      "automatedSeconds": 30.707797335999203,
+      "peakRSS": 282984448
+    }
+  ],
+  "artifactSHA256": {
+    "build-ci/073-fractional-diagnosis-run-v2/frozen.json": "954068f741fb3e9fc7e15acd049c550dc62b1fe98acc27a6fcb06d70534aae0d",
+    "build-ci/073-fractional-diagnosis-run-v2/journal.jsonl": "1998d9458d6346daef87b1b185cba1fe280b325269f00332b40033d55de827d1",
+    "build-ci/073-fractional-diagnosis-run-v2/final-restoration.json": "b6b6284208d42733add86ebb960114c2341554285b9524050a327a3cdae5e53a",
+    "build-ci/073-fractional-diagnosis-run-v2/sdl-0-0/receipts.jsonl": "05facb6bf21aedae2b369539655ca834cae7882a90c412eb67a86e739263fb6e",
+    "build-ci/073-fractional-diagnosis-run-v2/sdl-0-1/receipts.jsonl": "176c87348a49f5329d220cd8889c132aef78b7b818e6516057a70ccdfd7e69d4",
+    "build-ci/073-fractional-diagnosis-run-v2/sdl-0-2/receipts.jsonl": "aaab709ddb419cfc1221503c2871b4c72773e93ac9c10f1501547355711a36ad",
+    "build-ci/073-fractional-diagnosis-run-v2/sdl-1-0/receipts.jsonl": "6953ab6dbe5996895ecebae08e2f92f465880cd3f6cede972a7ba5668727aaf3",
+    "build-ci/073-fractional-diagnosis-run-v2/sdl-1-1/receipts.jsonl": "d9b8f95d4958029d86ec6694504d3cd6f177c8822562f41aeb852cdb98c1ab51",
+    "build-ci/073-fractional-diagnosis-run-v2/sdl-1-2/receipts.jsonl": "0f48fc0d6b6cfed2ee4592c74f778a654865079c3caa2914711a13007ab48651"
+  },
+  "artifactManifest": "build-ci/073-fractional-diagnosis-sources/artifact-manifest.json"
+}

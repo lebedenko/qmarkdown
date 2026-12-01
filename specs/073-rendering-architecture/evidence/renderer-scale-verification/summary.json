@@ -1,0 +1,217 @@
+{
+  "status": "blocked-offline-preflight",
+  "graphicalLaunches": 0,
+  "graphicalCheckpoints": 0,
+  "desktopScaleChanges": 0,
+  "freezeGuard": {
+    "exit": 1,
+    "runDirectoryCreated": false
+  },
+  "preparation": {
+    "complete": false,
+    "graphicalLaunches": 0,
+    "blocker": "offline preflight failed: minimum ['ligatures', 'bidi-objects'], development ['ligatures', 'bidi-objects']",
+    "seconds": 886.0368104020017,
+    "allocatedBytes": 2380165120
+  },
+  "offline": [
+    {
+      "role": "minimum",
+      "layoutChecks": 15,
+      "layoutPassed": true,
+      "eventFixtures": 15,
+      "eventFixturesPassed": 13,
+      "documentEventTests": 808,
+      "failedTests": [
+        {
+          "fixture": "ligatures",
+          "actual": "office affinity ffi fi f",
+          "block": 0,
+          "expected": "office affinity ffi fi fl",
+          "kind": "source-forward"
+        },
+        {
+          "fixture": "ligatures",
+          "actual": "office affinity ffi fi f",
+          "block": 0,
+          "expected": "office affinity ffi fi fl",
+          "kind": "source-reverse"
+        },
+        {
+          "fixture": "bidi-objects",
+          "actual": 5,
+          "allowed": [
+            4
+          ],
+          "block": 0,
+          "expected": 4,
+          "kind": "hit",
+          "window": [
+            98.02125,
+            42.1953125
+          ]
+        }
+      ],
+      "traceSha256": "363293c1eae11e7cb6bf00c484d0ac400628da9523d9e94971f601ec4c26e224"
+    },
+    {
+      "role": "development",
+      "layoutChecks": 15,
+      "layoutPassed": true,
+      "eventFixtures": 15,
+      "eventFixturesPassed": 13,
+      "documentEventTests": 808,
+      "failedTests": [
+        {
+          "fixture": "ligatures",
+          "actual": "office affinity ffi fi f",
+          "block": 0,
+          "expected": "office affinity ffi fi fl",
+          "kind": "source-forward"
+        },
+        {
+          "fixture": "ligatures",
+          "actual": "office affinity ffi fi f",
+          "block": 0,
+          "expected": "office affinity ffi fi fl",
+          "kind": "source-reverse"
+        },
+        {
+          "fixture": "bidi-objects",
+          "actual": 5,
+          "allowed": [
+            4
+          ],
+          "block": 0,
+          "expected": 4,
+          "kind": "hit",
+          "window": [
+            98.02125,
+            42.203125
+          ]
+        }
+      ],
+      "traceSha256": "444b35704b38937dc633a3c88ddc35522791df67682e376720b7188258475d39"
+    },
+    {
+      "role": "skia-adapter",
+      "layoutChecks": 15,
+      "layoutPassed": true,
+      "eventFixtures": 0,
+      "eventFixturesPassed": 0,
+      "documentEventTests": null,
+      "failedTests": [],
+      "traceSha256": "8060dcc2d40e233db855dfb2385d61010f2af1b5e20716c14e54130f9618b67a"
+    }
+  ],
+  "buildIdentities": {
+    "build-ci/073-renderer-scale/minimum/qt-compare": {
+      "sha256": "2cbe766506258b4e21f1efb10edab2dad95ff638af01ae53a76f7845005a0626",
+      "bytes": 178504
+    },
+    "build-ci/073-renderer-scale/minimum/study-layout-check": {
+      "sha256": "765c941bd969433cc72db73fc02a949cc77e6c8141280ff5660663818f48b71c",
+      "bytes": 183056
+    },
+    "build-ci/073-renderer-scale/development/qt-compare": {
+      "sha256": "42c07553b49ee1634ffb036a597711aefcaf4811be9b6cb7d7973bcd0e22fc68",
+      "bytes": 178864
+    },
+    "build-ci/073-renderer-scale/development/study-layout-check": {
+      "sha256": "dd31eee66c398508a46dec4f216934fdaf05f6a27d684929b0acb766261fe2a9",
+      "bytes": 183368
+    },
+    "build-ci/073-renderer-scale/skia-adapter/skia-compare": {
+      "sha256": "f4a4fb6cab5cd6b1ce5e4a4a95cfc056d25b6e157093efb2e9ca88c1fa092050",
+      "bytes": 11634208
+    },
+    "build-ci/073-renderer-scale/skia-adapter/study-layout-check": {
+      "sha256": "0240eda8e37f5e139ff44c27277a99c6a21c7adb04c418d22fa73a7d4831729c",
+      "bytes": 4972440
+    },
+    "build-ci/073-renderer-scale/skia/out/comparison/libskcms.a": {
+      "sha256": "7ed5b468e8c241f51b7295c73fae509a84c60f1b4b48843118a07a4c29b53834",
+      "bytes": 200650
+    },
+    "build-ci/073-renderer-scale/skia/out/comparison/libskia.a": {
+      "sha256": "3fbc2e92896f392501aa933886bb19ddab5d4cf0911060adc2d208527cba2e40",
+      "bytes": 26508666
+    },
+    "build-ci/073-renderer-scale/skia/out/comparison/libskunicode_core.a": {
+      "sha256": "7e50bb2518edce70ab1304e9d398c73046ca60b13005a121ae366ee962882259",
+      "bytes": 22056
+    },
+    "build-ci/073-renderer-scale/skia/out/comparison/libskunicode_icu.a": {
+      "sha256": "e03834c7df63a0c27173fe02fd51677deeb3319186c788963b44e521bda61ede",
+      "bytes": 123712
+    },
+    "build-ci/073-renderer-scale/skia/out/comparison/libskshaper.a": {
+      "sha256": "d05918b1d5dfe011ff08230ba05e75e14d1e9e6a8cabd833a08220252b4e988b",
+      "bytes": 190342
+    },
+    "build-ci/073-renderer-scale/skia/out/comparison/libskparagraph.a": {
+      "sha256": "bfd9456de5c86e593e4c306e66720febc7bd1a49a24e5ff34c51e608ddaf535c",
+      "bytes": 917484
+    },
+    "build-ci/073-renderer-scale/Qt/6.8.0/gcc_64/lib/libQt6Core.so.6.8.0": {
+      "sha256": "afb1c1feb0ee470368d2da90198d0b7aea482574461d1dfd8595fd717ce094a3",
+      "bytes": 7149944
+    },
+    "/usr/lib/libQt6Core.so.6.12.0": {
+      "sha256": "5205d073601b17d36c2e988378157747870122fef75b81d3ef5e38e05ca26f77",
+      "bytes": 7078320
+    },
+    "/usr/lib/libSDL3.so.0": {
+      "sha256": "ff806eab64b21f832e80e410749e69f8667d48550116bcda5146be1d43943e2e",
+      "bytes": 3316184
+    }
+  },
+  "sourceProvenance": {
+    "qt": "b6a75270d23f4213f256a78ae7e2a2b80ff333eb",
+    "skia": "00227028b0c3cb3052432a456af2027a49e598b2",
+    "patchedSources": {
+      "modules/skparagraph/src/OneLineShaper.cpp": "9209b8b05ecc644abbf67caeafceb55499c30e9cac7e050bf12b5fffd12346ce",
+      "modules/skparagraph/src/ParagraphImpl.cpp": "5c42382a6dab4aaed90ee4d81f0c6be5096a166ca11952b1c6c4cc34ef2a37ed",
+      "modules/skparagraph/src/ParagraphImpl.h": "a19e8af0887caef14f8be3ca408826317cd26ccc5becb8c601e97dd0119f06b9",
+      "modules/skparagraph/src/TextLine.cpp": "a39a9fe26074d6b8ca736653511478b8f59138ca3ba0929811f900c6a659c126",
+      "modules/skparagraph/src/TextWrapper.cpp": "1fd4b7e209f85368d47d90da8b0ca6201bbdfcfe6dd2bb112228e3bff49ac8f6"
+    },
+    "normalizedPatchSha256": "9ea4612d93f8fe2f8aff793cb156931dd0663ef61c970fc2f72afdbb7d3ef3c1",
+    "dependencies": {
+      "vulkanmemoryallocator": "eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7",
+      "vulkan-headers": "9fbc2a782ee3f8a4db64e7d991e23da75e893f44",
+      "highway": "457c891775a7397bdb0376bb1031e6e027af1c48"
+    }
+  },
+  "systemBuildVersions": {
+    "Qt6Quick": "6.12.0",
+    "sdl3": "3.4.20",
+    "freetype2": "26.7.20",
+    "harfbuzz": "15.1.0",
+    "icu-uc": "78.3",
+    "vulkan": "1.4.363"
+  },
+  "limits": {
+    "preparationSeconds": 14400,
+    "newArtifactBytes": 21474836480
+  },
+  "runtimeFrozen": false,
+  "contactSheets": "unavailable: no graphical captures",
+  "fonts": {
+    "/usr/share/fonts/TTF/DejaVuSans.ttf": "6038a160b491e121c1f12c7bccb4a9c8730296e3adc1086a059404ed84b7451c",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf": "b5d64817b6331723b5e59eaaa6db90057cbed58e9733f65687f110638192359f",
+    "/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf": "cf41fd01245e40e783ce3eae0bba5c38927a2497889dde1266d8757b9c84de1a",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf": "b5babc084554ebdd142fe099d8b7c573ff161738bca913723d3e84f5c3df1c78",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+    "/usr/share/fonts/noto/NotoColorEmoji.ttf": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44"
+  },
+  "toolVersions": {
+    "c++": "c++ (GCC) 16.2.1 20260810",
+    "cmake": "cmake version 4.5.0",
+    "ninja": "1.13.2"
+  },
+  "focusedPythonTestsPassed": 20,
+  "repositoryPythonTestsPassed": 94,
+  "retainedAllocatedBytes": 2388037632,
+  "artifactManifestSha256": "401ae739f8fdce93d7bbf5e47f5e1e9a9aae87599362e2df4830332bc7a740f1"
+}

@@ -1,0 +1,203 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import contract as c
+from common import DEMO, HERE, module
+from instrument import generate
+from prepare import MAX_BYTES, MAX_SECONDS, Preparation
+
+
+class ContractTests(unittest.TestCase):
+    def receipt(self):
+        identity = dict(window=1, surface=2, context=3, device=4)
+        return [dict(stage='scale-contract', generation=1, window=[800, 600], logical=[800, 600],
+                     buffer=[1000, 750], density=1.25, zoom=1, scroll=0),
+                dict(stage='resource', generation=1, buffer=[1000, 750], identity=identity),
+                dict(stage='input-check', generation=1, tests=[dict(actual='source', expected='source')]),
+                dict(stage='checkpoint', generation=1, id='test', buffer=[1000, 750])]
+
+    def test_exact_schedule(self):
+        rows = c.schedule()
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(sum(r['kind'] == 'fresh' for r in rows), 40)
+        self.assertEqual(sum(len(r['scales']) for r in rows), 110)
+        self.assertTrue(all(r['fixture'] == 'document' for r in rows))
+        self.assertEqual(rows[0]['config']['id'], '6.8.0-distance-opengl')
+        self.assertEqual(rows[-1]['config']['id'], 'skia-vulkan')
+        self.assertEqual(rows[-1]['scales'], list(c.TRANSITIONS))
+
+    def test_reservation_cannot_retry_or_reorder(self):
+        first = c.schedule()[0]
+        event = c.reserve([], first, 0)
+        for events, attempt in (([event], first), ([], c.schedule()[1])):
+            with self.assertRaises(ValueError):
+                c.reserve(events, attempt, 0)
+
+    def test_interruption_requires_restoration(self):
+        event = c.reserve([], c.schedule()[0], 0)
+        with self.assertRaises(RuntimeError):
+            c.reserve([event], c.schedule()[1], 1)
+        restored = dict(event='restored', id='00')
+        self.assertEqual(c.reserve([event, restored], c.schedule()[1], 1)['id'], '01')
+
+    def test_terminal_and_total_limits(self):
+        for events, elapsed in (([], 7200), ([], float('nan')), ([dict(event='stop')], 0)):
+            with self.assertRaises(RuntimeError):
+                c.reserve(events, c.schedule()[0], elapsed)
+
+    def test_resource_limits(self):
+        for age, op, rss, startup in ((120, 0, 0, False), (0, 10, 0, False),
+                                      (0, 20, 0, True), (0, 0, 4*1024**3, False)):
+            with self.assertRaises((RuntimeError, TimeoutError)):
+                c.limits(age, op, rss, startup)
+        c.limits(119, 19, 1, True)
+
+    def test_missing_evidence_is_incomplete(self):
+        rows = self.receipt()
+        for i in range(len(rows)):
+            result = c.checkpoint(rows[:i] + rows[i+1:], 'test', 1.25)
+            self.assertTrue(all(v == 'incomplete' for v in result.values()))
+
+    def test_independent_gates(self):
+        result = c.checkpoint(self.receipt(), 'test', 1.25)
+        self.assertEqual(result['physicalSizing'], 'passed')
+        self.assertEqual(result['rasterDensity'], 'passed')
+        self.assertEqual(result['shutdown'], 'incomplete')
+        self.assertEqual(result['renderingEquality'], 'incomplete')
+
+    def test_stale_generation(self):
+        for index in (1, 2, 3):
+            rows = self.receipt();rows[index]['generation'] = 0
+            with self.assertRaises(ValueError):
+                c.checkpoint(rows, 'test', 1.25)
+
+    def test_wrong_buffer_and_physical_size(self):
+        rows = self.receipt();rows[1]['buffer'] = [1600, 1200]
+        self.assertEqual(c.checkpoint(rows, 'test', 1.25)['rasterDensity'], 'failed')
+        rows[0]['logical'] = [400, 300]
+        self.assertEqual(c.checkpoint(rows, 'test', 1.25)['physicalSizing'], 'failed')
+
+    def test_context_replacement(self):
+        previous = dict(generation=1, identity=dict(window=1, surface=2, context=99, device=4))
+        self.assertEqual(c.checkpoint(self.receipt(), 'test', 1.25, previous)['resourceContinuity'], 'failed')
+
+    def test_wrong_input_expectation(self):
+        rows = self.receipt();rows[2]['tests'][0]['actual'] = 'wrong'
+        self.assertEqual(c.checkpoint(rows, 'test', 1.25)['inputSource'], 'failed')
+
+    def test_malformed_and_reordered(self):
+        rows = self.receipt();rows.reverse()
+        with self.assertRaises(ValueError):
+            c.checkpoint(rows, 'test', 1.25)
+        for key in ('context', 'device'):
+            rows = self.receipt();del rows[1]['identity'][key]
+            with self.assertRaises(ValueError):
+                c.checkpoint(rows, 'test', 1.25)
+
+    def test_shutdown_does_not_discard_preexit_pass(self):
+        result = c.aggregate([c.checkpoint(self.receipt(), 'test', 1.25)], -9, False)
+        self.assertEqual(result['shutdown'], 'failed')
+        self.assertEqual(result['rasterDensity'], 'passed')
+
+    def test_preparation_limits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            preparation = Preparation(Path(temp))
+            preparation.previous_seconds = MAX_SECONDS
+            with self.assertRaises(RuntimeError):
+                preparation.check()
+            preparation.previous_seconds = 0
+            with patch('prepare.allocated', return_value=MAX_BYTES):
+                with self.assertRaises(RuntimeError):
+                    preparation.check()
+
+    def test_generated_instrumentation_and_pins(self):
+        generator = module('verification_contract_generator_test', DEMO / 'scale-contract/prepare.py')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            generator.generate(root / 'source')
+            header = root / 'skia/tools/window/VulkanWindowContext.h'
+            header.parent.mkdir(parents=True)
+            header.write_text('    bool isValid() override { return true; }\n')
+            generate(root / 'source', root / 'skia')
+            self.assertIn('QCoreApplication::sendEvent', (root / 'source/qt.cpp').read_text())
+            self.assertIn('SDL_PushEvent', (root / 'source/native.cpp').read_text())
+            self.assertIn('missing layout endpoint', (root / 'source/native.cpp').read_text())
+            with self.assertRaises(ValueError):
+                generate(root / 'source', root / 'skia')
+
+    def test_authoritative_input_coverage(self):
+        fixture = dict(blocks=[dict(text='A😀')])
+        rows = [dict(kind='hit', block=0, actual=n, expected=n) for n in (0, 3)]
+        rows += [dict(kind=kind, block=0, actual='A😀', expected='A😀')
+                 for kind in ('source-forward', 'source-reverse')]
+        self.assertTrue(c.validate_inputs(dict(tests=rows), fixture))
+        with self.assertRaises(ValueError):
+            c.validate_inputs(dict(tests=rows[:-1]), fixture)
+        rows[-1]['expected'] = 'forged'
+        with self.assertRaises(ValueError):
+            c.validate_inputs(dict(tests=rows), fixture)
+
+    def test_decoded_pixel_equality(self):
+        from PIL import Image
+        runner = module('verification_runner_pixel_test', HERE / 'run.py')
+        with tempfile.TemporaryDirectory() as temp:
+            left, right = Path(temp) / 'a.png', Path(temp) / 'b.png'
+            Image.new('RGB', (3, 3), 'white').save(left, compress_level=0)
+            Image.new('RGBA', (3, 3), 'white').save(right, compress_level=9)
+            self.assertTrue(runner.pixels_equal(left, right))
+            Image.new('RGB', (3, 3), 'black').save(right)
+            self.assertFalse(runner.pixels_equal(left, right))
+
+    def test_complete_restoration_and_wrong_output(self):
+        runner = module('verification_runner_restore_test', HERE / 'run.py')
+        original = [dict(name='DP-1', enabled=True, scale=1.25, transform='normal',
+                         adaptive_sync=False, position=dict(x=0, y=0),
+                         modes=[dict(current=True, width=3840, height=2160, refresh=59.997002)])]
+        with patch.object(runner.runtime.subprocess, 'run') as command, patch.object(
+                runner.runtime, 'outputs', return_value=original):
+            runner.runtime.restore(original)
+            argv = command.call_args.args[0]
+            for arg in ('--mode', '--pos', '--transform', '--adaptive-sync', '--scale'):
+                self.assertIn(arg, argv)
+        wrong = [dict(original[0], scale=2)]
+        with patch.object(runner.runtime.subprocess, 'run'), patch.object(runner.runtime, 'outputs', return_value=wrong):
+            with self.assertRaises(RuntimeError):
+                runner.runtime.restore(original)
+        with self.assertRaises(runner.Fatal):
+            runner.change_scale([dict(name='wrong', enabled=True)], 1)
+
+    def test_incomplete_preparation_cannot_launch(self):
+        from common import save
+        runner = module('verification_runner_freeze_test', HERE / 'run.py')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            save(root / 'preparation-result.json', dict(complete=False))
+            with patch.object(runner.subprocess, 'Popen', side_effect=AssertionError('unexpected launch')):
+                with self.assertRaises(ValueError):
+                    runner.freeze(root, root / 'run', None)
+
+    def test_interruption_restores_and_terminally_records_reservation(self):
+        from common import load, save
+        runner = module('verification_runner_interrupt_test', HERE / 'run.py')
+        original = [dict(name='DP-1', enabled=True, scale=1.25)]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            save(root / 'frozen.json', dict(build=temp, original=original, runtimeSnapshot=None))
+            save(root / 'schedule.json', c.schedule()[:1])
+            with patch.object(runner, 'schedule', return_value=c.schedule()[:1]), patch.object(
+                    runner, 'verify_frozen'), patch.object(runner, 'allocated', return_value=0), patch.object(
+                    runner.runtime, 'outputs', return_value=original), patch.object(
+                    runner, 'change_scale', return_value=original), patch.object(
+                    runner, 'Client', side_effect=KeyboardInterrupt('injected interruption')), patch.object(
+                    runner.runtime, 'restore') as restore:
+                with self.assertRaises(KeyboardInterrupt):
+                    runner.execute(root)
+                restore.assert_called_once_with(original)
+            self.assertEqual([r['event'] for r in runner.events(root)], ['reserve', 'stop', 'restored', 'finished'])
+            self.assertEqual(load(root / '00/result.json')['gates']['physicalSizing'], 'incomplete')
+
+
+if __name__ == '__main__':
+    unittest.main()

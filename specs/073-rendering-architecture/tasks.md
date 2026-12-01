@@ -729,3 +729,27 @@ protected PR delivery. Actual results belong in verification.md.
   inspect shipping/dependency/release exclusions and record actual results.
 - [ ] SG-T5 (SG4): Commit/push one PR, wait for required Full matrix/review,
   squash merge with protections intact, verify merge and report disk usage.
+
+## Approved fractional-scale diagnosis continuation — 2026-11-17
+
+See the [requirements, design, tasks and approval](fractional-scale-diagnosis-protocol.md)
+and [actual results](fractional-scale-diagnosis-results.md). Historical records above
+remain unchanged; live execution requires the accessible original workstation.
+
+## Approved current-runtime renderer verification — 2026-11-17
+
+See the [approved requirements, design and tasks](renderer-scale-verification-protocol.md).
+The owner requested implementation of that approved plan on 2026-11-17.
+
+- [ ] Rebuild retained Qt/Skia sources and exact SDK adapters; pass all 15 fixtures.
+- [x] Add isolated event/resource instrumentation and offline negative tests.
+- [ ] Freeze inputs and execute the 50-attempt serial schedule without retries.
+- [ ] Report independent gates, comparisons, reproduction and retained artifacts.
+- [x] Run focused and repository checks and record actual verification.
+
+Current status: pinned sources/SDKs and all three adapters rebuilt. All 45 existing
+layout checks passed. New event-driven source checks failed on `ligatures` and
+`bidi-objects` in both Qt builds, blocking freeze and graphical execution. The
+results record the prerequisite failure, independent incomplete gates, identities,
+reproduction and proposed follow-up. Graphical comparisons/contact sheets remain
+unavailable; no launch was reserved or retried.

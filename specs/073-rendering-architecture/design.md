@@ -921,3 +921,19 @@ commit. Historical links become labelled removed paths; cleanup documentation
 separates prior cleanup from current verification and excludes unpublished
 research. Temporary Git fixtures exercise discovery and staged blobs without
 altering the user's index. No public API or shipping implementation changes.
+
+## Approved fractional-scale diagnosis continuation — 2026-11-17
+
+See the [requirements, design, tasks and approval](fractional-scale-diagnosis-protocol.md)
+and [actual results](fractional-scale-diagnosis-results.md). Historical records above
+remain unchanged; live execution requires the accessible original workstation.
+
+## Approved current-runtime renderer verification — 2026-11-17
+
+See the [approved requirements, design and tasks](renderer-scale-verification-protocol.md).
+The owner requested implementation of that approved plan on 2026-11-17.
+
+Use an isolated sibling harness with reproducible source preparation, exact SDKs,
+a frozen schedule and identities, independent layout-derived event coordinates,
+clean reference comparisons and complete output restoration. Shipping rendering
+and historical runners remain unchanged.
