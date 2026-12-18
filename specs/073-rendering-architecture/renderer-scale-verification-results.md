@@ -1,5 +1,7 @@
 # Current-runtime renderer verification results
 
+See the [offline pixel diagnosis](pixel-diagnosis.md) for the failure matrix and proposed experiment.
+
 ## Authorized Wayland rerun
 
 On 2026-12-01 the owner authorized a new cohort after the locale-mapping fix.
