@@ -28,7 +28,7 @@ def identities(build):
                 fonts=fonts, dependencies=dependencies, hashes={str(p): sha(p) for p in paths})
 
 
-def prepare(retained, build):
+def prepare(retained, build, *, instrument_qt=None):
     stage, prefixes = build_inputs(retained)
     fonts = verify_receipts(retained)
     build.mkdir(parents=True)
@@ -36,7 +36,7 @@ def prepare(retained, build):
     complete = False
     try:
         job.build_adapters(stage, prefixes['minimum'], prefixes['development'],
-                           retained / 'skia', qt_only=True)
+                           retained / 'skia', qt_only=True, instrument_qt=instrument_qt)
         complete = True
     finally:
         save(build / 'preparation-result.json', dict(complete=complete, commands=job.commands,
@@ -63,13 +63,13 @@ def unchanged(original):
         raise run.Fatal('output configuration changed')
 
 
-def freeze(build, directory, snapshot):
+def freeze(build, directory, snapshot, *, planner=schedule):
     inputs = identities(build)
     if inputs != load(build / 'validation.json'):
         raise run.Fatal('offline identity drift')
     run.runtime.RUNTIME_SNAPSHOT = snapshot
     original = run.read_outputs()
-    attempts = schedule(original)
+    attempts = planner(original)
     inventories = {str(binary): run.runtime.inventory(binary)
                    for binary in (run.executable(build, a['config']) for a in attempts)}
     paths = set(map(Path, [*inputs['hashes'], *inputs['fonts']]))

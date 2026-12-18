@@ -129,3 +129,7 @@ alongside stdout.jsonl, point-0.json, captures and the final hashes.json.
 The exercise deadline is enforced by the client command. A marker drained
 during cleanup cannot establish timely completion. Check ordered60, completion,
 replay, selection, renderingEquality and shutdown independently.
+
+## Block 1 raster probe
+
+See the [offline results and bounded protocol](../../raster-probe.md). Graphical execution requires separate authorization.

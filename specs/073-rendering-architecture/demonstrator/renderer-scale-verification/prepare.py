@@ -208,13 +208,15 @@ class Preparation:
             raise ValueError('isolated SDK version mismatch')
         self.build_adapters(self.caret_stage(), sdk, development, checkout)
 
-    def build_adapters(self, prepared, sdk, development, checkout, *, qt_only=False):
+    def build_adapters(self, prepared, sdk, development, checkout, *, qt_only=False, instrument_qt=None):
         generator = module('renderer_contract_generator', DEMO / 'scale-contract/prepare.py')
         generator.generate(self.output / 'source')
         cmake = self.output / 'source/CMakeLists.txt'
         cmake.write_text(cmake.read_text().replace('sdl3=3.4.18', 'sdl3=3.4.20'))
         module('renderer_verification_instrument', Path(__file__).with_name('instrument.py')).generate(
             self.output / 'source', checkout)
+        if instrument_qt:
+            instrument_qt(self.output / 'source/qt.cpp')
         data = load(DEMO / 'fixtures.json')
         data['fixtures'] += load(DEMO / 'boundary-experiment/minimal.json')['fixtures'][:2]
         data['fixtures'].sort(key=lambda row: row['id'] != 'document')
