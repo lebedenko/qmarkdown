@@ -1932,3 +1932,79 @@ Wayland scheduling on exact Qt 6.8.0 and 6.12.0 remains unverified pending
 separate graphical authorization. No cohort was launched or backend selected.
 
 `task check` passed, including 94 repository tests. `git diff --check` passed.
+
+## Bounded Qt exercise validation — offline phase, 2026-12-18
+
+Completed items 1–3 of the [approved validation plan](qt-exercise-reliability.md).
+The [reproduction commands](demonstrator/renderer-scale-verification/README.md#two-window-qt-scheduling-validation)
+use fresh destinations. The retained prepared-caret-072 stage matched the pinned
+commit, patches and recorded file hashes. Both rebuilt checkers loaded the
+matching exact Qt libraries and offscreen plugin. All six font hashes matched.
+The regenerated exercise requests a frame explicitly.
+
+| Qt | Layout and input | Strict caret | Wayland dependencies | Historical timeout control |
+| --- | --- | --- | --- | --- |
+| 6.8.0 | 15/15 | 4/4 | EGL and generic resolved | 10, zero frames |
+| 6.12.0 | 15/15 | 4/4 | Wayland resolved | 14, zero frames |
+
+Read-only replay left both timeouts incomplete for equality with passing
+shutdown. Control 11 completed frames 0–59, selection and all three replay
+comparisons. Equality passed and shutdown failed independently. These controls
+predate the rebuild. All 40 focused tests passed, including simulated serial
+reservations, drift, interruption and late cleanup. `task check` passed with
+94 repository tests and `git diff --check` passed.
+
+SHA-256 values under ignored `build-ci/073-qt-validation` were verified again
+against the preparation receipts.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| validation.json | `1bb07a4c97d32272e92792254455ee80e6c8d787a4c8364d6d11c16a2340e9cf` |
+| source/qt.cpp | `2c89a934b465417cbabe9049e46c14079ec91f110c2139b6ac4f7e73faf015c8` |
+| minimum/qt-compare | `b30f36316bdffd1138bfbb2a7f675f76e26687c92fddda735b6c64480dfaea2d` |
+| minimum/study-layout-check | `5385e0964f4342c3974e8991c8159bc95efb3d9a1a266f746989c0e3b1c093d3` |
+| development/qt-compare | `9a4a5fe4074446f1a4fd06e9f678f45b0c711ef08b200af2b8455f106672d25b` |
+| development/study-layout-check | `c9c2f5d3d1ed2ab41d67b6de6b8df4791147a6678b0af1d28f2205a01d11329c` |
+
+Item 4 awaits separate authorization. No live attempts were frozen, reserved
+or launched. Unaided start, frame order, ten-second completion, replay,
+equality and shutdown remain unverified on the rebuilt clients. Run only
+the two planned Wayland controls next and review both before any wider run.
+
+## Bounded Qt exercise validation — authorized Wayland phase, 2026-12-18
+
+After [separate authorization](qt-exercise-reliability.md), item 4 passed on
+both fresh Distance/OpenGL windows. The coordinator froze both identities and
+attempts before launch. DP-1 alone was enabled at 1.25. The complete output
+response matched at every check. The document viewport was 800 × 600 logical
+with a 1000 × 750 buffer. Two serial reservations, no retries or scale writes.
+
+| Attempt | Qt | First frame after checkpoint | Ordered frames | Exercise (10 s limit) | Replay | Pixel equality | Shutdown |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 01 | 6.8.0 | 114 ms | 0–59 | 1.597 s | 3/3 | Passed | Exit 0 |
+| 02 | 6.12.0 | 107 ms | 0–59 | 1.785 s | 3/3 | Passed | Exit 0 |
+
+Both started unaided. Wire traces show only startup toplevel configurations
+and no key or button input. First-frame intervals use client timestamps from
+point-0 to motion frame 0. Both clients recorded clipping, resize, zoom, reset,
+selection and completion before cleanup. Input, sizing, density and resource
+continuity passed. Independent decoded comparisons matched within each attempt
+for pre/post input, motion-pose/pose, pose/replay and settled/reset.
+
+The [documented command](demonstrator/renderer-scale-verification/README.md#two-window-qt-scheduling-validation)
+used the read-only observer for labwc PID 1480 with
+`--runtime-snapshot build-ci/073-qt-validation-observer.jsonl`. The observer
+stopped after validation. All 40 entries in the ignored
+`build-ci/073-qt-validation-live/hashes.json` matched on read-back.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| hashes.json | `2cac75456118089e2603f2535b81bc17746e96cfb09b71c4c5b1d0420b85415c` |
+| frozen.json | `4789ad86909eda9f82f26bd41896de155a7da8e5367efe74e2890175a26c02cd` |
+| 01/stdout.jsonl | `0944a3b3eba2cbe8c2d42fa9bf6f51fbae9c72429f0a650791cda7d6b4f23680` |
+| 02/stdout.jsonl | `b009d5bfef085d367a9948069abae256f61c474ec53622829be48ac41e315e6c` |
+
+Accept the scheduling correction for these two configurations. Preserve the
+historical failures. Assess wider coverage separately before authorizing
+another cohort. Neither Vulkan shutdown nor other rendering failures were
+investigated here.

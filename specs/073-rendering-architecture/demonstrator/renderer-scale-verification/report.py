@@ -11,23 +11,33 @@ from contract import GATES, configurations, fresh_equality, schedule
 from prepare import allocated
 
 
-def read_result(path):
+def trace_rows(path):
+    trace = path.with_name('stdout.jsonl')
+    rows = []
+    if trace.exists():
+        with trace.open('rb') as stream:
+            for line in stream:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    return rows
+
+
+def command_completed(result):
+    # Older attempts recorded operation deadlines only in the error list.
+    return result.get('exerciseCompleted', not any(
+        'deadline' in error for error in result['errors']))
+
+
+def read_result(path, rows=None):
     result = load(path)
     if result['attempt']['kind'] == 'fresh':
-        trace = path.with_name('stdout.jsonl')
-        rows = []
-        if trace.exists():
-            with trace.open() as stream:
-                for line in stream:
-                    try:
-                        row = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(row, dict):
-                        rows.append(row)
-        # Older attempts recorded operation deadlines only in the error list.
-        completed = result.get('exerciseCompleted', not any(
-            'deadline' in error for error in result['errors']))
+        if rows is None:
+            rows = trace_rows(path)
+        completed = command_completed(result)
         gates = result['gates']
         gates['renderingEquality'] = fresh_equality(gates['renderingEquality'], rows, completed)
     return result

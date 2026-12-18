@@ -96,3 +96,36 @@ ignored run directory. Copy only its concise results into the feature evidence.
 Missing checkpoints remain incomplete, and shutdown has a separate gate. A Qt 6.8
 Vulkan shutdown failure cannot be relabelled as full acceptance. No graphical
 contact sheet or runtime identity can be claimed when preflight blocks launching.
+
+## Two-window Qt scheduling validation
+
+The [bounded plan](../../qt-exercise-reliability.md) has a separate entry point.
+From the repository root, use a new ignored build destination. These commands
+only read the retained inputs and controls. The checkers use the offscreen plugin.
+
+```sh
+h=specs/073-rendering-architecture/demonstrator/renderer-scale-verification
+python3 "$h/validate_qt.py" prepare build-ci/073-renderer-scale build-ci/073-qt-validation
+python3 "$h/validate_qt.py" controls build-ci/073-renderer-wayland-rerun
+python3 -m unittest discover -s "$h"
+task check
+git diff --check
+```
+
+Stop for separate graphical authorization. After authorization only, use the
+ordinary desktop session with DP-1 alone enabled. If protected compositor
+metadata requires the observer described above, append `--runtime-snapshot`
+with its fresh JSONL path. Leave both windows and the output settings alone.
+
+```sh
+python3 "$h/validate_qt.py" validate build-ci/073-qt-validation build-ci/073-qt-validation-live
+```
+
+This command freezes both attempts in frozen.json before the first reservation.
+It never sets or restores a scale. It checks the full output response before
+each launch, around the checkpoint and after shutdown. A changed configuration
+stops the run. Never retry or resume. Inspect each summary.json and result.json
+alongside stdout.jsonl, point-0.json, captures and the final hashes.json.
+The exercise deadline is enforced by the client command. A marker drained
+during cleanup cannot establish timely completion. Check ordered60, completion,
+replay, selection, renderingEquality and shutdown independently.

@@ -206,13 +206,15 @@ class Preparation:
             self.run(['git', 'diff', '--exit-code', 'HEAD', '--'], target)
         if subprocess.check_output([sdk / 'bin/qmake', '-query', 'QT_VERSION'], text=True).strip() != '6.8.0':
             raise ValueError('isolated SDK version mismatch')
-        prepared = self.caret_stage()
+        self.build_adapters(self.caret_stage(), sdk, development, checkout)
+
+    def build_adapters(self, prepared, sdk, development, checkout, *, qt_only=False):
         generator = module('renderer_contract_generator', DEMO / 'scale-contract/prepare.py')
         generator.generate(self.output / 'source')
         cmake = self.output / 'source/CMakeLists.txt'
         cmake.write_text(cmake.read_text().replace('sdl3=3.4.18', 'sdl3=3.4.20'))
         module('renderer_verification_instrument', Path(__file__).with_name('instrument.py')).generate(
-            self.output / 'source', self.output / 'skia')
+            self.output / 'source', checkout)
         data = load(DEMO / 'fixtures.json')
         data['fixtures'] += load(DEMO / 'boundary-experiment/minimal.json')['fixtures'][:2]
         data['fixtures'].sort(key=lambda row: row['id'] != 'document')
@@ -236,9 +238,12 @@ class Preparation:
                       '-DCMAKE_PREFIX_PATH=' + str(prefix), '-DPREPARED_STAGE=' + str(prepared),
                       '-DPREPARED_LIBRARY=' + str(demo / 'prepared/src/QMarkdown/libQMarkdown.so')], env=env)
             self.run(['cmake', '--build', build, '-j2'], env=env)
-        self.run(['cmake', '-S', self.output / 'source', '-B', self.output / 'skia-adapter',
-                  '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DSKIA=' + str(self.output / 'skia')])
-        self.run(['cmake', '--build', self.output / 'skia-adapter', '-j2'])
+        roles = list(prefixes)
+        if not qt_only:
+            self.run(['cmake', '-S', self.output / 'source', '-B', self.output / 'skia-adapter',
+                      '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DSKIA=' + str(self.output / 'skia')])
+            self.run(['cmake', '--build', self.output / 'skia-adapter', '-j2'])
+            roles.append('skia-adapter')
         diagnostics = []
         for role, prefix in prefixes.items():
             code, records, runtime = self.check_adapter(role, 'caret', self.output / 'caret-fixtures.json', prefix)
@@ -250,7 +255,7 @@ class Preparation:
         checks = []
         expected_sources = {f['id']: next((b['text'] for b in f['blocks'] if b.get('text')), '')
                             for f in data['fixtures']}
-        for role in ('minimum', 'development', 'skia-adapter'):
+        for role in roles:
             code, records, runtime = self.check_adapter(role, 'layout', self.output / 'fixtures.json',
                                                         prefixes.get(role))
             rows = [r for r in records if r.get('stage') == 'study-check']

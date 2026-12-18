@@ -27,3 +27,29 @@ The owner approved the requirements, design and tasks below through the Feature
 - Separate graphical authorization is required for bounded Wayland validation
   on Qt 6.8.0 and 6.12.0 before considering another cohort. Pixel differences,
   Vulkan shutdown diagnosis and backend selection remain deferred.
+
+## Bounded validation approved 2026-12-18
+
+The owner approved the Feature 073 validation plan for 84da7c8. Approval covers
+implementation and offline preparation only. Stop for separate authorization
+before graphical execution.
+
+1. Regenerate and build only the two Qt adapters in new ignored storage using
+   verified retained sources and SDKs. Check 15 layout/input and four strict
+   caret fixtures per Qt, versions, dependencies, fonts and executable hashes.
+2. Reuse the existing client, limits, checkpoint, identity and equality logic
+   in a separate command. Freeze two fresh document attempts at 800 × 600,
+   Distance/OpenGL, Qt 6.8.0 then 6.12.0. Require sole enabled DP-1 at current
+   scale and unchanged complete configuration. No scale writes, retries,
+   manual interaction, cohort, shipping changes or backend decisions.
+3. Test frame scheduling, ordered frames, deadline, completion, mismatches and
+   independent shutdown. Replay 10/14 as timeouts and 11 as completed. Run
+   focused tests, task check and whitespace checks. Record offline evidence.
+4. Only after separate authorization, run serially and report unaided start,
+   60 ordered frames, completion within ten seconds, replay, pixel equality
+   and shutdown separately. Preserve partial progress on early failure.
+   Record hashes, reproduction and recommendations in [verification](verification.md).
+
+The owner separately authorized item 4 on 2026-12-18 (“yes, go ahead”).
+Authorization covers the two serial Wayland attempts above only. No retries,
+output changes or wider cohort are authorized.

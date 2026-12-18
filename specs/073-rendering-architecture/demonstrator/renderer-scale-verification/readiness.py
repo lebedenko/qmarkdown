@@ -62,14 +62,14 @@ def checked_rows(rows, roles, name):
             raise ValueError(f"{name}: {row['role']} failed")
 
 
-def verify_receipts(build):
+def verify_receipts(build, *, qt_only=False):
     preparation = receipt(build, 'preparation-result.json')
     strict = receipt(build, 'caret-checks.json')
     offline = receipt(build, 'offline-checks.json')
     if preparation.get('complete') is not True:
         raise ValueError('preparation incomplete')
     checked_rows(strict, QT_ROLES, 'strict caret receipt')
-    checked_rows(offline['checks'], (*QT_ROLES, 'skia-adapter'), 'full-matrix receipt')
+    checked_rows(offline['checks'], QT_ROLES if qt_only else (*QT_ROLES, 'skia-adapter'), 'full-matrix receipt')
     matrix = load(build / 'fixtures.json')
     expected_caret = caret.manifest(matrix)
     if load(build / 'caret-fixtures.json') != expected_caret:
