@@ -148,7 +148,7 @@ def generate(source, skia):
                 record({{"stage","input-check"},{"id",QString::fromUtf8(command.mid(7))},
                     {"generation",mappingGeneration},{"tests",tests}});
             }
-            if(command=="exercise") { phase=1;exercise=true; }
+            if(command=="exercise") { phase=1;exercise=true;window.update(); }
             if(command.startsWith("checkpoint ")) {''')
     qt = replace(qt, '    int phase=0,frames=0,motionFrame=0;', '    bool exercise=false;\n    int phase=0,frames=0,motionFrame=0;')
     qt = qt.replace('if(interactive)return;', 'if(interactive && !exercise)return;')

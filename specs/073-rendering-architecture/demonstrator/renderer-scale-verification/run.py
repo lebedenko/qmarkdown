@@ -13,7 +13,7 @@ import time
 from PIL import Image
 
 from common import DEMO, HERE, load, module, save, sha
-from contract import GATES, TRANSITIONS, aggregate, checkpoint, reserve, schedule, validate_inputs
+from contract import GATES, TRANSITIONS, aggregate, checkpoint, fresh_equality, reserve, schedule, validate_inputs
 from prepare import MAX_BYTES, allocated
 from readiness import build_inputs, qt_dependencies, qt_environment, verify_qt_paths, verify_receipts
 
@@ -383,6 +383,7 @@ def execute(directory):
     references = {}
     journal = directory / 'journal.jsonl'
     for attempt in attempts:
+        exercise_completed = False
         client = None;states = [];errors = [];facts = dict(exit=None)
         folder = directory / attempt['id'];folder.mkdir()
         try:
@@ -419,13 +420,11 @@ def execute(directory):
                     references[key] = folder / ('checkpoint-pre-point-' + str(index) + '.png')
             if attempt['kind'] == 'fresh':
                 client.command('exercise', 'exercise-complete')
+                exercise_completed = True
                 if not any(r.get('exact') is True and r.get('operation') == 'captured-motion-pose' for r in client.rows):
                     errors.append('missing motion replay')
                 if any(r.get('exact') is False for r in client.rows):
                     errors.append('interaction rendering equality failure')
-                if errors:
-                    for state in states:
-                        state['gates']['renderingEquality'] = 'failed'
         except (Fatal, KeyboardInterrupt) as exc:
             append(journal, dict(event='stop', id=attempt['id'], reason=str(exc)))
             errors.append(str(exc))
@@ -456,6 +455,11 @@ def execute(directory):
                     for gate in GATES[:-1]:
                         if gates[gate] != 'failed':
                             gates[gate] = 'incomplete'
+                if attempt['kind'] == 'fresh':
+                    # A late marker drained during close cannot rescue a timed-out command.
+                    facts['exerciseCompleted'] = exercise_completed
+                    gates['renderingEquality'] = fresh_equality(
+                        gates['renderingEquality'], client.rows if client else [], exercise_completed)
                 facts_errors = facts.pop('errors', [])
                 save(folder / 'result.json', dict(attempt=attempt, gates=gates, errors=errors + facts_errors,
                      checkpointCount=len(states), **facts))

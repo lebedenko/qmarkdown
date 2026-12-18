@@ -11,6 +11,39 @@ from instrument import generate
 from prepare import MAX_BYTES, MAX_SECONDS, Preparation
 
 
+class ExerciseTests(unittest.TestCase):
+    motion = dict(stage='replay', operation='captured-motion-pose', exact=True)
+    done = dict(stage='exercise-complete')
+
+    def test_fresh_equality_requires_completion(self):
+        rows = [self.motion, self.done]
+        self.assertEqual(c.fresh_equality('passed', rows, True), 'passed')
+        self.assertEqual(c.fresh_equality('incomplete', rows, True), 'incomplete')
+        self.assertEqual(c.fresh_equality('passed', [self.motion], True), 'incomplete')
+        self.assertEqual(c.fresh_equality('passed', rows, False), 'incomplete')
+        self.assertEqual(c.fresh_equality('passed', [self.done], True), 'failed')
+
+    def test_failures_survive_timeout(self):
+        self.assertEqual(c.fresh_equality('failed', [], False), 'failed')
+        mismatch = dict(stage='replay', exact=False)
+        self.assertEqual(c.fresh_equality('passed', [mismatch], False), 'failed')
+        self.assertEqual(c.fresh_equality('passed', [self.motion, mismatch, self.done], True), 'failed')
+
+    def test_retained_deadline_and_independent_shutdown(self):
+        import json
+        from common import load, save
+        reporter = module('verification_report_test', HERE / 'report.py')
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'result.json'
+            gates = dict(renderingEquality='passed', shutdown='failed')
+            save(path, dict(attempt=dict(kind='fresh'), gates=gates, errors=['operation/shutdown deadline']))
+            path.with_name('stdout.jsonl').write_text(''.join(
+                json.dumps(row) + '\n' for row in [self.motion, self.done]))
+            self.assertEqual(reporter.read_result(path)['gates'],
+                             dict(renderingEquality='incomplete', shutdown='failed'))
+            self.assertEqual(load(path)['gates'], gates)
+
+
 class CaretTests(unittest.TestCase):
     def observations(self, name):
         fixture = next(f for f in caret.manifest({})['fixtures'] if f['id'] == name)
@@ -164,6 +197,8 @@ class ContractTests(unittest.TestCase):
             header.parent.mkdir(parents=True)
             header.write_text('    bool isValid() override { return true; }\n')
             generate(root / 'source', root / 'skia')
+            self.assertIn('if(command=="exercise") { phase=1;exercise=true;window.update(); }',
+                          (root / 'source/qt.cpp').read_text())
             self.assertIn('QCoreApplication::sendEvent', (root / 'source/qt.cpp').read_text())
             self.assertIn('SDL_PushEvent', (root / 'source/native.cpp').read_text())
             self.assertIn('missing layout endpoint', (root / 'source/native.cpp').read_text())

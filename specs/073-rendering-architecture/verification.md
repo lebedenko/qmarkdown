@@ -1914,3 +1914,21 @@ The owner requested implementation of that approved plan on 2026-11-17.
 Actual preparation, implementation and execution results belong in the
 [renderer verification results](renderer-scale-verification-results.md). Planned
 checks above are not claims of execution.
+
+## Qt exercise reliability — 2026-12-18
+
+The [approved exercise correction](qt-exercise-reliability.md) is confined to
+the verification harness. All 34 focused tests passed, including the generated
+Qt frame request, missing completion, timeout with a late marker, explicit
+mismatch and independent shutdown.
+
+Read-only replay with `report.read_result` on attempts 00–39 under
+`build-ci/073-renderer-wayland-rerun` retained 9 equality passes and 1 failure.
+30 prior passes became incomplete. All 31 timed-out attempts lacked completion,
+including the preserved failure. All other gates matched the original records,
+including 8 shutdown failures. No retained evidence was rewritten.
+
+Wayland scheduling on exact Qt 6.8.0 and 6.12.0 remains unverified pending
+separate graphical authorization. No cohort was launched or backend selected.
+
+`task check` passed, including 94 repository tests. `git diff --check` passed.

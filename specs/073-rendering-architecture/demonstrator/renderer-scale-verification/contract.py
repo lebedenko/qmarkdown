@@ -7,6 +7,17 @@ GATES = ('physicalSizing', 'rasterDensity', 'renderingEquality', 'inputSource',
          'resourceContinuity', 'shutdown')
 
 
+def fresh_equality(checkpoint_verdict, rows, command_completed):
+    if checkpoint_verdict == 'failed' or any(r.get('exact') is False for r in rows):
+        return 'failed'
+    if not command_completed or not any(r.get('stage') == 'exercise-complete' for r in rows):
+        return 'incomplete'
+    if not any(r.get('stage') == 'replay' and r.get('operation') == 'captured-motion-pose'
+               and r.get('exact') is True for r in rows):
+        return 'failed'
+    return checkpoint_verdict
+
+
 def input_matches(row):
     if not isinstance(row, dict) or 'actual' not in row or 'expected' not in row:
         raise ValueError('malformed input observation')

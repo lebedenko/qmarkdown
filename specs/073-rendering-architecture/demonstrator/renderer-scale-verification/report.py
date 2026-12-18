@@ -1,13 +1,36 @@
 #!/usr/bin/env python3
 """Summarize independent gates; keep captures and contact sheets in ignored storage."""
 import argparse
+import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
 from common import load, save, sha
-from contract import GATES, configurations, schedule
+from contract import GATES, configurations, fresh_equality, schedule
 from prepare import allocated
+
+
+def read_result(path):
+    result = load(path)
+    if result['attempt']['kind'] == 'fresh':
+        trace = path.with_name('stdout.jsonl')
+        rows = []
+        if trace.exists():
+            with trace.open() as stream:
+                for line in stream:
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(row, dict):
+                        rows.append(row)
+        # Older attempts recorded operation deadlines only in the error list.
+        completed = result.get('exerciseCompleted', not any(
+            'deadline' in error for error in result['errors']))
+        gates = result['gates']
+        gates['renderingEquality'] = fresh_equality(gates['renderingEquality'], rows, completed)
+    return result
 
 
 def report(directory):
@@ -15,7 +38,7 @@ def report(directory):
     for attempt in schedule():
         path = directory / attempt['id'] / 'result.json'
         if path.exists():
-            records.append(load(path))
+            records.append(read_result(path))
     lines = ['# Renderer scale verification', '',
              'Only the bounded current-runtime document-fixture cohort is covered.', '',
              '| Configuration | ' + ' | '.join(GATES) + ' |',
