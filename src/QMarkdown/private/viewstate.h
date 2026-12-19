@@ -134,6 +134,8 @@ public:
         if (value) m_codeScrollBarDestroyed = connect(value, &QObject::destroyed, this, [this] { m_codeBlockScrollBar = nullptr; emit codeBlockSettingsChanged(); });
         emit codeBlockSettingsChanged();
     }
+    QPair<int, int> navigationRange() const { return {m_targetStart, m_targetLength}; }
+    void deliverNavigation(const QRectF &target);
     bool tiled() const { return m_local != nullptr; }
     void addPictures(QMarkdownPrivate::LayoutRequest &request) const;
     MarkdownDocument *document() const { return m_document; }
@@ -179,6 +181,7 @@ public:
     int searchResultCount() const { return m_matches.size(); }
     int currentSearchResult() const { return m_currentMatch; }
     uint searchRevision() const { return m_searchRevision; }
+    int searchMatchFor(int start, int end) const;
     Q_INVOKABLE QVariantList searchRangesFor(int offset, int length) const;
     QVariantList headings() const { return m_headings; }
     QQuickItem *navigationView() const { return m_navigationView; }
@@ -263,6 +266,7 @@ signals:
     void headingsChanged();
     void navigationViewChanged();
     void navigationRequested(QRectF target);
+    void rangeRequested();
     void selectionViewportChanged();
     void selectionScrollRequested(qreal deltaY);
     void selectionLinkActivated(const QString &destination);
@@ -363,6 +367,7 @@ private:
     QMarkdownPrivate::ParseOptions m_parsedOptions;
     void reloadResources();
     void reparse();
+    void publishDocument();
     QUrl m_baseUrl;
     QVector<QMarkdownPrivate::Block> m_sourceBlocks;
     QVector<QMarkdownPrivate::PresentationBlock> m_presentationBlocks;

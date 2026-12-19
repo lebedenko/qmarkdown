@@ -2,6 +2,7 @@
 #include <QQuickWindow>
 #include <QSGImageNode>
 #include <QSGTexture>
+#include <QSGSimpleRectNode>
 #include <QSGTransformNode>
 #include <QMetaProperty>
 
@@ -17,6 +18,7 @@ struct Layers : QSGTransformNode {
     std::shared_ptr<TileTextureCache> cache;
     QVector<Texture> pins;
     QSGNode *background = new QSGNode, *overlay = new QSGNode, *foreground = new QSGNode;
+    QSGNode *images = new QSGNode;
     QVector<QByteArray> keys;
     explicit Layers(QQuickWindow *window)
     {
@@ -27,6 +29,7 @@ struct Layers : QSGTransformNode {
         appendChildNode(background);
         appendChildNode(overlay);
         appendChildNode(foreground);
+        appendChildNode(images);
     }
     void clear()
     {
@@ -79,12 +82,19 @@ QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         root->cache->trim();
         textureBytes = root->cache->bytes;
     }
+    for (auto layer : {root->overlay, root->images})
+        while (auto child = layer->firstChild())
+            delete child;
+    for (const auto &h : std::as_const(highlights))
+        (h.image ? root->images : root->overlay)->appendChildNode(
+            new QSGSimpleRectNode(h.rect, h.current ? currentColor : matchColor));
     if (frame->tilesExact) composed = frame->generation;
     return root;
 }
 DocumentSurface::DocumentSurface()
 {
     setFlag(ItemHasContents);
+    connect(this, &DocumentSurface::colorsChanged, this, &QQuickItem::update);
     connect(this, &DocumentSurface::bulletChanged, this, &DocumentSurface::invalidate);
     connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {
         disconnect(tick);
@@ -97,7 +107,7 @@ DocumentSurface::DocumentSurface()
         const auto host = view ? view->selectionViewport() : nullptr;
         const qreal before = host ? mapRectFromItem(host, host->boundingRect()).top() : visibleRect.top();
         frame = result;
-        update();
+        refreshHighlights();
         QPointer<DocumentSurface> guard(this);
         emit statusChanged();
         if (!guard || !view || visibleRect.isEmpty() || host != view->selectionViewport() ||
@@ -109,7 +119,53 @@ DocumentSurface::DocumentSurface()
         const qreal top = host ? mapRectFromItem(host, host->boundingRect()).top() : visibleRect.top();
         visibleRect.moveTop(result->top);
         if (top != result->top) emit correction(result->top - top);
+        if (guard) navigate();
     });
+}
+void DocumentSurface::navigate()
+{
+    if (!view || dirty || !frame || frame->generation != serial || lastWidth != width() ||
+        visibleRect.isEmpty()) return;
+    const auto range = view->navigationRange();
+    layout.resolve(range);
+    if (range.first >= 0 && frame->range == range) view->deliverNavigation(frame->target);
+}
+void DocumentSurface::refreshHighlights()
+{
+    highlights.clear();
+    update();
+    if (!frame || !view || !view->searchResultCount() || dirty) return;
+    auto viewport = visibleRect;
+    viewport.moveTop(frame->top);
+    const int current = view->currentSearchResult();
+    for (const auto &block : frame->blocks) {
+        if (block.kind == PresentationKind::Image) {
+            const int match = view->searchMatchFor(block.start, block.start + block.length);
+            if (match < 0) continue;
+            auto rect = block.rect;
+            rect.setWidth(qMin(rect.width(), block.natural.width()));
+            highlights.append({rect, match == current, true});
+            continue;
+        }
+        // Visual order may differ from source order. Only join touching cells.
+        const auto clip = viewport.intersected(block.rect);
+        for (const auto &cell : block.cells) {
+            const auto rect = cell.rect.intersected(clip);
+            if (rect.isEmpty()) continue;
+            const int match = view->searchMatchFor(cell.start, cell.end);
+            if (match < 0) continue;
+            if (!highlights.isEmpty()) {
+                auto &last = highlights.last();
+                if (!last.image && last.current == (match == current) && last.rect.top() == rect.top() &&
+                    last.rect.bottom() == rect.bottom() && rect.left() <= last.rect.right() + .01 &&
+                    rect.right() >= last.rect.left() - .01) {
+                    last.rect |= rect;
+                    continue;
+                }
+            }
+            highlights.append({rect, match == current, false});
+        }
+    }
 }
 void DocumentSurface::invalidate()
 {
@@ -130,6 +186,8 @@ void DocumentSurface::setCoordinator(ViewState *state)
     if (view) disconnect(view, nullptr, this, nullptr);
     view = state;
     if (view) {
+        connect(view, &ViewState::rangeRequested, this, &DocumentSurface::navigate);
+        connect(view, &ViewState::searchChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::publicationStarting, this, &DocumentSurface::invalidate);
         connect(view, &ViewState::selectionViewportChanged, this, &DocumentSurface::invalidate);
         connect(view, &ViewState::codeBlockSettingsChanged, this, &DocumentSurface::invalidate);
@@ -201,6 +259,7 @@ void DocumentSurface::sync()
         emit statusChanged();
         return;
     }
+    r.range = view->navigationRange();
     r.width = width();
     r.zoom = factor;
     r.top = rect.top();

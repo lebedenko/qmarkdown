@@ -332,19 +332,13 @@ void ViewState::syncDocument()
     if (!m_document) return;
     const auto snapshot = m_document->snapshot();
     if (snapshot == m_documentSnapshot) return;
-    if (tiled()) {
-        m_documentSnapshot = snapshot;
-        m_sourceBlocks = snapshot->blocks;
-        m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
-        emit publicationStarting(false);
-        return;
-    }
-    m_reconcilePublication = m_documentSnapshot && snapshot->source.startsWith(m_documentSnapshot->source);
+    m_reconcilePublication = m_documentSnapshot && (!tiled() || !m_documentSnapshot->source.isEmpty())
+        && snapshot->source.startsWith(m_documentSnapshot->source);
     m_documentSnapshot = snapshot;
     m_sourceChanged = true;
     ++m_sourceRevision;
     QPointer<ViewState> guard(this);
-    reparse();
+    publishDocument();
     if (!guard) return;
     emit mathEnabledChanged();
     if (!guard) return;
@@ -374,7 +368,7 @@ void ViewState::resetResourcePolicy() {
 void ViewState::reloadResources() {
     if (m_pendingPublication) { m_restartResources = true; reparse(); return; }
     m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
-    m_blocks.replace(m_presentationBlocks);
+    if (!tiled()) m_blocks.replace(m_presentationBlocks);
 }
 void ViewState::reparse()
 {
@@ -392,6 +386,10 @@ void ViewState::reparse()
         }
         return;
     }
+    publishDocument();
+}
+void ViewState::publishDocument()
+{
     if (m_publishing) { m_pendingPublication = true; return; }
     m_publishTimer.stop();
     m_pendingPublication = false;
@@ -430,7 +428,7 @@ void ViewState::reparse()
             self(self, block.children);
         }
     };
-    collect(collect, presentation.blocks);
+    if (!tiled()) collect(collect, presentation.blocks);
     // Only equal semantic blocks can anchor reading state. Match equal edges and
     // recurse through compatible changed containers, just as the model does.
     struct RetainedRange { int start, length, next; };
@@ -502,13 +500,14 @@ void ViewState::reparse()
     if (retaining) {
         if (restartResources || m_restartResources) m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
         else m_resources.reconcile(m_sourceBlocks, m_baseUrl);
-        m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
+        if (!tiled()) m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
     } else reloadResources();
     if (!guard) return;
     m_publishing = false;
     if (m_sourceRevision != revision || m_pendingPublication) {
         m_pendingPublication = true;
-        if (m_streamingEnabled && m_reconcilePublication) {
+        if (tiled()) publishDocument();
+        else if (m_streamingEnabled && m_reconcilePublication) {
             if (!m_publishTimer.isActive()) m_publishTimer.start();
         } else reparse();
     }
@@ -1114,6 +1113,14 @@ void ViewState::setSearchCaseSensitive(bool value)
     emit searchCaseSensitiveChanged();
     rebuildSearch();
 }
+int ViewState::searchMatchFor(int start, int end) const
+{
+    auto overlaps = [&](const ReaderRange &r) { return r.start < end && r.start + r.length > start; };
+    if (m_currentMatch >= 0 && overlaps(m_matches[m_currentMatch])) return m_currentMatch;
+    const auto it = std::lower_bound(m_matches.cbegin(), m_matches.cend(), start,
+        [](const ReaderRange &r, int pos) { return r.start + r.length <= pos; });
+    return it != m_matches.cend() && overlaps(*it) ? int(it - m_matches.cbegin()) : -1;
+}
 QVariantList ViewState::searchRangesFor(int offset, int length) const
 {
     QVariantList result;
@@ -1245,7 +1252,7 @@ void ViewState::rebuildFootnoteFragments()
             self(self, block.children);
         }
     };
-    destinations(destinations, m_presentationBlocks);
+    if (!tiled()) destinations(destinations, m_presentationBlocks);
 }
 bool ViewState::navigateToHeading(int index)
 {
@@ -1291,6 +1298,7 @@ void ViewState::refreshNavigation()
 void ViewState::emitNavigation()
 {
     if (!m_navigationView || m_navigationView->width() <= 0 || m_targetStart < 0) return;
+    if (tiled()) { emit rangeRequested(); return; }
     // Resolve pending native text and positioner polish before mapping geometry.
     auto polish = [](auto &&self, QQuickItem *item) -> void {
         item->ensurePolished();
@@ -1330,6 +1338,10 @@ void ViewState::emitNavigation()
         } else target = target.isNull() ? bounds : target.united(bounds);
     }
     if (target.isNull()) target = nearest;
+    deliverNavigation(target);
+}
+void ViewState::deliverNavigation(const QRectF &target)
+{
     if (!target.isEmpty() && target != m_lastTarget) {
         m_revealSource = false;
         m_lastTarget = target;

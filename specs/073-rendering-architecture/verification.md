@@ -2283,3 +2283,69 @@ Accept the scheduling correction for these two configurations. Preserve the
 historical failures. Assess wider coverage separately before authorizing
 another cohort. Neither Vulkan shutdown nor other rendering failures were
 investigated here.
+
+## M4.1 reading and navigation — 2026-12-19
+
+[Approved scope](m4.1.md). Local Release verification with private tile
+activation. The default renderer remains in place.
+
+### Reading and geometry
+
+The host Qt 6.12.1 suite passed 29/29. The focused layout and surface suites
+also passed offscreen on Qt 6.8.0 and 6.12.0. Tests exercise early distant
+range publication during refinement, supersession, table cells, separator
+fallback, code, nested headings, footnotes, zero-width deferral, unchanged
+target suppression, independent shared views, Find case and wrap behavior
+and streaming retention without a navigation signal. The reader test covers
+fractional scrolling, resize, zoom and automatic navigation to the last match.
+The embedded view stayed at its host-controlled position.
+
+### Highlight pixels and reuse
+
+All 16 full surface runs passed under Xvfb. Each of Qt 6.8.0 and 6.12.0 ran
+OpenGL and Vulkan at 1, 1.25, 1.5 and 2 scale. Use the M3 command above with
+QT_PLUGIN_PATH and QML2_IMPORT_PATH set to the respective SDK directories.
+An initial 6.12.0 launch picked up the host 6.12.1 XCB plugin and failed
+before tests. Explicit SDK paths resolved the private symbol mismatch.
+
+Window grabs checked current and ordinary match colors on text, padded inline
+code and a decoded opaque image, clearing, wrapping and a partial RTL run.
+The highlight-only sequence preserved the layout generation and added zero
+raster paints and zero texture creations. No block delegates were observed.
+
+### Release performance
+
+The M2 layout benchmark with --dejavu and M3 render benchmark passed on both
+SDKs. These are the reported p95 times in milliseconds with the M3 fixtures,
+two warmups and ten measured runs. Rendering used 100% scale. The full CI
+builds ran concurrently for part of the measurements.
+
+| Qt | Measurement | Mixed 100 KiB | Mixed 1 MiB | Dense 10 KiB |
+| --- | --- | ---: | ---: | ---: |
+| 6.8.0 | Layout | 17.30 | 155.70 | 58.15 |
+| 6.8.0 | Render offscreen | 32.99 | 277.94 | 75.27 |
+| 6.8.0 | Render OpenGL | 36.01 | 266.75 | 55.80 |
+| 6.8.0 | Render Vulkan | 40.98 | 280.20 | 98.74 |
+| 6.12.0 | Layout | 18.63 | 164.42 | 60.39 |
+| 6.12.0 | Render offscreen | 34.52 | 126.75 | 40.93 |
+| 6.12.0 | Render OpenGL | 29.05 | 131.20 | 45.66 |
+| 6.12.0 | Render Vulkan | 30.91 | 140.19 | 65.72 |
+
+### Local CI
+
+Both task ci-minimum and task ci-development stopped during image preparation.
+The KDE 6.10.0 archive download returned HTTP 403. Previously cached complete
+images lacked ccache. Separate local verification images used the current
+recipe through Qt installation and copied the matching SDK's cached KDE
+installation and provenance. Both recorded archive checksums match kde.sh.
+The fallback uses the repository full profile without changing its scripts
+or assigning the images the canonical CI tags.
+
+Both fallback full profiles passed on 2026-12-20. Each SDK passed all four
+shared/static and syntax off/on combinations, including project tests,
+QML lint, symbol privacy and relocated consumer tests. Both math-disabled
+linkages passed on each SDK. The development advisory benchmark JSON passed.
+The local images were qmarkdown-m41-local:6.8.0 (c315ef39cf60) and
+qmarkdown-m41-local:6.12.0 (33e91f5a3597). Canonical provisioning remains
+unverified. The repository task check passed. M1 desktop evidence and M5
+qualification remain outstanding and outside this slice.

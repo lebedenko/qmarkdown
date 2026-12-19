@@ -1010,3 +1010,15 @@ Use an isolated sibling harness with reproducible source preparation, exact SDKs
 a frozen schedule and identities, independent layout-derived event coordinates,
 clean reference comparisons and complete output restoration. Shipping rendering
 and historical runners remain unchanged.
+
+## M4.1 reading and navigation
+
+[Approved design](m4.1.md), 2026-12-19. Share snapshot publication and semantic
+retention in ViewState, bypassing legacy model population. Index projected leaves
+during worker tree construction. Measure requested leaves after visible work
+and before prefetch or background work. Publish immutable bounds from prepared
+cells and indexed ancestor offsets, refreshing as estimates settle. Check the
+layout generation and live range before forwarding changed rectangles through
+the existing navigation signal. Use scene graph rectangles between tile layers
+for visible cursor cells and above foreground images for alt text. Keep search
+colors and match revisions out of tile keys.

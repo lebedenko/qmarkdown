@@ -789,3 +789,15 @@ layout checks passed. New event-driven source checks failed on `ligatures` and
 results record the prerequisite failure, independent incomplete gates, identities,
 reproduction and proposed follow-up. Graphical comparisons/contact sheets remain
 unavailable; no launch was reserved or retried.
+
+## M4.1 reading and navigation
+
+[Approved tasks](m4.1.md), 2026-12-19.
+
+- R1. Share publication and test independent search, fragments and append retention.
+- R2. Implement worker range resolution and test priority, cancellation,
+  nested destinations, deferred width, zoom, scrolling and resize.
+- R3. Compose overlays and test pixels and cache counters across the SDK,
+  graphics backend and scale matrix.
+- R4. Check delegate absence, regressions, Release benchmarks, task check
+  and both local CI roles. Record actual outcomes in verification.md.

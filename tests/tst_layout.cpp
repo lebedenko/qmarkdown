@@ -45,6 +45,35 @@ class LayoutTest : public QObject
         return *layout.snapshot();
     }
   private slots:
+    void offscreenRange()
+    {
+        DocumentLayout layout;
+        auto r = request(QString("plain paragraph\n\n").repeated(1500) +
+                         "> - ## Distant\n\n| a | b |\n|---|---|\n| x | cell |\n\n~~~\ncode\n~~~");
+        r.height = 80;
+        const auto text = r.document->presentation.text;
+        r.range = {int(text.indexOf("Distant")), 7};
+        bool early = false;
+        connect(&layout, &DocumentLayout::updated, this, [&] {
+            const auto frame = layout.snapshot();
+            if (frame->pending && frame->target.y() > 10000) early = true;
+        });
+        const auto result = finish(layout, r);
+        QVERIFY(early);
+        QVERIFY(result.target.x() > 0);
+        QVERIFY(result.target.y() > 10000);
+        QSignalSpy spy(&layout, &DocumentLayout::updated);
+        layout.resolve({0, 5});
+        layout.resolve({int(text.indexOf("cell")), 4});
+        QTRY_COMPARE(spy.size(), 1);
+        const auto cell = layout.snapshot()->target;
+        QVERIFY(cell.x() >= r.width / 2 && cell.y() > result.target.y());
+        layout.resolve({int(text.indexOf("code")), 4});
+        QTRY_VERIFY(layout.snapshot()->target.top() > cell.top());
+        layout.resolve({int(text.indexOf(u'\t')), 1});
+        QTRY_COMPARE(layout.snapshot()->range.second, 1);
+        QVERIFY(!layout.snapshot()->target.isEmpty());
+    }
     void index()
     {
         BlockHeightIndex index;

@@ -8,6 +8,7 @@
 #include <QPromise>
 #include <QMutex>
 #include <QElapsedTimer>
+#include <algorithm>
 #include <cmath>
 #include <list>
 #include <deque>
@@ -270,7 +271,7 @@ struct DocumentLayout::State {
     std::shared_ptr<int> pin;
     std::deque<Node> nodes;
     std::deque<PresentationBlock> slices;
-    QVector<Node *> leaves;
+    QVector<Node *> leaves, projected;
     QHash<quint64, Node *> byId;
     int cursor = 0;
     LayoutSnapshot stats;
@@ -348,6 +349,8 @@ struct DocumentLayout::State {
             if (b.identity) byId.insert(b.identity, &child);
             n.children.append(&child);
             configure(child, previous, metrics, taskSize);
+            if (child.children.isEmpty() && (b.selectionLength || b.kind == Kind::Heading))
+                projected.append(&child);
             n.pending += child.pending;
             heights.append(child.height + n.gap);
         }
@@ -821,6 +824,7 @@ struct DocumentLayout::State {
         byId.clear();
         slices.clear();
         leaves.clear();
+        projected.clear();
         cursor = 0;
         auto &root = nodes.emplace_back();
         root.width = r.width;
@@ -853,6 +857,34 @@ struct DocumentLayout::State {
         if (initial) reset(r, serial);
         if (wanted != serial) return {};
         auto &root = nodes.front();
+        const auto [start, length] = r.range;
+        const int end = start + qMax(1, length);
+        auto firstTarget = projected.cend();
+        if (start >= 0)
+            firstTarget = std::lower_bound(projected.cbegin(), projected.cend(), start,
+                [](const Node *n, int pos) {
+                    return n->block->selectionOffset + qMax(1, n->block->selectionLength) <= pos;
+                });
+        // List markers and inter-block separators have projection offsets but
+        // no shaped cells. Follow the legacy nearest-item fallback for them.
+        const bool gap = start >= 0 && start < input.document->presentation.text.size() &&
+            !projected.isEmpty() &&
+            (firstTarget == projected.cend() || (*firstTarget)->block->selectionOffset >= end);
+        if (gap && firstTarget != projected.cbegin()) {
+            const auto previous = (*(firstTarget - 1))->block;
+            if (firstTarget == projected.cend() ||
+                start - previous->selectionOffset - previous->selectionLength <=
+                    (*firstTarget)->block->selectionOffset - start)
+                --firstTarget;
+        }
+        auto visitRange = [&](auto visit) {
+            if (gap) {
+                visit(**firstTarget);
+                return;
+            }
+            for (auto it = firstTarget; it != projected.cend() && (*it)->block->selectionOffset < end; ++it)
+                visit(**it);
+        };
         if (!initial && root.pending) {
             if (!readingAnchor) readingAnchor = anchor(input.top);
             auto first = readingAnchor;
@@ -864,6 +896,7 @@ struct DocumentLayout::State {
             const qreal margin =
                 input.scale > 0 ? (TilePlanner::side + TilePlanner::guard) / input.scale + overflow : 0;
             root.visit(input.top - margin, input.top + input.height + margin, 0, collect);
+            if (targets.isEmpty()) visitRange([&](Node &n) { collect(n, 0); });
             if (targets.isEmpty()) {
                 root.visit(input.top - input.height - margin, input.top, 0, collect);
                 root.visit(input.top + input.height, input.top + 2 * input.height + margin, 0, collect);
@@ -922,6 +955,29 @@ struct DocumentLayout::State {
                     {c.start + g.start, c.end + g.start, c.rect.translated(g.textOrigin), c.reversed});
         };
         root.visit(input.top, input.top + input.height, 0, publish);
+        stats.range = r.range;
+        stats.target = {};
+        bool ready = true;
+        visitRange([&](Node &n) {
+            if (n.pending) {
+                ready = false;
+                return;
+            }
+            const int offset = n.block->selectionOffset;
+            const qreal y = n.y();
+            QRectF bounds;
+            if (!n.key.isEmpty()) {
+                const auto &text = lookup(n, false).text;
+                for (const auto &rect : text.rangeRectangles(start - offset, end - offset))
+                    bounds |= rect.translated(n.x + n.inset + n.gutter, y + n.before);
+            }
+            if (bounds.isEmpty()) {
+                const auto width = n.block->kind == Kind::Image ? qMin(n.width, n.natural.width()) : n.width;
+                bounds = {n.x, y, width, n.height};
+            }
+            stats.target |= bounds;
+        });
+        if (!ready) stats.target = {};
         stats.layoutNs += timer.nsecsElapsed();
         if (input.scale > 0 && stats.viewportExact &&
             (!stats.tilesExact || stats.prefetch || stats.correction))
@@ -937,6 +993,10 @@ DocumentLayout::DocumentLayout(QObject *parent) : QObject(parent), state(std::ma
     connect(&watcher, &QFutureWatcherBase::finished, this, [this] {
         active = false;
         if (running != serial) {
+            dispatch();
+            return;
+        }
+        if (watcher.result().range != latest.range) {
             dispatch();
             return;
         }
@@ -963,6 +1023,12 @@ void DocumentLayout::request(LayoutRequest request)
     state->wanted = ++serial;
     if (!active) dispatch();
 }
+void DocumentLayout::resolve(LayoutRange range)
+{
+    if (latest.range == range || !latest.document) return;
+    latest.range = range;
+    if (!active) dispatch();
+}
 void DocumentLayout::dispatch()
 {
     active = true;
@@ -971,7 +1037,8 @@ void DocumentLayout::dispatch()
     promise->start();
     watcher.setFuture(promise->future());
     const bool background =
-        published && published->generation == latest.generation && latest.scale > 0 && published->tilesExact;
+        published && published->range == latest.range && published->generation == latest.generation &&
+        latest.scale > 0 && published->tilesExact && (latest.range.first < 0 || !published->target.isEmpty());
     LayoutScheduler::submit(
         latest.document->documentId,
         [promise, state = state, r = latest, serial = serial] {

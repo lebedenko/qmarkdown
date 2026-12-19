@@ -168,6 +168,8 @@ Item {
     DocumentSurface {
         id: surface
         visible: viewState.tiled
+        matchColor: root.searchHighlightColor
+        currentColor: root.currentSearchHighlightColor
         coordinator: viewState.tiled ? viewState : null
         width: root.width
         height: root.contentHeight

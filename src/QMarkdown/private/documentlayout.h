@@ -34,7 +34,9 @@ struct LayoutStyle {
     int minimumLines = 8, maximumLines = 30;
     qreal codeViewport = 0, ratio = .5;
 };
+using LayoutRange = QPair<int, int>; // projection offset and length
 struct LayoutRequest {
+    LayoutRange range{-1, 0};
     std::shared_ptr<const DocumentSnapshot> document;
     LayoutStyle style;
     qreal width = 0, zoom = 1, top = 0, height = 640;
@@ -67,6 +69,8 @@ struct BlockGeometry {
     QVector<LinkSpan> links;
 };
 struct LayoutSnapshot {
+    LayoutRange range{-1, 0};
+    QRectF target;
     quint64 generation = 0, revision = 0;
     qreal totalHeight = 0, correction = 0, top = 0;
     int pending = 0, hits = 0, evictions = 0, preparations = 0;
@@ -86,6 +90,7 @@ class DocumentLayout : public QObject
     explicit DocumentLayout(QObject *parent = nullptr);
     ~DocumentLayout() override;
     void request(LayoutRequest request);
+    void resolve(LayoutRange range);
     std::shared_ptr<const LayoutSnapshot> snapshot() const { return published; }
   signals:
     void updated();

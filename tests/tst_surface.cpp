@@ -13,6 +13,138 @@ class SurfaceTest : public QObject
 {
     Q_OBJECT
   private slots:
+    void reading()
+    {
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData("import QMarkdown\nMarkdownView { width: 0; height: 200 }", QUrl());
+        QVERIFY2(c.isReady(), qPrintable(c.errorString()));
+        QQuickWindow window;
+        window.resize(360, 200);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(c.create()));
+        root->setParentItem(window.contentItem());
+        auto surface = root->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        MarkdownDocument doc;
+        doc.setStreamingEnabled(true);
+        doc.setFootnotesEnabled(true);
+        doc.setMarkdown("Word and word[^a]\n\n" + QString("paragraph\n\n").repeated(1200)
+                        + "> - ## Distant\n\n[^a]: note");
+        doc.flushMarkdown();
+        state->setDocument(&doc);
+        ViewState other;
+        other.setDocument(&doc);
+        window.show();
+        QTRY_COMPARE(state->headings().size(), 1);
+        QSignalSpy spy(state, &ViewState::navigationRequested);
+        QVERIFY(state->navigateToFragment("#distant"));
+        QTest::qWait(30);
+        QVERIFY(spy.isEmpty());
+        root->setWidth(360);
+        QTRY_VERIFY(surface->exact() && !spy.isEmpty());
+        const auto target = spy.last().first().toRectF();
+        QVERIFY(target.x() > 0 && target.y() > 10000);
+        QCOMPARE(root->y(), 0.);
+        spy.clear();
+        state->refreshNavigation();
+        QTest::qWait(40);
+        QVERIFY(spy.isEmpty());
+        QVERIFY(state->navigateToFragment("#fn-1"));
+        QTRY_VERIFY(!spy.isEmpty());
+        QVERIFY(spy.last().first().toRectF().top() > target.top());
+        state->setSearchActive(true);
+        state->setSearchQuery("word");
+        QCOMPARE(state->searchResultCount(), 2);
+        QCOMPARE(other.searchResultCount(), 0);
+        state->setSearchCaseSensitive(true);
+        QCOMPARE(state->searchResultCount(), 1);
+        state->setSearchCaseSensitive(false);
+        QVERIFY(state->searchPrevious());
+        QCOMPARE(state->currentSearchResult(), 1);
+        QVERIFY(state->searchNext());
+        QCOMPARE(state->currentSearchResult(), 0);
+        QVERIFY(state->searchNext());
+        QTRY_COMPARE(surface->snapshot()->range.first, 9);
+        spy.clear();
+        doc.appendMarkdown("\n\nword");
+        doc.flushMarkdown();
+        QTRY_COMPARE(state->searchResultCount(), 3);
+        QTRY_VERIFY(surface->exact() && surface->snapshot()->revision == doc.snapshot()->revision);
+        QCOMPARE(state->currentSearchResult(), 1);
+        QVERIFY(spy.isEmpty());
+    }
+    void highlights()
+    {
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData("import QMarkdown\nMarkdownView { width: 320; height: 200; "
+                  "searchHighlightColor: 'lime'; currentSearchHighlightColor: 'magenta' }", QUrl());
+        QVERIFY2(c.isReady(), qPrintable(c.errorString()));
+        QQuickWindow window;
+        window.resize(320, 200);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(c.create()));
+        root->setParentItem(window.contentItem());
+        auto surface = root->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        QTemporaryDir dir;
+        QImage picture(60, 40, QImage::Format_RGB32);
+        picture.fill(Qt::blue);
+        QVERIFY(picture.save(dir.filePath("sample.png")));
+        state->document()->setBaseUrl(QUrl::fromLocalFile(dir.filePath("test.md")));
+        state->document()->resourcePolicy()->setAllowedFileRoots({QUrl::fromLocalFile(dir.path())});
+        state->setMarkdown("alpha and `alpha`\n\n![alpha](sample.png)");
+        window.show();
+        QTRY_VERIFY(surface->complete() && surface->exact() && !surface->snapshot()->prefetch &&
+                    !surface->snapshot()->blocks.isEmpty() &&
+                    surface->snapshot()->blocks.last().kind == PresentationKind::Image);
+        const auto frame = surface->snapshot();
+        const auto uploads = surface->uploads.load();
+        auto pixels = [&](QRectF rect, QColor color) {
+            const auto image = window.grabWindow();
+            const auto scale = window.effectiveDevicePixelRatio();
+            const auto area = QRectF(rect.topLeft() * scale, rect.size() * scale).toAlignedRect() & image.rect();
+            int count = 0;
+            for (int y = area.top(); y <= area.bottom(); ++y)
+                for (int x = area.left(); x <= area.right(); ++x)
+                    if (image.pixelColor(x, y) == color) ++count;
+            return count;
+        };
+        const auto text = frame->blocks.first().rect;
+        const auto image = frame->blocks.last().rect;
+        QVERIFY(pixels(image, Qt::blue) > 100);
+        state->setSearchActive(true);
+        state->setSearchQuery("alpha");
+        QCOMPARE(state->searchResultCount(), 3);
+        QTRY_VERIFY(pixels(text, Qt::magenta) > 30);
+        QVERIFY(pixels(text, Qt::green) > 30);
+        QVERIFY(pixels(image, Qt::green) > 100);
+        QVERIFY(state->searchPrevious());
+        QTRY_VERIFY(pixels(image, Qt::magenta) > 100);
+        state->setSearchActive(false);
+        QTRY_VERIFY(pixels(image, Qt::blue) > 100);
+        QCOMPARE(pixels(text, Qt::green), 0);
+        QCOMPARE(surface->uploads.load(), uploads);
+        QCOMPARE(surface->snapshot()->paints, frame->paints);
+        QCOMPARE(surface->snapshot()->generation, frame->generation);
+
+        // A partial RTL run leaves unselected cells inside the match bounds.
+        root->setWidth(105);
+        state->setMarkdown(QStringLiteral("first second third abc \u05d0\u05d1\u05d2\u05d3"));
+        state->setSearchQuery(QStringLiteral("first second third abc \u05d0\u05d1"));
+        state->setSearchActive(true);
+        QTRY_VERIFY(surface->exact() && surface->complete() && state->searchResultCount() == 1);
+        const auto block = surface->snapshot()->blocks.first();
+        QVERIFY(block.lines.size() > 1);
+        QVERIFY(block.cells.last().reversed);
+        QTRY_VERIFY(pixels(block.cells.first().rect, Qt::magenta) > 2);
+        for (const auto &cell : block.cells) {
+            if (!cell.reversed) continue;
+            const auto interior = cell.rect.adjusted(1, 1, -1, -1);
+            QCOMPARE(pixels(interior, Qt::magenta) > 0, cell.start < state->searchQuery().size());
+        }
+    }
     void independentDocuments()
     {
         qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
@@ -83,6 +215,15 @@ class SurfaceTest : public QObject
         auto after = surface->snapshot()->blocks.first();
         QCOMPARE(after.identity, first.identity);
         QCOMPARE(after.rect.y() - reader->property("contentY").toReal(), offset);
+        auto state = surface->coordinator();
+        state->setSearchActive(true);
+        state->setSearchQuery("bold");
+        QVERIFY(state->searchPrevious());
+        QTRY_VERIFY(reader->property("contentY").toReal() > surface->contentHeight() - 700);
+        reader->setWidth(240);
+        surface->setZoom(2);
+        QTRY_VERIFY(surface->exact() && surface->snapshot()->generation > initial->generation + 1 &&
+                    reader->property("contentY").toReal() > surface->contentHeight() - 700);
     }
     void sharedDocument()
     {

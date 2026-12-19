@@ -694,3 +694,17 @@ The owner requested implementation of that approved plan on 2026-11-17.
 
 The approved plan defines the ten configurations, 40 fresh controls, ten serial
 persistent windows, six independent acceptance gates and bounded runtime scope.
+
+## M4.1 reading and navigation
+
+[Approved scope and acceptance matrix](m4.1.md), 2026-12-19.
+
+- R1. Each tiled view independently exposes existing literal Find, ordering,
+  case, wrapping, headings and fragment semantics from the published snapshot.
+  Preserve surviving streamed matches without requesting a scroll.
+- R2. Resolve visible and distant ranges in document coordinates. Support
+  deferred width, reflow and supersession. Only the reader owns scrolling.
+- R3. Highlight wrapped and mixed-direction matches and image alt text at all
+  four scales without additional raster paints or texture creation.
+- R4. Preserve M2 and M3 gates, private activation, zero block delegates,
+  public APIs and default behavior. Later M4 slices remain outside approval.

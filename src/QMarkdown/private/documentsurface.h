@@ -8,6 +8,8 @@ class DocumentSurface : public QQuickItem
 {
     Q_OBJECT
     Q_PROPERTY(ViewState *coordinator READ coordinator WRITE setCoordinator NOTIFY coordinatorChanged)
+    Q_PROPERTY(QColor matchColor MEMBER matchColor NOTIFY colorsChanged)
+    Q_PROPERTY(QColor currentColor MEMBER currentColor NOTIFY colorsChanged)
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(bool replaceBullet MEMBER replaceBullet NOTIFY bulletChanged)
     Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY statusChanged)
@@ -34,11 +36,17 @@ class DocumentSurface : public QQuickItem
     void statusChanged();
     void zoomChanged();
     void bulletChanged();
+    void colorsChanged();
     void correction(qreal delta);
   private slots:
     void invalidate();
 
   private:
+    QColor matchColor, currentColor;
+    struct Highlight { QRectF rect; bool current, image; };
+    QVector<Highlight> highlights;
+    void refreshHighlights();
+    void navigate();
     void watchStyle();
     void sync();
     QSGNode *updatePaintNode(QSGNode *, UpdatePaintNodeData *) override;
