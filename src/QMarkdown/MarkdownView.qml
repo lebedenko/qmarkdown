@@ -4,6 +4,7 @@ import QMarkdown.Private
 
 Item {
     id: root
+    property alias document: viewState.document
     property alias codeBlockWrapEnabled: viewState.codeBlockWrapEnabled
     property alias codeBlockLineNumbersVisible: viewState.codeBlockLineNumbersVisible
     property alias codeBlockHeightLimitEnabled: viewState.codeBlockHeightLimitEnabled
@@ -44,6 +45,7 @@ Item {
     onWidthChanged: viewState.refreshNavigation()
     onContentHeightChanged: viewState.refreshNavigation()
     signal copyRequested(string text)
+    property alias viewport: viewState.selectionViewport
     property alias selectionViewport: viewState.selectionViewport
     signal selectionScrollRequested(real deltaY)
     property alias selectionEnabled: viewState.selectionEnabled
@@ -149,7 +151,11 @@ Item {
     property alias gfmEnabled: viewState.gfmEnabled
     property alias taskListsEnabled: viewState.taskListsEnabled
     property alias style: viewState.style
-    readonly property real contentHeight: width > 0 ? blocks.height : 0
+    property alias zoom: surface.zoom
+    readonly property bool contentHeightExact: !viewState.tiled || surface.exact
+    readonly property bool layoutPending: viewState.tiled && surface.pending
+    signal scrollAdjustmentRequested(real deltaY)
+    readonly property real contentHeight: width > 0 ? (viewState.tiled ? surface.contentHeight : blocks.height) : 0
     implicitWidth: 0
     implicitHeight: contentHeight
 
@@ -159,8 +165,18 @@ Item {
         onCopyRequested: function(text) { root.copyRequested(text) }
         onPresentationReset: selectionGesture.pressedLink = null
     }
+    DocumentSurface {
+        id: surface
+        visible: viewState.tiled
+        coordinator: viewState.tiled ? viewState : null
+        width: root.width
+        height: root.contentHeight
+        replaceBullet: root.taskIndicatorsReplaceBullets
+        onCorrection: function(delta) { root.scrollAdjustmentRequested(delta) }
+    }
     Loader {
         id: blocks
+        active: !viewState.tiled
         width: Math.max(0, root.width)
         sourceComponent: recursiveSequence
         onLoaded: {

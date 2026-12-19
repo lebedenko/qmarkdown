@@ -33,15 +33,18 @@ qt_add_qml_module(QMarkdown
     RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/QMarkdown"
     OUTPUT_TARGETS qmarkdown_auxiliary_targets
-    QML_FILES MarkdownView.qml
+    QML_FILES MarkdownView.qml MarkdownReader.qml
         private/BlockSequence.qml private/TextBlock.qml private/SelectableText.qml
         private/ImageBlock.qml private/ListBlock.qml private/HeadingSeparator.qml
         private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml private/Layout.js
-    SOURCES syntaxhighlightingprovider.h syntaxhighlightingprovider.cpp private/sourcewheelarea.h private/mathitem.h private/mathitem.cpp syntaxtheme.h syntaxtheme.cpp private/syntaxhighlighter.h private/syntaxhighlighter.cpp private/syntaxbackend.cpp
+    SOURCES markdowndocument.h markdowndocument.cpp syntaxhighlightingprovider.h syntaxhighlightingprovider.cpp private/sourcewheelarea.h private/mathitem.h private/mathitem.cpp syntaxtheme.h syntaxtheme.cpp private/syntaxhighlighter.h private/syntaxhighlighter.cpp private/syntaxbackend.cpp
         private/linkcontroller.h private/linkcontroller.cpp private/taskindicatoritem.cpp private/taskindicatoritem.h private/pixellineitem.cpp private/pixellineitem.h private/selectionregistration.h private/selectionregistration.cpp
         private/presentation.h private/presentation.cpp private/decodescheduler.h private/decodescheduler.cpp markdownresourcepolicy.h private/resourcecontroller.h private/resourcecontroller.cpp private/imageitem.h moduleanchor.h markdownstyle.h markdownstyle.cpp
         private/document.h private/document.cpp private/viewstate.h private/viewstate.cpp
-        private/inline.h private/inlineadapter.h private/inline.cpp private/formattedtext.h private/formattedtext.cpp private/formatintervals.h private/formatintervals.cpp
+        private/layoutscheduler.h private/layoutscheduler.cpp private/documentlayout.h private/documentlayout.cpp
+        private/tiles.h private/tiles.cpp
+        private/documentsurface.h private/documentsurface.cpp
+        private/inline.h private/inlineadapter.h private/inline.cpp private/formattedtext.h private/formattedtext.cpp private/preparedtextlayout.h private/preparedtextlayout.cpp private/formatintervals.h private/formatintervals.cpp
 )
 target_include_directories(QMarkdown PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/private")
 target_sources(QMarkdown PRIVATE $<TARGET_OBJECTS:qmarkdown_cmark>)
@@ -91,7 +94,7 @@ install(FILES "${CMAKE_BINARY_DIR}/qml/QMarkdown/qmldir"
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/qml/QMarkdown/Private")
 configure_file(private/qmldir "${CMAKE_BINARY_DIR}/qml/QMarkdown/Private/qmldir" COPYONLY)
 configure_file(private/private.qmltypes "${CMAKE_BINARY_DIR}/qml/QMarkdown/Private/private.qmltypes" COPYONLY)
-install(FILES MarkdownView.qml DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown")
+install(FILES MarkdownView.qml MarkdownReader.qml DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown")
 install(FILES private/qmldir private/private.qmltypes
     DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown/Private")
 

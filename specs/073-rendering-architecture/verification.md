@@ -1,4 +1,279 @@
-# Actual verification — 2026-11-05
+# Actual verification
+
+## Production plan implementation — 2026-12-19
+
+The owner approved the [production plan](production-plan.md). Earlier evaluation
+records below remain historical. M1 desktop baseline measurements remain open. See the M2 results below.
+
+### Released 1.18.0 baseline
+
+An isolated `git archive v1.18.0` was built in Release on the reference
+workstation (Arch Linux x86-64, GNU 16.2.1, host Qt 6.12.1, math and syntax
+backend disabled). The original benchmark rejected the missing Noto Sans
+family. In the isolated copy only, its fixed body/code fonts were changed to
+installed DejaVu Sans and DejaVu Sans Mono, both 16 pixels. The offscreen
+benchmark uses a 480 × 640 viewport, two warmups and ten recorded samples.
+Other build work was active during the smoke measurement. Results are advisory
+and require an idle reference run before release qualification.
+
+| Operation (1 KiB) | Median (ms) | Maximum/p95 (ms) | Item count |
+| --- | ---: | ---: | ---: |
+| parse-mixed | 0.035 | 0.038 | 0 |
+| replace-mixed | 0.008 | 0.009 | 0 |
+| layout-mixed | 24.703 | 25.001 | 303 |
+| parse-dense | 0.172 | 0.182 | 0 |
+| replace-dense | 0.000 | 0.000 | 0 |
+| layout-dense | 20.902 | 22.368 | 10 |
+
+The baseline was also run with the mixed document size restricted to 100 KiB
+and the original dense 10 KiB fixture retained.
+
+| Operation | Source size | Median (ms) | Maximum/p95 (ms) | Item count |
+| --- | ---: | ---: | ---: | ---: |
+| parse-mixed | 102400 | 4.443 | 4.839 | 0 |
+| replace-mixed | 102400 | 1.534 | 1.633 | 0 |
+| layout-mixed | 102400 | 4482.391 | 4660.731 | 32812 |
+| parse-dense | 10240 | 7.759 | 8.368 | 0 |
+| replace-dense | 10240 | 0.000 | 0.000 | 0 |
+| layout-dense | 10240 | 234.728 | 376.005 | 10 |
+
+A separate 1 MiB run skipped the mixed layout stage to isolate parsing and model replacement.
+
+| Operation | Source size | Median (ms) | Maximum/p95 (ms) |
+| --- | ---: | ---: | ---: |
+| parse-mixed | 1048576 | 46.071 | 48.340 |
+| replace-mixed | 1048576 | 18.928 | 20.709 |
+
+The existing benchmark measures parsing, model replacement and settled layout,
+including delegate count. The unrestricted benchmark (including the 1 MiB
+fixture) exited with `Layout did not settle in 30 seconds` and produced no
+aggregate report.
+
+The test-only [production baseline viewer](production-baseline.cpp) was built
+against host Qt and loaded the released 1.18.0 plugin. It uses the same mixed
+fixture and fonts, actual `MarkdownView` and a 480 × 640 Flickable. It measures
+application frame-swap notifications, 60 successive 12-pixel scroll steps,
+and process peak RSS. Ten fresh 100 KiB processes and one fresh 1 MiB process
+completed with the offscreen platform, Qt Quick software graphics API, DPR 1.
+Build/test work was concurrent, so the figures are advisory.
+
+| Metric | 100 KiB (10 processes) | 1 MiB (1 process) |
+| --- | ---: | ---: |
+| First swap median (ms) | 1,702.932 | 30,875.681 |
+| First swap maximum (ms) | 1,810.086 | 30,875.681 |
+| Scroll swap interval p95 (ms) | 17.220 | 130.064 |
+| Scroll swap interval maximum (ms) | 24.641 | 133.885 |
+| Peak RSS maximum (KiB) | 580,664 | 5,303,752 |
+
+These notifications measure application swaps without actual desktop presentation.
+The 1 MiB sample establishes an initial observation without a p95 estimate.
+Independent raster work and texture uploads, GPU/compositor presentation, an idle
+reference run and complete 1 MiB layout remain unmeasured. The production
+qualification gates remain open.
+
+### Document and prepared layout foundations
+
+Implemented `MarkdownDocument` with immutable, asynchronous semantic snapshots,
+full-snapshot parsing, generation-checked publication, coalesced streaming input,
+append-retained semantic block identities and shared snapshots for existing views.
+The document owns source options and resource policy. `PreparedTextLayout`
+extracts shaping, padded geometry, interaction mapping and foreground painting
+from the existing text item. The independent layout engine uses this same implementation. Tile rendering remains pending.
+The standalone `MarkdownReader` integrates the existing view with a Flickable,
+including navigation and selection autoscrolling. Responsive zoom and refined
+reading-anchor restoration are pending. The existing block
+renderer remains active until feature parity is established.
+
+### Foundation verification
+
+- Exact Qt 6.8.0 and 6.12.0 shared Release builds (math and syntax backends
+  disabled) passed `qmarkdown-document`, covering asynchronous publication,
+  reference resolution during streaming, obsolete generations, shared views,
+  QML import and the standalone reader. Module-aware QML lint passed on both.
+- Host Qt 6.12.1 shared Release build passed all 24 existing CTest targets,
+  including CommonMark, fractional styling/selection and runtime regressions.
+  The added reader fixture initially failed without an exposed window. The
+  fixture was corrected to attach to an offscreen `QQuickWindow`; its rerun
+  and both exact-SDK runs passed. After final document-binding lifetime guards,
+  host `qmarkdown-view`, `qmarkdown-resources` and `qmarkdown-document` passed
+  again, as did the exact-SDK document tests.
+- Installed the exact Qt 6.12.0 shared package in an isolated prefix and verified
+  the new reader file and document QML metadata. Existing linked and plugin-only
+  installed `main` consumer checks passed.
+- `task check` passed all 94 Python checks, local documentation links and
+  repository storage validation. Host module-aware QML lint, cmark symbol
+  privacy and whitespace checks passed.
+
+### M2 independent layout verification — 2026-12-19
+
+Exact Qt 6.8.0 and 6.12.0 shared Release builds with math and syntax backends
+disabled passed the document and layout targets. The layout suite checks indexed
+prefixes after 300 updates, nested lists, tight spacing, table rows, constrained
+code, HTML, measured images, formula and action sizes, notes, UTF-16 cells and
+links, progressive anchor corrections, cache eviction, shared views, superseded
+requests, reference resolution, destruction and 200 independent documents.
+The formatted text comparison uses the production text item offscreen.
+
+A separate temporary offscreen comparison used the existing benchmark's
+settling loop on MarkdownView with GFM enabled, DejaVu fonts and widths 480
+and 125. Plain, formatted, fenced, nested quote/list, heading, task, two-column
+table and 1 KiB mixed source heights matched on both SDKs (32/32). The task
+case initially missed the first text block's minimum height. After correcting
+that rule, its height was 22.6406 on 6.8.0 and 22.6094 on 6.12.0. The mixed
+document measured 807 and 1,662 logical pixels at the respective widths on
+both SDKs. This compares geometry only.
+
+#### Independent Release gates
+
+Build with `BUILD_TESTING=ON` and `QMARKDOWN_BUILD_BENCHMARKS=ON`, then run
+`QT_QPA_PLATFORM=offscreen tests/qmarkdown-layout-benchmark --dejavu` from the
+Release build directory. Omitting the flag requires the original Noto pair.
+The benchmark shares the production fixture generator, uses no QML delegates
+or windows and verifies resolved DejaVu Sans and DejaVu Sans Mono at the
+baseline's 16-pixel size. Each SDK ran separately between builds with a
+480 × 640 viewport, two warmups and ten measured fresh documents per workload.
+The table gives nearest-rank p95 in milliseconds (maximum of ten). Parse
+includes projection and document publication. Layout clocks start at snapshot
+availability. RSS is the process high-water mark in KiB through that workload,
+including earlier runs and the document model.
+
+| Qt | Fixture | Parse | Estimate | Exact viewport | Complete | Gate | Cache hits | Peak RSS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.8.0 | 100 KiB mixed | 6.245 | 7.117 | 7.579 | 9.272 | 500 | 3,048 | 65,276 |
+| 6.8.0 | 1 MiB mixed | 72.505 | 79.660 | 80.046 | 97.605 | 2,500 | 30,879 | 254,496 |
+| 6.8.0 | 10 KiB dense | 2.547 | 0.282 | 42.133 | 42.133 | 1,000 | 1 | 255,036 |
+| 6.12.0 | 100 KiB mixed | 9.396 | 9.521 | 9.906 | 11.701 | 500 | 3,048 | 75,724 |
+| 6.12.0 | 1 MiB mixed | 93.228 | 71.941 | 72.303 | 88.988 | 2,500 | 30,879 | 265,564 |
+| 6.12.0 | 10 KiB dense | 3.401 | 0.247 | 49.751 | 49.751 | 1,000 | 1 | 265,564 |
+
+All six layout gates passed. Peak queue depth was one for these serial runs.
+No obsolete snapshots, evictions or warm preparations occurred during the
+measured runs (ten 60-pixel scroll steps per document). Hits count lookups,
+including visible geometry extraction. The mixed fixture repeats identical
+content, so its cache reuse does not predict timings for unique prose.
+A separate pressure test forces evictions and verifies retained heights and
+visible reuse. The first Qt 6.8.0 scheduler trial repeated work on scroll.
+Permanent worker event loops restored thread-local reuse on both SDKs.
+
+#### M2 regression coverage
+
+Local `task ci-minimum` and `task ci-development` both passed the Full profile
+on the corrected source. The earlier runs were interrupted to include the
+task-item correction. Each SDK passed all 35 CTest targets in each of four
+shared/static × syntax OFF/ON combinations, plus 32 shared and 16 static
+installed-consumer tests per syntax setting. QML lint, bundled symbol privacy,
+the library-only build and both math-disabled linkage checks passed. The
+development SDK also passed the existing Noto Release benchmark smoke and JSON
+validation. These are local results. No hosted PR checks were run.
+`task check` passed 94 Python tests, documentation links and storage checks.
+`git diff --check` passed.
+
+Full feature parity, M1 desktop evidence, graphics API/scaling presentation
+qualification and release approval remain pending. These timings exclude
+rasterization, GPU upload, first visible frame and compositor pacing.
+
+### M3 cached tile renderer — 2026-12-19
+
+The owner approved the [detailed M3 plan](m3.md) for the experimental path.
+The package and module versions and production renderer remain unchanged.
+
+#### Correctness and graphics
+
+The focused document, layout, raster, tile-cache and surface targets passed on
+Qt 6.8.0 and 6.12.0 offscreen. The raster target compares both stitched layers
+against full-image painting at 1, 1.25, 1.5 and 2 times scale. It includes
+nested tasks, links, strikeout, padded code, tables, notes, literal HTML,
+an image and a supplied inline math recording. All pixels matched. The cache
+test covers recency, byte limits and pins. The raster test supersedes 100
+requests and rejects publication from older generations.
+
+The final surface suite passed all 16 Xvfb combinations of both SDKs, OpenGL
+and Vulkan, and `QT_SCALE_FACTOR` values 1, 1.25, 1.5 and 2. The Vulkan device
+was a GeForce GTX 1660 SUPER. Run `qmarkdown-surface-test` with the build QML
+import path, `QT_QPA_PLATFORM=xcb`, `QSG_INFO=1` and the selected
+`QSG_RHI_BACKEND` under `xvfb-run -a`. The suite exercises the real reader and
+embedded view, repeated window teardown, shared images and textures, clipped
+groups of ten across 200 independent documents, resize and zoom bursts,
+streaming, paint changes, suspension and fractional anchor preservation.
+
+Initial runs exposed a clipped task check mark and fractional glyph differences.
+Antialiasing the indicator and using temporary scratch space before cropping
+restored pixel equality. At 2x the initial prefetch ended exactly at a tile
+boundary. The warm check now primes that row before measuring movement from
+10.25 to 20.25 logical pixels. A separate zoom stress run exposed Flickable
+rounding and resubmission of anchor corrections. The corrected mixed run
+retained block 192 at the same local offset. The clipped-feed check also
+caught offscreen items retaining tiles above the window.
+
+#### Release measurements
+
+Use the M2 Release configuration above with the build's QML import path.
+Run `tests/qmarkdown-render-benchmark` once offscreen and once per graphics
+backend under Xvfb at 100% scale. The executable enables the private renderer,
+sets DejaVu Sans and DejaVu Sans Mono at the fixed 16-pixel benchmark size
+and drives a 480 × 640 reader. Each fixture uses two warmups and ten fresh
+measured documents. Full CI was running concurrently. Dense is the 10 KiB
+inline fixture. The mixed gates are 200 ms and 500 ms respectively.
+
+Nearest-rank p95 times in ms are independent maxima of the ten samples.
+Parse includes semantic publication. Layout and raster are worker times to
+the first exact visible set. Create measures Qt texture creation calls.
+Swap starts at GUI receipt of that set and includes creation. First starts
+at source submission and ends at the first frameSwapped signal after exact
+composition. Columns overlap. RSS is the process high-water mark in KiB.
+
+| Qt | Backend | Fixture | Parse | Layout | Raster | Create | Swap | First | RSS |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.8.0 | Offscreen | 100 KiB | 10.907 | 12.895 | 2.819 | 0.006 | 3.162 | 33.712 | 157,148 |
+| 6.8.0 | Offscreen | 1 MiB | 103.636 | 82.942 | 2.397 | 0.007 | 3.744 | 186.495 | 409,952 |
+| 6.8.0 | Offscreen | Dense | 4.399 | 63.750 | 4.589 | 0.008 | 5.666 | 77.835 | 410,080 |
+| 6.8.0 | OpenGL | 100 KiB | 11.730 | 11.986 | 2.567 | 0.003 | 4.688 | 34.693 | 309,464 |
+| 6.8.0 | OpenGL | 1 MiB | 120.092 | 95.980 | 3.130 | 0.006 | 5.080 | 208.612 | 564,212 |
+| 6.8.0 | OpenGL | Dense | 5.302 | 61.130 | 5.664 | 0.009 | 7.761 | 78.458 | 564,212 |
+| 6.8.0 | Vulkan | 100 KiB | 9.579 | 7.876 | 1.996 | 0.005 | 13.124 | 36.981 | 435,932 |
+| 6.8.0 | Vulkan | 1 MiB | 105.369 | 91.495 | 2.007 | 0.004 | 13.146 | 202.366 | 693,188 |
+| 6.8.0 | Vulkan | Dense | 31.402 | 125.451 | 23.148 | 0.039 | 38.491 | 249.519 | 693,188 |
+| 6.12.0 | Offscreen | 100 KiB | 34.128 | 23.840 | 9.691 | 0.018 | 7.218 | 72.126 | 168,880 |
+| 6.12.0 | Offscreen | 1 MiB | 117.272 | 120.221 | 2.400 | 0.007 | 3.638 | 205.834 | 424,300 |
+| 6.12.0 | Offscreen | Dense | 6.488 | 69.795 | 4.671 | 0.008 | 5.715 | 91.668 | 424,428 |
+| 6.12.0 | OpenGL | 100 KiB | 11.621 | 11.765 | 2.806 | 0.004 | 4.533 | 34.629 | 322,560 |
+| 6.12.0 | OpenGL | 1 MiB | 101.574 | 74.097 | 2.601 | 0.003 | 5.033 | 181.378 | 577,908 |
+| 6.12.0 | OpenGL | Dense | 3.508 | 39.344 | 3.214 | 0.004 | 6.844 | 53.980 | 578,036 |
+| 6.12.0 | Vulkan | 100 KiB | 36.274 | 20.780 | 7.333 | 0.007 | 26.397 | 110.070 | 449,588 |
+| 6.12.0 | Vulkan | 1 MiB | 102.772 | 73.268 | 2.121 | 0.003 | 18.872 | 195.688 | 707,880 |
+| 6.12.0 | Vulkan | Dense | 6.792 | 42.311 | 3.147 | 0.003 | 20.927 | 71.089 | 708,008 |
+
+All mixed gates passed. All 180 measured samples had zero obsolete tile
+publications, block delegates, resident-scroll preparations, repaints and
+additional texture creations. Each first visible set had four raster misses,
+four texture creations, 4,260,096 texture pixel bytes and a peak queue depth
+of one. The graphics backends requested four uploads per set and software
+requested none. CPU image residency peaked at 134,193,024 bytes. Texture
+bytes are image-based estimates. Actual GPU transfer duration, compositor
+presentation, desktop captures and owner visual acceptance remain unmeasured.
+
+The independent M2 Release benchmark with `--dejavu` also passed. Complete
+layout p95 for 100 KiB, 1 MiB and dense was 9.475, 98.472 and 38.369 ms
+on 6.8.0 and 10.117, 101.303 and 44.190 ms on 6.12.0. The original Noto CI
+benchmark contract is unchanged.
+
+#### M3 regression and delivery checks
+
+Both local Full runs passed on the final code snapshot after the anchor,
+scheduling and cache changes. Each of `task ci-minimum` and `task ci-development`
+passed 38 tests per shared/static × syntax OFF/ON configuration, 32 shared
+and 16 static relocated-consumer tests per syntax setting, both math-disabled
+linkage checks, the library-only build, QML lint and symbol privacy checks
+(146 bundled definitions). Qt 6.8 lint reported nonfatal type-resolution
+warnings for existing color and font properties. Development CI also passed
+the Noto Release smoke and advisory JSON check. The repository check passed
+94 Python tests, documentation links and storage policy. Whitespace checks
+passed. No hosted PR run or release was requested.
+
+M3 automated gates are complete. M1 desktop baseline work, M4 interaction
+parity, M5 presentation and visual acceptance and M6 release work remain open.
+
+## Historical evaluation — 2026-11-05
 
 > Storage cleanup: generated artifacts linked below were removed from Git history.
 > See the [retention policy](../../docs/artifact-storage.md); historical results remain, raw-data revalidation requires regenerated inputs.

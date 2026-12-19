@@ -35,6 +35,7 @@ struct PresentationBlock {
     int noteNumber = 0;
     int selectionOffset = 0;
     int selectionLength = 0;
+    quint64 identity = 0;
 };
 // Offsets are positional metadata, not semantic block identity.
 inline bool operator==(const PresentationBlock &a, const PresentationBlock &b)
@@ -46,6 +47,7 @@ struct Presentation {
     QString text;
     QVector<PresentationBlock> blocks;
 };
+Q_DECL_HIDDEN PresentationBlock textSlice(const PresentationBlock &block, int start, int end);
 Presentation projectDocument(const QVector<Block> &blocks);
 QVector<PresentationBlock> projectImages(const QVector<PresentationBlock> &blocks, const QHash<QUrl, QImage> &images, const QUrl &base);
 }

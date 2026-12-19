@@ -68,7 +68,7 @@ for variant in (("shared",) if args.shared_only else ("shared", "static")):
     run("cmake", "--install", build)
     prefix.rename(relocated)
     module_payload = relocated / qml_dir / "QMarkdown"
-    for name in ("MarkdownView.qml", "BlockSequence.qml", "TextBlock.qml", "SelectableText.qml",
+    for name in ("MarkdownReader.qml", "MarkdownView.qml", "BlockSequence.qml", "TextBlock.qml", "SelectableText.qml",
                  "ImageBlock.qml", "ListBlock.qml", "HeadingSeparator.qml", "CodeSurface.qml",
                  "TaskIndicatorHost.qml", "CodeActionHost.qml", "TableBlock.qml", "private/Layout.js",
                  "Private/qmldir", "Private/private.qmltypes"):

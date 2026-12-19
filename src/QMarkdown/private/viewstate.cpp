@@ -1,3 +1,4 @@
+#include "documentsurface.h"
 #include "viewstate.h"
 #include "selectionregistration.h"
 #include "formattedtext.h"
@@ -268,14 +269,95 @@ ViewState::ViewState(QObject *parent)
     });
     m_policyChanged = connect(m_policy, &MarkdownResourcePolicy::changed, this, &ViewState::reloadResources);
     connect(&m_resources, &ResourceController::changed, this, [this] {
+        if (tiled()) { emit picturesChanged(); return; }
         m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
     });
+    if (qEnvironmentVariableIntValue("QMARKDOWN_EXPERIMENTAL_TILES") == 1) {
+        m_local = new MarkdownDocument(this);
+        connect(m_local, &MarkdownDocument::markdownChanged, this, [this] {
+            if (m_document == m_local) emit markdownChanged();
+        });
+        setDocument(m_local);
+    }
+}
+void ViewState::addPictures(QMarkdownPrivate::LayoutRequest &request) const
+{
+    const auto &images = m_resources.images();
+    if (images.isEmpty()) return;
+    auto collect = [&](auto &self, const auto &blocks) -> void {
+        for (const auto &block : blocks) {
+            for (const auto &span : block.images) {
+                const auto url = m_baseUrl.resolved(QUrl(span.destination)).adjusted(QUrl::RemoveFragment);
+                const auto image = images.value(url);
+                if (image.isNull()) continue;
+                const int offset = block.selectionOffset + span.start;
+                request.images.insert(offset, image.size());
+                request.pictures.insert(offset, image);
+            }
+            self(self, block.children);
+        }
+    };
+    collect(collect, request.document->presentation.blocks);
+}
+void ViewState::setDocument(MarkdownDocument *document)
+{
+    if (!document && m_local) document = m_local;
+    if (m_document == document && (document || !m_documentSnapshot)) return;
+    if (m_document) disconnect(m_document, nullptr, this, nullptr);
+    m_document = document;
+    m_documentSnapshot.reset();
+    QPointer<ViewState> guard(this);
+    if (document) {
+        connect(document, &MarkdownDocument::publicationChanged, this, &ViewState::syncDocument);
+        connect(document, &MarkdownDocument::baseUrlChanged, this, [this] { setBaseUrl(m_document->baseUrl()); });
+        connect(document, &MarkdownDocument::resourcePolicyChanged, this, [this] { setResourcePolicy(m_document->resourcePolicy()); });
+        connect(document, &QObject::destroyed, this, [this] { setDocument(nullptr); });
+        setBaseUrl(document->baseUrl());
+        if (!guard || m_document != document) return;
+        setResourcePolicy(document->resourcePolicy());
+        if (!guard || m_document != document) return;
+        syncDocument();
+    } else {
+        resetResourcePolicy();
+        if (!guard || m_document) return;
+        setBaseUrl({});
+        if (!guard || m_document) return;
+        m_sourceChanged = true;
+        reparse();
+    }
+    if (guard && m_document == document) emit documentChanged();
+}
+void ViewState::syncDocument()
+{
+    if (!m_document) return;
+    const auto snapshot = m_document->snapshot();
+    if (snapshot == m_documentSnapshot) return;
+    if (tiled()) {
+        m_documentSnapshot = snapshot;
+        m_sourceBlocks = snapshot->blocks;
+        m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
+        emit publicationStarting(false);
+        return;
+    }
+    m_reconcilePublication = m_documentSnapshot && snapshot->source.startsWith(m_documentSnapshot->source);
+    m_documentSnapshot = snapshot;
+    m_sourceChanged = true;
+    ++m_sourceRevision;
+    QPointer<ViewState> guard(this);
+    reparse();
+    if (!guard) return;
+    emit mathEnabledChanged();
+    if (!guard) return;
+    emit inlineMathEnabledChanged();
+    if (guard) emit footnotesEnabledChanged();
 }
 void ViewState::setBaseUrl(const QUrl &value) {
+    if (m_document && value != m_document->baseUrl()) return;
     if (m_baseUrl == value) return;
     m_baseUrl = value; reloadResources(); emit baseUrlChanged();
 }
 void ViewState::setResourcePolicy(MarkdownResourcePolicy *value) {
+    if (m_document && value != m_document->resourcePolicy()) return;
     if (!value) { resetResourcePolicy(); return; }
     if (m_policy == value) return;
     disconnect(m_policyDestroyed); disconnect(m_policyChanged);
@@ -286,6 +368,7 @@ void ViewState::setResourcePolicy(MarkdownResourcePolicy *value) {
     reloadResources(); emit resourcePolicyChanged();
 }
 void ViewState::resetResourcePolicy() {
+    if (m_document) return;
     m_defaultPolicy.restoreDefaults(); setResourcePolicy(&m_defaultPolicy);
 }
 void ViewState::reloadResources() {
@@ -295,6 +378,20 @@ void ViewState::reloadResources() {
 }
 void ViewState::reparse()
 {
+    if (tiled()) {
+        if (m_document == m_local) {
+            m_local->setGfmEnabled(m_gfmEnabled);
+            m_local->setTaskListsEnabled(m_taskListsEnabled);
+            m_local->setStrikethroughEnabled(m_strikethroughEnabled);
+            m_local->setExtendedAutolinksEnabled(m_extendedAutolinksEnabled);
+            m_local->setTablesEnabled(m_tablesEnabled);
+            m_local->setTagFilterEnabled(m_tagFilterEnabled);
+            m_local->setMathEnabled(m_mathEnabled);
+            m_local->setInlineMathEnabled(m_inlineMathEnabled);
+            m_local->setFootnotesEnabled(m_footnotesEnabled);
+        }
+        return;
+    }
     if (m_publishing) { m_pendingPublication = true; return; }
     m_publishTimer.stop();
     m_pendingPublication = false;
@@ -308,18 +405,20 @@ void ViewState::reparse()
     const auto oldProjection = m_projection;
     const int oldAnchor = m_anchor, oldActive = m_active;
     const int oldMatch = m_currentMatch >= 0 && m_currentMatch < m_matches.size() ? m_matches[m_currentMatch].start : -1;
-    const QMarkdownPrivate::ParseOptions options{
+    const auto snapshot = m_documentSnapshot;
+    const QMarkdownPrivate::ParseOptions legacyOptions{
         m_gfmEnabled || m_taskListsEnabled, m_gfmEnabled || m_strikethroughEnabled,
         m_gfmEnabled || m_extendedAutolinksEnabled, m_gfmEnabled || m_tablesEnabled,
         m_gfmEnabled || m_tagFilterEnabled, m_mathEnabled, m_inlineMathEnabled, m_footnotesEnabled};
+    const auto options = snapshot ? snapshot->options : legacyOptions;
     auto flags = [](const auto &o) { return std::make_tuple(o.taskLists, o.strikethrough, o.extendedAutolinks, o.tables, o.tagFilter, o.math, o.inlineMath, o.footnotes); };
     const bool semanticChange = flags(options) != flags(m_parsedOptions) || m_sourceChanged;
     if (flags(options) != flags(m_parsedOptions) || (!retaining && semanticChange)) clearSelection();
     if (!guard) return;
     m_sourceChanged = false;
     m_parsedOptions = options;
-    m_sourceBlocks = QMarkdownPrivate::parse(m_markdown, options);
-    auto presentation = QMarkdownPrivate::projectDocument(m_sourceBlocks);
+    m_sourceBlocks = snapshot ? snapshot->blocks : QMarkdownPrivate::parse(m_markdown, options);
+    auto presentation = snapshot ? snapshot->presentation : QMarkdownPrivate::projectDocument(m_sourceBlocks);
     m_selectionUnits.clear();
     auto collect = [this](auto &&self, const auto &blocks) -> void {
         using Kind = QMarkdownPrivate::PresentationKind;
@@ -418,21 +517,25 @@ void ViewState::setStreamingEnabled(bool value)
 {
     if (m_streamingEnabled == value) return;
     m_streamingEnabled = value;
+    if (tiled()) m_local->setStreamingEnabled(value);
     QPointer<ViewState> guard(this);
     if (!value) flushMarkdown();
     if (guard) emit streamingEnabledChanged();
 }
 void ViewState::appendMarkdown(const QString &chunk)
 {
+    if (m_document) { m_document->appendMarkdown(chunk); return; }
     if (!chunk.isEmpty()) setMarkdown(m_markdown + chunk);
 }
 void ViewState::flushMarkdown()
 {
+    if (m_document) { m_document->flushMarkdown(); return; }
     m_publishTimer.stop();
     if (m_pendingPublication) reparse();
 }
 void ViewState::setMarkdown(const QString &value)
 {
+    if (m_document) { m_document->setMarkdown(value); return; }
     if (m_markdown == value) return;
     // A pending replacement dominates nested suffix appends until it has been
     // published; reentrant notifications must not turn replacement into a batch.
@@ -530,6 +633,7 @@ void registerPrivateTypes()
     qmlRegisterType<PixelLineItem>("QMarkdown.Private", 1, 0, "PixelLineItem");
     qmlRegisterType<ImageItem>("QMarkdown.Private", 1, 0, "ImageItem");
     qmlRegisterType<SelectionRegistration>("QMarkdown.Private", 1, 0, "SelectionRegistration");
+    qmlRegisterType<QMarkdownPrivate::DocumentSurface>("QMarkdown.Private", 1, 0, "DocumentSurface");
     qmlRegisterType<ViewState>("QMarkdown.Private", 1, 0, "ViewState");
 }
 }

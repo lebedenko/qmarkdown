@@ -32,6 +32,7 @@ struct Block {
     QString noteLabel;
     int noteNumber = 0, noteOccurrences = 0;
     int sourceLine = 0, sourceColumn = 0, sourceEndLine = 0, sourceEndColumn = 0;
+    quint64 identity = 0;
 };
 struct ParseOptions {
     bool taskLists = false;

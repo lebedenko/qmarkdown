@@ -1,5 +1,78 @@
 # Evaluation design
 
+## M3 approval — 2026-12-19
+
+The owner approved the [detailed M3 requirements, design, tasks and acceptance checks](m3.md).
+Activation is private. The default renderer and versions remain unchanged.
+
+Set `QMARKDOWN_EXPERIMENTAL_TILES=1` before constructing a view to enable
+the private path. The view uses a local asynchronous document for direct
+source input or a shared document supplied by the host. The delegate loader
+stays inactive. Each view submits one batch at a time to the document's lane.
+Visible work precedes low-priority prefetch and refinement. The lane also
+serializes cache misses for views of the same document.
+
+The height index supplies intersecting nested blocks and measured ink overflow.
+Both paint layers use document coordinates. A temporary 32-pixel scratch margin
+keeps crossing glyph origins away from Qt's negative-coordinate rounding.
+Only a two-pixel guard surrounds each cached 512-pixel square. Cache identity
+includes placement, content, layout, layer palette and scale. Generation checks
+apply to publication. The shared image LRU and each window's texture LRU each
+reserve 128 MiB for pixel data. Visible references pin entries. Scene graph
+nodes own window cache references and release them on the render thread.
+
+The surface maps the host rectangle at frame time, falling back to window
+and ancestor clips. Only the composition origin is snapped. Height publication
+can move a Flickable, so the reader applies the remaining difference to the
+worker's corrected top after the height binding updates. An acknowledged
+correction leaves the in-progress refinement running.
+
+## Approved production design — 2026-12-19
+
+The [production plan](production-plan.md) governs the implementation. Begin with
+immutable semantic snapshots produced by the existing parser and projection on a
+shared two-thread pool. Coalesce input while a document has an active parse and
+publish only the latest generation. Preserve block identity by source start and
+kind for append-only input, including nested blocks. Full replacements allocate
+new identities. Subsequent milestones consume these snapshots in the independent
+layout and tile pipeline. The existing renderer remains available until equivalent
+behavioral coverage passes.
+
+### Approved M2 viewport layout — 2026-12-19
+
+Capture fonts and geometry metrics before submitting an immutable document revision.
+Route parsing and bounded layout batches through two persistent worker lanes,
+with a stable document number selecting the lane. Each view retains one active
+batch and the latest request. Publish only current generations on the GUI thread.
+Keep shaping resources local to their lane with a 64 MiB LRU share per lane and
+pin the visible working set. Store heights independently of shaped resources.
+
+Index each vertical sequence with a Fenwick tree. Rows take the maximum cell
+height. Propagate corrections through ancestors and preserve the first visible
+leaf and its local offset. Publish immutable viewport slices with UTF-16 projection
+coordinates, estimated extent, pending count and scroll delta. Measure visible
+leaves before adjacent screens and background work. Reuse by document, content
+and effective shaping inputs, excluding paint-only changes. Supplied object sizes
+replace deterministic fallback content. The headless layout tests and benchmark
+qualify this stage separately from M3 rendering.
+
+Each publication processes at most 256 pending leaves. A worker keeps a
+content-keyed LRU shared by its documents. The key includes document identity,
+projection text and spans, resolved layout metrics, fonts, zoom, widths and
+object dimensions. Identical blocks in one document can share shaping.
+Stable block IDs separately identify geometry retained on append. The cache
+charges estimated bytes for private Qt shaping buffers and container storage.
+Fixed 64 MiB shares avoid moving font resources between threads, at the cost of
+earlier eviction when one worker is busier. Only visible pins can exceed a share.
+
+Image and inline formula sizes use UTF-16 projection offsets within the
+submitted revision. Display replacements and code actions use block IDs.
+Fallbacks use projected text until a size arrives. A changed request rebuilds
+the index using compatible leaf measurements, propagating changed sizes into
+rows and ancestor sequences. Scrolling alone keeps the existing index.
+
+## Historical evaluation design
+
 Approval: owner's supplied implementation request, 2026-11-05; evaluation only.
 
 Start with a standalone public-API placement gate. A QTextLayout owns shaped

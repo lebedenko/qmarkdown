@@ -9,9 +9,9 @@ class SceneGraphTextSurface;
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
-#include "mathitem.h"
+#include "preparedtextlayout.h"
 
-class FormattedText : public QQuickItem
+class FormattedText : public QQuickItem, private QMarkdownPrivate::PreparedTextLayout
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList referenceSpans READ referenceSpans WRITE setReferenceSpans NOTIFY referenceSpansChanged FINAL)
@@ -181,64 +181,22 @@ private:
     void observeAncestors();
     void placeRaster();
     QVector<QMetaObject::Connection> m_ancestorConnections;
-    QRectF m_inkBounds;
-    QVariantList m_formulas, m_references;
+    QVariantList m_formulas;
+    QFont m_font;
     bool m_mathEnabled = false;
     QColor m_mathColor = Qt::black;
     qreal m_mathScale = 1;
     QByteArray m_mathKey;
     quint64 m_mathGeneration = 0;
-    struct Formula {
-        int start, length;
-        QMarkdownPrivate::MathCancellation cancellation;
-        std::shared_ptr<const QMarkdownPrivate::MathRecording> recording;
-        bool reference = false;
-    };
-    QVector<Formula> m_mathRequests;
-    struct PaintedAtom {
-        int start, end;
-        QRectF rect;
-        QPointF origin;
-        bool reversed;
-        std::shared_ptr<const QMarkdownPrivate::MathRecording> recording;
-    };
-    QVector<PaintedAtom> m_paintedAtoms;
-    QVector<int> m_layoutToProjection;
-    bool m_wrapEnabled = true;
-    qreal m_logicalWidth = 0;
-    QVariantList m_sourceLines;
-    QVariantList m_foregroundRanges;
     int m_focusedLink = -1;
     QColor m_focusColor;
     QVariantList m_searchRanges;
     QColor m_searchColor = QColor("#70ffff00"), m_currentSearchColor = QColor("#b0ff9900");
-    struct CursorCell { int start, end; QRectF rect; bool reversed; };
-    QVector<CursorCell> m_cursorCells;
-    struct CursorLine { int start; qreal top, bottom; };
-    QVector<CursorLine> m_cursorLines;
     int m_selectionStart = 0, m_selectionEnd = 0;
     QColor m_selectionColor;
     void observeWindow(QQuickWindow *window);
     void observeScreen(QQuickWindow *window);
     QMetaObject::Connection m_windowScreenConnection, m_screenDpiConnection;
-    QString m_text;
-    QVariantList m_ranges, m_links, m_codes;
-    qreal m_codeHorizontalPadding = 4, m_codeVerticalPadding = 2;
-    struct Decoration { QLineF line; qreal thickness; };
-    struct PaintedRun { QGlyphRun glyphs; QColor color; QPointF origin; QVector<Decoration> decorations; };
-    struct HitRegion { QRectF rect; int link; };
-    QVector<PaintedRun> m_paintedRuns;
-    QVector<HitRegion> m_hitRegions;
-    bool m_padded = false;
-    QColor m_linkColor = QColor("#0066cc");
-    bool m_linkUnderline = true;
-    QFont m_font, m_codeFont, m_layoutFont;
-    QColor m_codeForeground;
     QColor m_codeBackground = Qt::transparent;
     qreal m_codeCornerRadius = 0;
-    QVector<QRectF> m_codeRects;
-    QColor m_color = Qt::black;
-    int m_alignment = Qt::AlignLeft;
-    qreal m_layoutWidth = 0, m_logicalHeight = 0;
-    std::unique_ptr<QTextLayout> m_layout;
 };

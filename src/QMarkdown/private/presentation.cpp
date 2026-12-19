@@ -77,6 +77,7 @@ QVector<PresentationBlock> present(const QVector<Block> &blocks)
     result.reserve(blocks.size());
     for (const auto &source : blocks) {
         PresentationBlock block{};
+        block.identity = source.identity;
         switch (source.kind) {
         case BlockKind::FootnoteDefinition: continue; // resolved before presentation
         case BlockKind::Endnote: block.kind = PresentationKind::List; break;
@@ -164,7 +165,6 @@ Presentation projectDocument(const QVector<Block> &blocks)
     result.text = std::move(projection.text);
     return result;
 }
-namespace {
 PresentationBlock textSlice(const PresentationBlock &block, int start, int end) {
     PresentationBlock result{block.kind, {}};
     result.level = block.level;
@@ -194,7 +194,6 @@ PresentationBlock textSlice(const PresentationBlock &block, int start, int end) 
         if (a < b) { auto part = link; part.start = a - start; part.length = b - a; result.links.append(part); }
     }
     return result;
-}
 }
 QVector<PresentationBlock> projectImages(const QVector<PresentationBlock> &blocks, const QHash<QUrl, QImage> &images, const QUrl &base)
 {

@@ -3,7 +3,10 @@ LICENSE
 cmake/QMarkdownConfig.cmake.in
 docs/source-install.md
 src/QMarkdown/CMakeLists.txt
+src/QMarkdown/MarkdownReader.qml
 src/QMarkdown/MarkdownView.qml
+src/QMarkdown/markdowndocument.cpp
+src/QMarkdown/markdowndocument.h
 src/QMarkdown/markdownresourcepolicy.h
 src/QMarkdown/markdownstyle.cpp
 src/QMarkdown/markdownstyle.h
@@ -23,6 +26,10 @@ src/QMarkdown/private/decodescheduler.cpp
 src/QMarkdown/private/decodescheduler.h
 src/QMarkdown/private/document.cpp
 src/QMarkdown/private/document.h
+src/QMarkdown/private/documentlayout.cpp
+src/QMarkdown/private/documentlayout.h
+src/QMarkdown/private/documentsurface.cpp
+src/QMarkdown/private/documentsurface.h
 src/QMarkdown/private/formatintervals.cpp
 src/QMarkdown/private/formatintervals.h
 src/QMarkdown/private/formattedtext.cpp
@@ -31,12 +38,16 @@ src/QMarkdown/private/imageitem.h
 src/QMarkdown/private/inline.cpp
 src/QMarkdown/private/inline.h
 src/QMarkdown/private/inlineadapter.h
+src/QMarkdown/private/layoutscheduler.cpp
+src/QMarkdown/private/layoutscheduler.h
 src/QMarkdown/private/linkcontroller.cpp
 src/QMarkdown/private/linkcontroller.h
 src/QMarkdown/private/mathitem.cpp
 src/QMarkdown/private/mathitem.h
 src/QMarkdown/private/pixellineitem.cpp
 src/QMarkdown/private/pixellineitem.h
+src/QMarkdown/private/preparedtextlayout.cpp
+src/QMarkdown/private/preparedtextlayout.h
 src/QMarkdown/private/presentation.cpp
 src/QMarkdown/private/presentation.h
 src/QMarkdown/private/private.qmltypes
@@ -50,6 +61,8 @@ src/QMarkdown/private/syntaxhighlighter.cpp
 src/QMarkdown/private/syntaxhighlighter.h
 src/QMarkdown/private/taskindicatoritem.cpp
 src/QMarkdown/private/taskindicatoritem.h
+src/QMarkdown/private/tiles.cpp
+src/QMarkdown/private/tiles.h
 src/QMarkdown/private/viewstate.cpp
 src/QMarkdown/private/sourcewheelarea.h
 src/QMarkdown/private/viewstate.h

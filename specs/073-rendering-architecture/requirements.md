@@ -1,5 +1,27 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M3 approval — 2026-12-19
+
+The owner approved the [detailed M3 requirements, design, tasks and acceptance checks](m3.md).
+Activation is private. The default renderer and versions remain unchanged.
+
+M3 requires the actual view and reader to render exact visible tiles with zero
+block delegates. A resident scroll must avoid shaping, raster work and texture
+creation. Keep progressive height and anchor feedback available to embedded
+hosts. The mixed first-frame p95 limits are 200 ms at 100 KiB and 500 ms at
+1 MiB. Retain the independent M2 gates and test all four scales on both
+graphics APIs and exact SDKs. Interaction parity remains M4 work.
+
+## Approved production architecture — 2026-12-19
+
+The owner's request to implement the attached [approved production plan](production-plan.md)
+approves its requirements, design and milestones M1–M6. The selected architecture
+is QPainter raster tiles composed by Qt Quick on OpenGL and Vulkan, minimum Qt 6.8.
+The production plan supersedes earlier evaluation-only scope restrictions. Historical
+measurements and decisions below remain evidence. Release requires all qualification
+gates and owner review of actual desktop presentation.
+
+
 ## Approval and scope
 
 The owner's 2026-11-05 instruction to implement the supplied architecture plan

@@ -1,5 +1,41 @@
 # Mapped tasks
 
+## M3 approval — 2026-12-19
+
+The owner approved the [detailed M3 requirements, design, tasks and acceptance checks](m3.md).
+Activation is private. The default renderer and versions remain unchanged.
+
+## Approved production milestones — 2026-12-19
+
+See the [approved production plan](production-plan.md) for requirements and gates.
+
+- [ ] M1 — Record released 1.18.0 production baseline, including presentation and memory.
+  - [x] Record the production plan and offscreen parsing, layout, swap and RSS evidence.
+  - [ ] Complete desktop presentation, raster/upload instrumentation and outstanding latency samples.
+- [x] M2 — Asynchronous document snapshots, stable identities, independent prepared layout,
+  progressive heights, indexed lookup and invalidation. Verify semantic and generation behavior.
+  - [x] Introduce shared asynchronous document snapshots and stable append identities.
+  - [x] Extract prepared paragraph shaping and interaction coordinates.
+  - [x] Implement document-wide geometry, progressive height estimation and layout reuse.
+  - [x] Check nested lookup, projection, object sizing, anchors, invalidation and concurrency.
+  - [x] Run independent Release gates and both exact SDK regression and packaging suites.
+
+  The owner approved the detailed M2 requirements, design and tasks on 2026-12-19
+  via the supplied viewport-aware layout plan. Scope ends before tile integration.
+- [x] M3 — Worker raster tiles, caches, scene graph, viewport, zoom and reader integration.
+  Verify resident scroll reuse and fractional scaling.
+  - [x] Add the Flickable-based reader and embedded viewport property using the existing view.
+  - [x] Draw guarded layers on the layout lane and verify stitching and CPU eviction.
+  - [x] Share scene graph textures per window and check reuse across views.
+  - [x] Integrate clipping, zoom and anchor feedback with the view and reader.
+  - [x] Add the Release frame benchmark and raster, cache and surface targets.
+  - [x] Record [exact SDK gates, graphics coverage and Full packaging results](verification.md).
+- [ ] M4 — Migrate complete feature and interaction parity. Run behavioral regression coverage.
+- [ ] M5 — Qualify latency, pacing, visual matrix, stress and memory; obtain owner review.
+- [ ] M6 — Version 2.0.0, migrate consumers, migration guide and full packaging matrix;
+  prepare release following the repository workflow.
+
+
 ## Initial placement-stage record (historical)
 
 Approval: owner supplied implementation request, 2026-11-05.

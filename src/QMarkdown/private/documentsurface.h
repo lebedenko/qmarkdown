@@ -1,0 +1,56 @@
+#pragma once
+#include "documentlayout.h"
+#include "viewstate.h"
+
+namespace QMarkdownPrivate
+{
+class DocumentSurface : public QQuickItem
+{
+    Q_OBJECT
+    Q_PROPERTY(ViewState *coordinator READ coordinator WRITE setCoordinator NOTIFY coordinatorChanged)
+    Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    Q_PROPERTY(bool replaceBullet MEMBER replaceBullet NOTIFY bulletChanged)
+    Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY statusChanged)
+    Q_PROPERTY(bool exact READ exact NOTIFY statusChanged)
+    Q_PROPERTY(bool pending READ pending NOTIFY statusChanged)
+  public:
+    DocumentSurface();
+    ViewState *coordinator() const { return view; }
+    void setCoordinator(ViewState *);
+    qreal zoom() const { return factor; }
+    void setZoom(qreal);
+    qreal contentHeight() const { return frame ? frame->totalHeight : 0; }
+    bool exact() const { return !dirty && frame && frame->generation == serial && frame->exact(); }
+    bool pending() const { return !visibleRect.isEmpty() && !exact(); }
+    bool complete() const
+    {
+        return frame && frame->generation == serial && frame->tilesExact && composed.load() == serial;
+    }
+    std::shared_ptr<const LayoutSnapshot> snapshot() const { return frame; }
+    std::atomic<quint64> composed{0};
+    std::atomic<qint64> uploads{0}, creationNs{0}, textureBytes{0};
+  signals:
+    void coordinatorChanged();
+    void statusChanged();
+    void zoomChanged();
+    void bulletChanged();
+    void correction(qreal delta);
+  private slots:
+    void invalidate();
+
+  private:
+    void watchStyle();
+    void sync();
+    QSGNode *updatePaintNode(QSGNode *, UpdatePaintNodeData *) override;
+    QPointer<ViewState> view;
+    DocumentLayout layout;
+    std::shared_ptr<const LayoutSnapshot> frame;
+    QMetaObject::Connection tick;
+    QList<QMetaObject::Connection> watches;
+    QRectF visibleRect;
+    QPointF snap;
+    qreal factor = 1, scale = 0, lastWidth = 0;
+    quint64 serial = 0;
+    bool dirty = true, replaceBullet = false;
+};
+} // namespace QMarkdownPrivate

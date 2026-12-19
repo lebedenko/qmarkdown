@@ -1,6 +1,20 @@
 import QtQuick.tooling 1.2
 Module {
     Component {
+        name: "QMarkdownPrivate::DocumentSurface"
+        prototype: "QQuickItem"
+        exports: ["QMarkdown.Private/DocumentSurface 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property { name: "coordinator"; type: "ViewState"; isPointer: true }
+        Property { name: "zoom"; type: "double" }
+        Property { name: "replaceBullet"; type: "bool" }
+        Property { name: "contentHeight"; type: "double"; isReadonly: true; notify: "statusChanged" }
+        Property { name: "exact"; type: "bool"; isReadonly: true; notify: "statusChanged" }
+        Property { name: "pending"; type: "bool"; isReadonly: true; notify: "statusChanged" }
+        Signal { name: "statusChanged" }
+        Signal { name: "correction"; Parameter { name: "delta"; type: "double" } }
+    }
+    Component {
         name: "SourceWheelArea"
         prototype: "QQuickItem"
         exports: ["QMarkdown.Private/SourceWheelArea 1.0"]
@@ -114,6 +128,9 @@ Module {
     }
     Component {
         name: "ViewState"
+        Property { name: "tiled"; type: "bool"; isReadonly: true }
+        Property { name: "document"; type: "MarkdownDocument"; isPointer: true; notify: "documentChanged" }
+        Signal { name: "documentChanged" }
         Signal { name: "publicationStarting"; Parameter { name: "retained"; type: "bool" } }
         Property { name: "streamingEnabled"; type: "bool"; notify: "streamingEnabledChanged" }
         Signal { name: "streamingEnabledChanged" }

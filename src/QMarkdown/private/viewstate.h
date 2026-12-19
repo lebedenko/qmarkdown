@@ -1,6 +1,7 @@
 #pragma once
 #include "../syntaxhighlightingprovider.h"
 #include "../markdownstyle.h"
+#include "../markdowndocument.h"
 #include "syntaxhighlighter.h"
 #include "mathitem.h"
 #include "presentation.h"
@@ -14,6 +15,7 @@
 #include <QTextLayout>
 #include <QQmlComponent>
 
+namespace QMarkdownPrivate { struct LayoutRequest; }
 class SelectionRegistration;
 class QQmlComponent;
 
@@ -65,6 +67,8 @@ class ViewState : public QObject
 {
     Q_OBJECT
     QML_ANONYMOUS
+    Q_PROPERTY(bool tiled READ tiled CONSTANT FINAL)
+    Q_PROPERTY(MarkdownDocument *document READ document WRITE setDocument NOTIFY documentChanged FINAL)
     Q_PROPERTY(bool codeBlockWrapEnabled READ codeBlockWrapEnabled WRITE setCodeBlockWrapEnabled NOTIFY codeBlockSettingsChanged FINAL)
     Q_PROPERTY(bool codeBlockLineNumbersVisible READ codeBlockLineNumbersVisible WRITE setCodeBlockLineNumbersVisible NOTIFY codeBlockSettingsChanged FINAL)
     Q_PROPERTY(bool codeBlockHeightLimitEnabled READ codeBlockHeightLimitEnabled WRITE setCodeBlockHeightLimitEnabled NOTIFY codeBlockSettingsChanged FINAL)
@@ -130,11 +134,15 @@ public:
         if (value) m_codeScrollBarDestroyed = connect(value, &QObject::destroyed, this, [this] { m_codeBlockScrollBar = nullptr; emit codeBlockSettingsChanged(); });
         emit codeBlockSettingsChanged();
     }
-    bool footnotesEnabled() const { return m_footnotesEnabled; }
+    bool tiled() const { return m_local != nullptr; }
+    void addPictures(QMarkdownPrivate::LayoutRequest &request) const;
+    MarkdownDocument *document() const { return m_document; }
+    void setDocument(MarkdownDocument *document);
+    bool footnotesEnabled() const { return m_documentSnapshot ? m_documentSnapshot->options.footnotes : m_footnotesEnabled; }
     void setFootnotesEnabled(bool value) { if (m_footnotesEnabled == value) return; m_footnotesEnabled = value; reparse(); emit footnotesEnabledChanged(); }
-    bool inlineMathEnabled() const { return m_inlineMathEnabled; }
+    bool inlineMathEnabled() const { return m_documentSnapshot ? m_documentSnapshot->options.inlineMath : m_inlineMathEnabled; }
     void setInlineMathEnabled(bool value) { if (m_inlineMathEnabled == value) return; m_inlineMathEnabled = value; reparse(); emit inlineMathEnabledChanged(); }
-    bool mathEnabled() const { return m_mathEnabled; }
+    bool mathEnabled() const { return m_documentSnapshot ? m_documentSnapshot->options.math : m_mathEnabled; }
     bool mathAvailable() const { return QMarkdownPrivate::mathAvailable(); }
     void setMathEnabled(bool value) { if (m_mathEnabled == value) return; m_mathEnabled = value; reparse(); emit mathEnabledChanged(); }
     bool syntaxHighlightingEnabled() const { return m_syntaxEnabled; }
@@ -227,7 +235,7 @@ public:
     void setStreamingEnabled(bool value);
     Q_INVOKABLE void appendMarkdown(const QString &chunk);
     Q_INVOKABLE void flushMarkdown();
-    QString markdown() const { return m_markdown; }
+    QString markdown() const { return tiled() && m_document ? m_document->markdown() : m_markdown; }
     void setMarkdown(const QString &value);
     bool extendedAutolinksEnabled() const { return m_extendedAutolinksEnabled; }
     void setExtendedAutolinksEnabled(bool value);
@@ -240,6 +248,7 @@ public:
     void resetStyle();
     QAbstractItemModel *blocks() { return &m_blocks; }
 signals:
+    void documentChanged();
     void codeBlockSettingsChanged();
     void mathEnabledChanged();
     void inlineMathEnabledChanged();
@@ -257,6 +266,7 @@ signals:
     void selectionViewportChanged();
     void selectionScrollRequested(qreal deltaY);
     void selectionLinkActivated(const QString &destination);
+    void picturesChanged();
     void publicationStarting(bool retained);
     void presentationReset();
     void selectionEnabledChanged();
@@ -276,6 +286,10 @@ signals:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
+    void syncDocument();
+    MarkdownDocument *m_local = nullptr;
+    QPointer<MarkdownDocument> m_document;
+    std::shared_ptr<const QMarkdownPrivate::DocumentSnapshot> m_documentSnapshot;
     bool m_codeBlockWrapEnabled = true;
     bool m_codeBlockLineNumbersVisible = false;
     bool m_codeBlockHeightLimitEnabled = false;
