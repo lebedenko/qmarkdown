@@ -801,3 +801,18 @@ unavailable; no launch was reserved or retried.
   graphics backend and scale matrix.
 - R4. Check delegate absence, regressions, Release benchmarks, task check
   and both local CI roles. Record actual outcomes in verification.md.
+
+## M4.2 document selection and copy
+
+[Approved tasks](m4.2.md), 2026-12-20.
+
+- S1. Resolve visible geometry. Verify grapheme edges, bidi, inline padding,
+  objects, blank lines, nesting and table cells.
+- S2. Connect projection selection and copy. Exercise both view types,
+  shared documents, streaming, reflow and the empty legacy model.
+- S3. Composite selection. Check overlap, style reset and cache counters
+  across both SDKs, backends and four scales.
+- S4. Refresh drag endpoints on publication. Check stationary scrolling,
+  reversal, host control and cancellation.
+- S5. Run regressions, Release benchmarks and local CI. Record outcomes
+  and limitations in [verification](verification.md).

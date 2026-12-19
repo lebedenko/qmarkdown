@@ -708,3 +708,9 @@ persistent windows, six independent acceptance gates and bounded runtime scope.
   four scales without additional raster paints or texture creation.
 - R4. Preserve M2 and M3 gates, private activation, zero block delegates,
   public APIs and default behavior. Later M4 slices remain outside approval.
+
+## M4.2 document selection and copy
+
+[Approved scope and acceptance criteria](m4.2.md), 2026-12-20.
+Desktop selection and copy must follow the document projection in both view
+types. A selection or selection color change must reuse layout and tiles.

@@ -1022,3 +1022,11 @@ layout generation and live range before forwarding changed rectangles through
 the existing navigation signal. Use scene graph rectangles between tile layers
 for visible cursor cells and above foreground images for alt text. Keep search
 colors and match revisions out of tile keys.
+
+## M4.2 document selection and copy
+
+[Approved design](m4.2.md), 2026-12-20. Publish selectable bounds, visual
+lines and atomic ranges with the prepared grapheme cells. Resolve the pointer
+on the GUI thread against the current snapped frame. Keep semantic units,
+anchors and the stationary scene position in ViewState. Append selection
+after Find on the text and image layers, respectively.

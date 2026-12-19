@@ -17,6 +17,11 @@ class DocumentSurface : public QQuickItem
     Q_PROPERTY(bool pending READ pending NOTIFY statusChanged)
   public:
     DocumentSurface();
+    struct Hit {
+        int cursor = -1, character = -1, start = -1, length = 0;
+        bool atomic = false;
+    };
+    Hit hitTest(QQuickItem *source, QPointF point) const;
     ViewState *coordinator() const { return view; }
     void setCoordinator(ViewState *);
     qreal zoom() const { return factor; }
@@ -42,8 +47,8 @@ class DocumentSurface : public QQuickItem
     void invalidate();
 
   private:
-    QColor matchColor, currentColor;
-    struct Highlight { QRectF rect; bool current, image; };
+    QColor matchColor, currentColor, selectionColor;
+    struct Highlight { QRectF rect; bool current, image, selected; };
     QVector<Highlight> highlights;
     void refreshHighlights();
     void navigate();

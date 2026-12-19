@@ -74,6 +74,143 @@ class SurfaceTest : public QObject
         QCOMPARE(state->currentSearchResult(), 1);
         QVERIFY(spy.isEmpty());
     }
+    void selection_data()
+    {
+        QTest::addColumn<bool>("reader");
+        QTest::newRow("embedded") << false;
+        QTest::newRow("reader") << true;
+    }
+    void selection()
+    {
+        QFETCH(bool, reader);
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData(reader ? "import QMarkdown\nMarkdownReader { width: 240; height: 360 }"
+                         : "import QMarkdown\nMarkdownView { width: 240; height: 360 }", QUrl());
+        QVERIFY2(c.isReady(), qPrintable(c.errorString()));
+        QQuickWindow window;
+        window.resize(240, 360);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(c.create()));
+        root->setParentItem(window.contentItem());
+        auto surface = root->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        MarkdownDocument doc;
+        doc.setTablesEnabled(true);
+        doc.setFootnotesEnabled(true);
+        doc.setStreamingEnabled(true);
+        doc.setMarkdown(QStringLiteral("alpha e\u0301 😀 `code` abc אבג[^1]\n\n"
+                                       "> - nested\n\n|a|b|\n|---|---:|\n|left|right|\n\n"
+                                       "```\n  one\n\nthree\n```\n\n[^1]: note\n\n") +
+                        QString("more words\n\n").repeated(300));
+        doc.flushMarkdown();
+        state->setDocument(&doc);
+        ViewState other;
+        other.setDocument(&doc);
+        state->setSelectionEnabled(true);
+        QCOMPARE(state->blocks()->rowCount(), 0);
+        if (!reader) state->setSelectionViewport(window.contentItem());
+        window.show();
+        QTRY_VERIFY(surface->complete() && surface->exact());
+        auto frame = surface->snapshot();
+        const auto first = frame->blocks.first();
+        const auto origin = first.cells.first().rect.center();
+        QTest::mouseClick(&window, Qt::LeftButton, {}, origin.toPoint());
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::ShiftModifier, QPoint(1, 10));
+        QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(state->selectedText(), doc.snapshot()->presentation.text);
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(state->selectedText().isEmpty());
+        const QPoint last(qRound(first.cells[4].rect.right() - 1), qRound(origin.y()));
+        QTest::mousePress(&window, Qt::LeftButton, {}, last);
+        QTest::mouseMove(&window, QPoint(15, last.y()));
+        QTest::mouseMove(&window, QPoint(1, last.y()));
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, QPoint(1, last.y()));
+        QCOMPARE(state->selectedText(), "alpha");
+        bool rtl = false, emoji = false, combining = false, table = false, blank = false, atom = false;
+        for (const auto &block : frame->blocks) {
+            for (const auto &cell : block.cells) {
+                if (cell.rect.width() < .1 || !block.selectable.contains(cell.rect.center())) continue;
+                auto p = cell.rect.center();
+                p.rx() -= cell.rect.width() * .3;
+                QCOMPARE(surface->hitTest(surface, p).cursor, cell.reversed ? cell.end : cell.start);
+                p.rx() += cell.rect.width() * .6;
+                QCOMPARE(surface->hitTest(surface, p).cursor, cell.reversed ? cell.start : cell.end);
+                rtl |= cell.reversed;
+                emoji |= cell.start == 9 && cell.end == 11;
+                combining |= cell.start == 6 && cell.end == 8;
+            }
+            if (!block.atoms.isEmpty()) {
+                const auto a = block.atoms.first();
+                const auto hit = surface->hitTest(surface, a.rect.center());
+                QVERIFY(hit.atomic);
+                QCOMPARE(hit.length, a.end - a.start);
+                atom = true;
+            }
+            if (block.kind == PresentationKind::TableCell && block.length == 5) {
+                state->clearSelection();
+                for (int i = 0; i < 3; ++i)
+                    QVERIFY(state->beginSelection(surface, block.rect.center(), false));
+                QCOMPARE(state->selectedText(), "right");
+                table = true;
+            }
+            if (block.kind == PresentationKind::CodeBlock && block.lines.size() >= 3) {
+                const auto line = block.lines[1];
+                QPointF p(30, (line.top + line.bottom) / 2);
+                QCOMPARE(surface->hitTest(surface, p).cursor, line.start);
+                state->clearSelection();
+                for (int i = 0; i < 3; ++i) QVERIFY(state->beginSelection(surface, p, false));
+                QCOMPARE(state->selectedText(), "\n");
+                blank = true;
+            }
+        }
+        QVERIFY(rtl && emoji && combining && table && blank && atom);
+        state->clearSelection();
+        QVERIFY(state->beginSelection(surface, origin, false));
+        QVERIFY(state->beginSelection(surface, origin, false));
+        QCOMPARE(state->selectedText(), "alpha");
+        state->extendSelection(surface, first.cells[6].rect.center());
+        QCOMPARE(state->selectedText(), QStringLiteral("alpha e\u0301"));
+        QSignalSpy copies(state, &ViewState::copyRequested);
+        state->requestCopy();
+        QCOMPARE(copies.takeFirst().first().toString(), state->selectedText());
+        QCOMPARE(other.selectedText(), QString());
+        doc.appendMarkdown("\n\nnew");
+        doc.flushMarkdown();
+        QTRY_VERIFY(surface->exact() && surface->snapshot()->revision == doc.snapshot()->revision);
+        QCOMPARE(state->selectedText(), QStringLiteral("alpha e\u0301"));
+        root->setWidth(210);
+        surface->setZoom(1.25);
+        state->extendSelection(surface, {10, 200});
+        QCOMPARE(state->selectedText(), QStringLiteral("alpha e\u0301"));
+        QTRY_VERIFY(surface->exact() && surface->complete());
+        state->selectAll();
+        state->requestCopy();
+        QCOMPARE(copies.takeFirst().first().toString(), doc.snapshot()->presentation.text);
+        state->clearSelection();
+        QVERIFY(state->beginSelection(surface, {0, 5}, false));
+        QVERIFY(state->beginSelection(surface, {100, 50}, true));
+        QVERIFY(state->selectionEnd() > 5);
+        QSignalSpy scroll(state, &ViewState::selectionScrollRequested);
+        state->dragSelection(surface, {100, 359});
+        const int before = state->selectionEnd();
+        QTRY_VERIFY(!scroll.isEmpty());
+        QVERIFY(scroll.last().first().toReal() > 0);
+        if (reader) {
+            QTRY_VERIFY(root->property("contentY").toReal() > 40);
+            QTRY_VERIFY(state->selectionEnd() > before);
+        } else {
+            QCOMPARE(root->y(), 0.);
+        }
+        state->dragSelection(surface, surface->mapFromScene({100, 0}));
+        QTRY_VERIFY(scroll.last().first().toReal() < 0);
+        state->cancelSelectionGesture();
+        scroll.clear();
+        QTest::qWait(60);
+        QVERIFY(scroll.isEmpty());
+        state->setSelectionEnabled(false);
+        QCOMPARE(state->blocks()->rowCount(), 0);
+    }
     void highlights()
     {
         qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
@@ -122,10 +259,26 @@ class SurfaceTest : public QObject
         QVERIFY(pixels(image, Qt::green) > 100);
         QVERIFY(state->searchPrevious());
         QTRY_VERIFY(pixels(image, Qt::magenta) > 100);
+        state->setSelectionEnabled(true);
+        const auto pictureBounds = frame->blocks.last().selectable;
+        const auto hit = surface->hitTest(surface, pictureBounds.center());
+        QVERIFY(hit.atomic);
+        QCOMPARE(hit.length, 5);
+        state->style()->setSelectionBackgroundColor(Qt::red);
+        state->selectAll();
+        QTRY_VERIFY(pixels(image, Qt::red) > 100);
+        QVERIFY(pixels(text, Qt::red) > 30);
+        state->style()->setSelectionBackgroundColor(Qt::cyan);
+        QTRY_VERIFY(pixels(text, Qt::cyan) > 30);
+        state->style()->resetSelectionBackgroundColor();
+        QTRY_COMPARE(pixels(image, Qt::cyan), 0);
+        state->clearSelection();
+        QTRY_VERIFY(pixels(image, Qt::magenta) > 100);
         state->setSearchActive(false);
         QTRY_VERIFY(pixels(image, Qt::blue) > 100);
         QCOMPARE(pixels(text, Qt::green), 0);
         QCOMPARE(surface->uploads.load(), uploads);
+        QCOMPARE(surface->snapshot()->preparations, frame->preparations);
         QCOMPARE(surface->snapshot()->paints, frame->paints);
         QCOMPARE(surface->snapshot()->generation, frame->generation);
 

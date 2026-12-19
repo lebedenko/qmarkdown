@@ -2349,3 +2349,61 @@ The local images were qmarkdown-m41-local:6.8.0 (c315ef39cf60) and
 qmarkdown-m41-local:6.12.0 (33e91f5a3597). Canonical provisioning remains
 unverified. The repository task check passed. M1 desktop evidence and M5
 qualification remain outstanding and outside this slice.
+
+## M4.2 document selection and copy — 2026-12-20
+
+The [approved plan](m4.2.md) was exercised locally with the experimental
+renderer enabled in the surface suite. The focused selection and highlights
+cases passed offscreen on both SDKs. Release CTest passed 29/29 on each SDK
+with QT_QPA_PLATFORM=offscreen.
+
+### Interaction and rendering
+
+The surface cases exercised embedded and reader views, reverse mouse drag,
+Select All and Escape, repeated selection units, UTF-16 grapheme edges,
+RTL, padded code, table cells, blank code lines, references and image bounds.
+They compared copy signals with selected text and the full projection,
+checked isolation across views and streaming retention, rejected an endpoint
+during reflow and checked the empty legacy model. A stationary drag moved
+the reader and extended the selection. The embedded host received requests
+without moving. Reversing direction reversed requests and cancellation
+stopped them.
+
+All 16 Xvfb runs passed 10/10 including setup and cleanup. Qt 6.8.0 and
+6.12.0 each ran OpenGL and Vulkan at QT_SCALE_FACTOR 1, 1.25, 1.5 and 2.
+QSG_INFO confirmed the requested backends. Window grabs verified selection
+over Find on text and an opaque image, color override and reset, and Find
+restoration. The selection sequence preserved the layout generation,
+preparation count, raster paint count and texture creation count.
+
+### Release benchmarks
+
+Both qmarkdown-layout-benchmark --dejavu and qmarkdown-render-benchmark
+passed their built-in gates. Times are p95 milliseconds. Rendering used
+100% scale. The cached CI builds overlapped the measurements.
+
+| Qt | Measurement | Mixed 100 KiB | Mixed 1 MiB | Dense 10 KiB |
+| --- | --- | ---: | ---: | ---: |
+| 6.8.0 | Layout | 5.21 | 56.84 | 22.24 |
+| 6.8.0 | Render offscreen | 22.53 | 99.13 | 36.24 |
+| 6.8.0 | Render OpenGL | 22.99 | 100.42 | 38.94 |
+| 6.8.0 | Render Vulkan | 18.68 | 102.75 | 48.13 |
+| 6.12.0 | Layout | 8.68 | 53.26 | 22.66 |
+| 6.12.0 | Render offscreen | 18.94 | 96.92 | 34.04 |
+| 6.12.0 | Render OpenGL | 25.67 | 97.81 | 38.64 |
+| 6.12.0 | Render Vulkan | 18.36 | 101.19 | 39.43 |
+
+### Local CI
+
+Both task ci-minimum and task ci-development failed before compilation
+when the KDE download in kde.sh returned HTTP 403. Canonical provisioning
+remains unverified. Separate full-profile runs used the local M4.1 images
+qmarkdown-m41-local:6.8.0 (c315ef39cf60) and qmarkdown-m41-local:6.12.0
+(33e91f5a3597) with the current code and tests.
+
+Both cached full profiles passed. Each SDK passed 38 project tests in each
+shared/static and syntax off/on configuration, QML lint, symbol privacy,
+32 shared and 16 static relocated consumer tests per syntax configuration,
+and both math-disabled linkage checks. The development advisory benchmark
+JSON passed. Repository task check and git diff --check passed. The M1
+desktop baseline remains outstanding before M5 qualification.

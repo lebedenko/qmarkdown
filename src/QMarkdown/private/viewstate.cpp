@@ -428,7 +428,7 @@ void ViewState::publishDocument()
             self(self, block.children);
         }
     };
-    if (!tiled()) collect(collect, presentation.blocks);
+    collect(collect, presentation.blocks);
     // Only equal semantic blocks can anchor reading state. Match equal edges and
     // recurse through compatible changed containers, just as the model does.
     struct RetainedRange { int start, length, next; };
@@ -768,7 +768,7 @@ void ViewState::setSelectionEnabled(bool value)
     if (!value) clearSelection();
     m_selectionEnabled = value;
     emit selectionEnabledChanged();
-    m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
+    if (!tiled()) m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
 }
 void ViewState::setSelection(int anchor, int active)
 {
@@ -863,6 +863,7 @@ QQuickItem *ViewState::selectionItemAt(QQuickItem *view, QPointF point) const
 }
 int ViewState::selectionPosition(QQuickItem *view, QPointF point) const
 {
+    if (tiled()) return m_surface ? m_surface->hitTest(view, point).cursor : -1;
     auto *item = selectionItemAt(view, point);
     if (!item) return 0;
     auto p = item->mapFromItem(view, point);
@@ -887,6 +888,8 @@ bool ViewState::beginSelection(QQuickItem *view, QPointF point, bool extend)
         cancelSelectionGesture();
         return false;
     }
+    const int cursor = selectionPosition(view, point);
+    if (cursor < 0) return false;
     observeSelectionWindow(view);
     m_gestureActive = true;
     m_linkTimer.stop();
@@ -909,8 +912,7 @@ bool ViewState::beginSelection(QQuickItem *view, QPointF point, bool extend)
         m_unitStart = unit.first; m_unitEnd = unit.second;
         setSelection(m_unitStart, m_unitEnd);
     } else {
-        const int position = selectionPosition(view, point);
-        setSelection(extend && m_hasAnchor ? m_anchor : position, position);
+        setSelection(extend && m_hasAnchor ? m_anchor : cursor, cursor);
     }
     m_hasAnchor = true;
     return true;
@@ -919,27 +921,40 @@ void ViewState::extendSelection(QQuickItem *view, QPointF point)
 {
     if (!m_selectionEnabled || !m_hasAnchor || !view) return;
     if (m_granularity == 1) {
-        setSelection(m_anchor, selectionPosition(view, point));
+        const int position = selectionPosition(view, point);
+        if (position >= 0) setSelection(m_anchor, position);
     } else {
         const auto unit = selectionUnitAt(view, point, m_granularity);
+        if (unit.first < 0) return;
         if (unit.first < m_unitStart) setSelection(m_unitEnd, unit.first);
         else setSelection(m_unitStart, qMax(m_unitEnd, unit.second));
     }
 }
 QPair<int, int> ViewState::selectionUnitAt(QQuickItem *view, QPointF point, int granularity) const
 {
-    auto *item = selectionItemAt(view, point);
-    if (!item) return {0, 0};
-    const int offset = selectionMetadata(item)->offset;
-    const int length = selectionMetadata(item)->length;
-    if (selectionMetadata(item)->kind == MathSelection) return {offset, offset + length};
-    int position = offset;
-    if (auto *text = qobject_cast<::FormattedText *>(item)) {
-        const auto local = item->mapFromItem(view, point);
-        const auto atom = text->atomAt(local.x(), local.y());
-        if (atom.first >= 0) return {offset + atom.first, offset + atom.second};
-        position += text->characterAt(local.x(), local.y());
-    } else if (granularity == 2) return {offset, offset + length};
+    int offset, length, position;
+    if (tiled()) {
+        if (!m_surface) return {-1, -1};
+        const auto hit = m_surface->hitTest(view, point);
+        if (hit.cursor < 0) return {-1, -1};
+        if (hit.atomic) return {hit.start, hit.start + hit.length};
+        offset = hit.start;
+        length = hit.length;
+        position = hit.character;
+    } else {
+        auto *item = selectionItemAt(view, point);
+        if (!item) return {0, 0};
+        offset = selectionMetadata(item)->offset;
+        length = selectionMetadata(item)->length;
+        if (selectionMetadata(item)->kind == MathSelection) return {offset, offset + length};
+        position = offset;
+        if (auto *text = qobject_cast<::FormattedText *>(item)) {
+            const auto local = item->mapFromItem(view, point);
+            const auto atom = text->atomAt(local.x(), local.y());
+            if (atom.first >= 0) return {offset + atom.first, offset + atom.second};
+            position += text->characterAt(local.x(), local.y());
+        } else if (granularity == 2) return {offset, offset + length};
+    }
     // Empty image/cell ranges can share an offset with a preceding terminal
     // newline. Prefer the later semantic unit at such boundaries.
     for (auto it = m_selectionUnits.crbegin(); it != m_selectionUnits.crend(); ++it) {
@@ -1025,11 +1040,11 @@ void ViewState::cancelSelectionGesture()
 void ViewState::setSelectionViewport(QQuickItem *item)
 {
     if (m_selectionViewport == item) return;
-    m_scrollTimer.stop(); m_dragView = nullptr;
+    endSelectionDrag();
     disconnect(m_viewportDestroyed);
     m_selectionViewport = item;
     if (item) m_viewportDestroyed = connect(item, &QObject::destroyed, this, [this] {
-        m_scrollTimer.stop(); m_dragView = nullptr; emit selectionViewportChanged();
+        endSelectionDrag(); emit selectionViewportChanged();
     });
     emit selectionViewportChanged();
 }
@@ -1074,6 +1089,10 @@ void ViewState::scrollSelection()
     const qreal delta = speed * elapsed;
     if (!internalVertical && m_selectionViewport && delta != 0)
         emit selectionScrollRequested(delta);
+    refreshDrag();
+}
+void ViewState::refreshDrag()
+{
     // Hosts may synchronously remove the viewport or replace the source.
     if (m_dragView)
         extendSelection(m_dragView, m_dragView->mapFromScene(m_pointerScene));

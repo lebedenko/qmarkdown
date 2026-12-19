@@ -59,13 +59,15 @@ struct BlockGeometry {
     qreal gutter = 0;
     int start = 0, length = 0;
     bool exact = false;
-    QVector<int> lines;
+    QRectF selectable;
+    struct Line { int start; qreal top, bottom; };
+    QVector<Line> lines;
     struct Cell {
         int start, end;
         QRectF rect;
         bool reversed;
     };
-    QVector<Cell> cells;
+    QVector<Cell> cells, atoms;
     QVector<LinkSpan> links;
 };
 struct LayoutSnapshot {

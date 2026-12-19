@@ -946,10 +946,23 @@ struct DocumentLayout::State {
                 stats.viewportExact = false;
                 return;
             }
-            if (n.key.isEmpty()) return;
+            if (b.kind == Kind::Image) {
+                g.selectable = g.rect;
+                g.selectable.setWidth(qMin(n.width, n.natural.width()));
+                return;
+            }
+            if (n.key.isEmpty()) {
+                if (b.kind == Kind::CodeBlock) g.selectable = g.rect;
+                return;
+            }
             const auto &t = lookup(n, true).text;
-            for (auto l : t.m_cursorLines)
-                g.lines.append(l.start + g.start);
+            g.selectable = g.rect;
+            if (b.kind == Kind::CodeBlock)
+                g.selectable.adjust(n.inset + n.gutter, n.before, -n.inset, -n.after);
+            for (const auto &l : t.m_cursorLines)
+                g.lines.append({l.start + g.start, l.top + g.textOrigin.y(), l.bottom + g.textOrigin.y()});
+            for (const auto &a : t.m_paintedAtoms)
+                g.atoms.append({a.start + g.start, a.end + g.start, a.rect.translated(g.textOrigin), a.reversed});
             for (const auto &c : t.m_cursorCells)
                 g.cells.append(
                     {c.start + g.start, c.end + g.start, c.rect.translated(g.textOrigin), c.reversed});

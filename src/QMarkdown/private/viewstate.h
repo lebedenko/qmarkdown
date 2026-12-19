@@ -15,7 +15,7 @@
 #include <QTextLayout>
 #include <QQmlComponent>
 
-namespace QMarkdownPrivate { struct LayoutRequest; }
+namespace QMarkdownPrivate { struct LayoutRequest; class DocumentSurface; }
 class SelectionRegistration;
 class QQmlComponent;
 
@@ -346,6 +346,9 @@ private:
     QVariant m_pressedLink;
     int m_clickCount = 0, m_granularity = 1, m_unitStart = 0, m_unitEnd = 0;
     bool m_dragging = false, m_shiftClick = false, m_gestureActive = false;
+    friend class QMarkdownPrivate::DocumentSurface;
+    QPointer<QMarkdownPrivate::DocumentSurface> m_surface;
+    void refreshDrag();
     void scrollSelection();
     void observeSelectionWindow(QQuickItem *view);
     struct SelectionItem {

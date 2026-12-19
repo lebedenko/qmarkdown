@@ -87,7 +87,7 @@ QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             delete child;
     for (const auto &h : std::as_const(highlights))
         (h.image ? root->images : root->overlay)->appendChildNode(
-            new QSGSimpleRectNode(h.rect, h.current ? currentColor : matchColor));
+            new QSGSimpleRectNode(h.rect, h.selected ? selectionColor : h.current ? currentColor : matchColor));
     if (frame->tilesExact) composed = frame->generation;
     return root;
 }
@@ -119,6 +119,7 @@ DocumentSurface::DocumentSurface()
         const qreal top = host ? mapRectFromItem(host, host->boundingRect()).top() : visibleRect.top();
         visibleRect.moveTop(result->top);
         if (top != result->top) emit correction(result->top - top);
+        if (guard && view) view->refreshDrag();
         if (guard) navigate();
     });
 }
@@ -130,42 +131,124 @@ void DocumentSurface::navigate()
     layout.resolve(range);
     if (range.first >= 0 && frame->range == range) view->deliverNavigation(frame->target);
 }
+DocumentSurface::Hit DocumentSurface::hitTest(QQuickItem *source, QPointF point) const
+{
+    if (!view || !frame || dirty || lastWidth != width() || frame->generation != serial ||
+        !frame->viewportExact || visibleRect.isEmpty() || !isVisible() || !view->document() ||
+        view->document()->snapshot()->revision != frame->revision)
+        return {};
+
+    if (auto host = view->selectionViewport()) {
+        if (!host->isVisible() || host->window() != window()) return {};
+        const auto current = mapRectFromItem(host, host->boundingRect());
+        if (qMax(0., current.top()) != visibleRect.top()) return {};
+    }
+    const QPointF p = mapFromItem(source, point) - snap;
+    const BlockGeometry *block = nullptr;
+    qreal best = std::numeric_limits<qreal>::max();
+    auto viewport = visibleRect.translated(-snap);
+    for (const auto &candidate : frame->blocks) {
+        const auto bounds = candidate.selectable.intersected(viewport);
+        if (bounds.isEmpty()) continue;
+        const qreal dx = std::max({0., bounds.left() - p.x(), p.x() - bounds.right()});
+        const qreal dy = std::max({0., bounds.top() - p.y(), p.y() - bounds.bottom()});
+        const qreal distance = dx * dx + dy * dy;
+        if (distance < best) {
+            block = &candidate;
+            best = distance;
+        }
+    }
+    if (!block) return {};
+    const auto bounds = block->selectable.intersected(viewport);
+    const QPointF local(qBound(bounds.left(), p.x(), bounds.right()),
+                        qBound(bounds.top(), p.y(), bounds.bottom()));
+    const int start = block->start, end = start + block->length;
+    if (block->kind == PresentationKind::Image || (block->lines.isEmpty() && block->length)) {
+        const bool after = local.y() >= block->selectable.bottom() ||
+                           local.x() >= block->selectable.center().x();
+        return {after ? end : start, start, start, block->length, true};
+    }
+    for (const auto &atom : block->atoms) {
+        if (!atom.rect.contains(local)) continue;
+        const bool before = (local.x() < atom.rect.center().x()) != atom.reversed;
+        return {before ? atom.start : atom.end, atom.start, atom.start, atom.end - atom.start, true};
+    }
+
+    // Choose a visual line first, including blank code lines with no cells.
+    const BlockGeometry::Line *line = nullptr;
+    best = std::numeric_limits<qreal>::max();
+    for (const auto &candidate : block->lines) {
+        if (candidate.bottom <= bounds.top() || candidate.top >= bounds.bottom()) continue;
+        const qreal distance = std::max({0., candidate.top - local.y(), local.y() - candidate.bottom});
+        if (distance < best) {
+            line = &candidate;
+            best = distance;
+        }
+    }
+    if (!line) return {start, start, start, block->length};
+    int cursor = line->start, character = -1;
+    best = std::numeric_limits<qreal>::max();
+    for (const auto &cell : block->cells) {
+        if (cell.rect.center().y() < line->top || cell.rect.center().y() >= line->bottom ||
+            !cell.rect.intersects(bounds)) continue;
+        const qreal left = qAbs(local.x() - cell.rect.left());
+        const qreal right = qAbs(local.x() - cell.rect.right());
+        if (qMin(left, right) < best || cell.rect.contains(local)) {
+            best = qMin(left, right);
+            cursor = (left <= right) != cell.reversed ? cell.start : cell.end;
+            if (cell.rect.contains(local)) {
+                character = cell.start;
+                break;
+            }
+        }
+    }
+    if (local.y() >= block->textOrigin.y() + block->natural.height()) cursor = end;
+    return {cursor, character < 0 ? cursor : character, start, block->length};
+}
 void DocumentSurface::refreshHighlights()
 {
     highlights.clear();
     update();
-    if (!frame || !view || !view->searchResultCount() || dirty) return;
-    auto viewport = visibleRect;
-    viewport.moveTop(frame->top);
+    if (!frame || !view || dirty || frame->generation != serial) return;
+    auto viewport = visibleRect.translated(-snap);
+    viewport.moveTop(frame->top - snap.y());
     const int current = view->currentSearchResult();
-    for (const auto &block : frame->blocks) {
-        if (block.kind == PresentationKind::Image) {
-            const int match = view->searchMatchFor(block.start, block.start + block.length);
-            if (match < 0) continue;
-            auto rect = block.rect;
-            rect.setWidth(qMin(rect.width(), block.natural.width()));
-            highlights.append({rect, match == current, true});
-            continue;
-        }
-        // Visual order may differ from source order. Only join touching cells.
-        const auto clip = viewport.intersected(block.rect);
-        for (const auto &cell : block.cells) {
-            const auto rect = cell.rect.intersected(clip);
-            if (rect.isEmpty()) continue;
-            const int match = view->searchMatchFor(cell.start, cell.end);
-            if (match < 0) continue;
-            if (!highlights.isEmpty()) {
+    const int start = view->selectionStart(), end = view->selectionEnd();
+    auto append = [&](bool selected) {
+        if (selected ? start == end : !view->searchResultCount()) return;
+        auto fragment = [&](int a, int b, QRectF rect, bool image) {
+            if (rect.isEmpty() || a >= b) return;
+            bool active = false;
+            if (selected) {
+                if (a >= end || b <= start) return;
+            } else {
+                const int match = view->searchMatchFor(a, b);
+                if (match < 0) return;
+                active = match == current;
+            }
+            if (!image && !highlights.isEmpty()) {
                 auto &last = highlights.last();
-                if (!last.image && last.current == (match == current) && last.rect.top() == rect.top() &&
-                    last.rect.bottom() == rect.bottom() && rect.left() <= last.rect.right() + .01 &&
-                    rect.right() >= last.rect.left() - .01) {
+                if (!last.image && last.selected == selected && last.current == active &&
+                    last.rect.top() == rect.top() && last.rect.bottom() == rect.bottom() &&
+                    rect.left() <= last.rect.right() + .01 && rect.right() >= last.rect.left() - .01) {
                     last.rect |= rect;
-                    continue;
+                    return;
                 }
             }
-            highlights.append({rect, match == current, false});
+            highlights.append({rect, active, image, selected});
+        };
+        for (const auto &block : frame->blocks) {
+            const auto clip = viewport.intersected(block.selectable);
+            if (clip.isEmpty()) continue;
+            if (block.kind == PresentationKind::Image)
+                fragment(block.start, block.start + block.length, clip, true);
+            else
+                for (const auto &cell : block.cells)
+                    fragment(cell.start, cell.end, cell.rect.intersected(clip), false);
         }
-    }
+    };
+    append(false);
+    append(true);
 }
 void DocumentSurface::invalidate()
 {
@@ -183,9 +266,14 @@ void DocumentSurface::setZoom(qreal value)
 void DocumentSurface::setCoordinator(ViewState *state)
 {
     if (view == state) return;
-    if (view) disconnect(view, nullptr, this, nullptr);
+    if (view) {
+        disconnect(view, nullptr, this, nullptr);
+        view->m_surface = nullptr;
+    }
     view = state;
     if (view) {
+        view->m_surface = this;
+        connect(view, &ViewState::selectionChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::rangeRequested, this, &DocumentSurface::navigate);
         connect(view, &ViewState::searchChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::publicationStarting, this, &DocumentSurface::invalidate);
@@ -208,11 +296,17 @@ void DocumentSurface::watchStyle()
         auto slot = metaObject()->method(metaObject()->indexOfSlot("invalidate()"));
         for (int i = meta->propertyOffset(); i < meta->propertyCount(); ++i) {
             auto property = meta->property(i);
-            if (property.hasNotifySignal())
+            if (property.hasNotifySignal() &&
+                property.notifySignal() != QMetaMethod::fromSignal(&MarkdownStyle::selectionBackgroundColorChanged))
                 watches.append(connect(object, property.notifySignal(), this, slot, Qt::UniqueConnection));
         }
     };
     auto s = view->style();
+    selectionColor = s->selectionBackgroundColor();
+    watches.append(connect(s, &MarkdownStyle::selectionBackgroundColorChanged, this, [this, s] {
+        selectionColor = s->selectionBackgroundColor();
+        update();
+    }));
     auto h = s->headings();
     watch(s);
     watch(s->inlineCode());
