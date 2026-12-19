@@ -4,7 +4,7 @@ On 2026-12-18 the owner approved the requirements, design and tasks in the
 shared raster pixel isolation plan for offline preparation and testing only.
 Instrument the generated Qt adapters, verify resource associations and exact
 pixel analysis, test a two-launch supervisor with mocks and repeat the offline
-fixture and historical controls. Graphical execution needs separate approval.
+fixture and historical controls. The later graphical approval and preflight are recorded below.
 
 ## Design and interpretation
 
@@ -83,26 +83,92 @@ task check
 git diff --check
 ```
 
-## Pending separate authorization
+## Authorized Wayland preflight on 2026-12-18
 
-No graphical attempt was reserved or launched. No output settings changed.
-No observer ran. After separate authorization only, the ordinary desktop
-user can run the following with DP-1 as the sole enabled output. If needed,
-supply an independently authorized fresh runtime snapshot with
-`--runtime-snapshot`. The runner freezes both Curve OpenGL Qt 6.8.0 attempts
-before reserving each launch. Attempt 01 starts fresh at 100%. Attempt 02
-keeps one process through 200%, 150%, 125% and 100%. Each checkpoint
-retains pre-input and post-input images after ten seconds of convergence.
-The supervisor restores the original complete configuration after each
-attempt, including on handled interruptions, then reads it independently.
-Stop on restoration failure. Never retry, resume or expand this schedule.
+The owner approved the bounded raster diagnosis at `19e2466`, including
+two serial attempts, temporary scaling, restoration, read-only runtime
+observation and offline analysis. Renderer changes and retries are excluded.
+
+**Incomplete before reservation.** Both binaries, generated source and
+validation receipt matched the SHA-256 values above. Recomputing the full
+offline identity matched the receipt. DP-1 alone was enabled at 3840 × 2160,
+59.997002 Hz, position (0, 0), normal transform, 125% scale, adaptive sync
+off. A second read confirmed these settings after preflight.
+
+The privileged observer stopped with `deleted code mapping` before emitting
+a snapshot. A read-only check of labwc PID 1480 confirmed deleted mappings
+for `/usr/lib/libLLVM.so.23.1` and `/usr/lib/libwlroots-0.20.so`. Hashes of
+installed files cannot establish the identity of the running code. No
+freeze, reservation, client launch or scale change occurred. Neither attempt
+was consumed. There are no capture hashes or affected regions to report.
+Resource associations, geometry, selection, phase, pixel equality and
+shutdown remain untested. The evidence cannot distinguish painting from
+composition.
+
+## Wayland diagnosis on 2026-12-19
+
+**Block 1 already differs before texture creation.** Investigate raster
+painting next, particularly glyph coverage and subpixel positioning after
+scale transitions. The measured block phase matched. These captures do
+not isolate a specific glyph mechanism or exclude additional composition
+effects. They establish the result for Curve OpenGL on Qt 6.8.0 only.
+
+After reboot the retained build identities matched again. The read-only
+observer supplied fresh labwc metadata for freeze and runtime checks.
+DP-1 alone was enabled with the settings above. The supervisor reserved
+exactly two serial attempts, fresh at 100% and persistent through 200%,
+150%, 125% and 100%. Both restoration checks matched the original complete
+configuration after each attempt. A final independent output read also
+matched. Both processes recorded normal shutdown and exited with code 0.
+No retries remain authorized.
+
+All ten captures passed hash and resource association checks. Each used a
+new block 1 upload, numbered 1–2 and 1–8 respectively. Physical sizing,
+raster density, input source and resource continuity passed in both runs.
+Pre-input and post-input frames matched within each of the five checkpoints.
+Only persistent rendering equality failed.
+
+### Exact 100% comparisons
+
+Fresh versus persistent gave the same results before and after input.
+Bounds use exclusive right and bottom edges. Only the first row uses
+raster coordinates. The block band spans window rows [68, 136).
+
+| Layer | Changed pixels | Bounds (left, top, right, bottom) | Changed R/G/B/A | Peak absolute R/G/B/A |
+| --- | ---: | --- | --- | --- |
+| Pre-upload raster | 3,390 | (3, 8, 680, 63) | 719/719/719/2671 | 172/172/172/184 |
+| Final block 1 | 2,998 | (24, 74, 701, 129) | 2645/2998/2645/0 | 189/186/189/0 |
+| Full frame | 7,042 | (24, 74, 701, 466) | 6166/7042/6166/0 | 198/199/198/0 |
+
+Translating each raster mask by its origin (21, 66) covered every changed
+block pixel. Another 392 raster differences were invisible in the final
+block. The 4,044 changed frame pixels outside the band have no pre-upload
+diagnosis from this probe.
+
+All four 100% receipts agreed on geometry (24, 68, 680, 68.390625), phase
+(3, 2), fractional phase (0, 0), target (−3, −2, 685, 73), DPR and zoom 1,
+and both paint and capture selection (0, 0). Pixel digests below cover
+top-to-bottom RGBA bytes, premultiplied for the raster and decoded for
+the frame. Each applies to both input states.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Block layout | `c23e7d567bbd57386d40a60b743a185761e62a1763da55f7cb97fa48b6891d6b` |
+| Fresh raster | `8d5312b30c3f5908e4dd81ab13d3b19f256a0068f9daa3d762b9dbaa6ac35cdd` |
+| Persistent raster | `dd0e5c5e232f4a08e92117763d5807a1f0adaf9008c22362804f2ff2a53981d6` |
+| Fresh frame | `f63fc846b89c9214eeb6b147c2e821c047f9a0b95ef3e684215f6f415cc19256` |
+| Persistent frame | `90d55d222715b3a7e97825dfd3a39f7f96a260d410556e97daeb3049c4ebdfb3` |
+| frozen.json | `85b709ec4ffed186f1b4b2e5c29374ff17eab70408977a6e278752eda5891f39` |
+| hashes.json | `59decf8e3c1d57023ce0d6789bec2a70507580105f43006a24a74c25da005b90` |
+| analysis.json | `8815af24f5c63fc59ac587c63173becf88da9c65e91102abb9a6b3558a9c8f14` |
+
+Ignored storage under `build-ci/` retains `073-raster-live` (13 MiB),
+`073-raster-report` (148 KiB) and `073-raster-observer-19.jsonl` (12 MiB).
+The time-limited observer stopped. All 50 focused tests passed, as did
+`task check` (94 tests) and `git diff --check`.
+Replay offline only with a new destination.
 
 ```sh
-python3 "$h/raster_probe.py" validate build-ci/073-raster-probe build-ci/073-raster-live --authorized-wayland
-```
-
-Once evidence exists, analysis runs offline and writes `analysis.json`.
-
-```sh
-python3 "$h/raster_probe.py" analyze build-ci/073-raster-live build-ci/073-raster-report
+h=specs/073-rendering-architecture/demonstrator/renderer-scale-verification
+python3 "$h/raster_probe.py" analyze build-ci/073-raster-live build-ci/073-raster-report-new
 ```
