@@ -1,3 +1,4 @@
+#include "viewfixture.h"
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -12,15 +13,6 @@
 Q_IMPORT_QML_PLUGIN(QMarkdownPlugin)
 #endif
 
-static QList<QQuickItem *> tables(QQuickItem *parent)
-{
-    QList<QQuickItem *> result;
-    for (auto *child : parent->childItems()) {
-        if (child->objectName() == "markdownTable") result.append(child);
-        result.append(tables(child));
-    }
-    return result;
-}
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc,argv); QQmlEngine engine; QQmlComponent component(&engine);
@@ -31,16 +23,17 @@ int main(int argc, char **argv)
     for (const char *property : {"tablesEnabled","tagFilterEnabled","gfmEnabled","taskListsEnabled","strikethroughEnabled","extendedAutolinksEnabled"})
         if (view->property(property).toBool()) return 3;
     QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300,400); window.show();
-    QCoreApplication::processEvents(); if (!tables(view).isEmpty()) return 4;
+    const auto tableVisible = [&] { return projection(view).contains("header\tcode"); };
+    if (!QTest::qWaitFor([&]{ return ready(view); }) || tableVisible()) return 4;
     const auto source=view->property("markdown"); QSignalSpy changes(view,SIGNAL(gfmEnabledChanged())), markdownChanges(view,SIGNAL(markdownChanged()));
     if (!view->setProperty("gfmEnabled",true)) return 5;
-    if (!QTest::qWaitFor([&]{ return tables(view).size()==1 && view->property("contentHeight").toDouble()>0; })) return 6;
+    if (!QTest::qWaitFor([&]{ return ready(view) && tableVisible() && view->property("contentHeight").toDouble()>0; })) return 6;
     for (const char *property : {"tablesEnabled","tagFilterEnabled","taskListsEnabled","strikethroughEnabled","extendedAutolinksEnabled"})
         if (view->property(property).toBool()) return 7;
     view->setProperty("gfmEnabled",true); if(changes.size()!=1 || markdownChanges.size()!=0 || view->property("markdown")!=source) return 8;
     view->setProperty("tablesEnabled",true); view->setProperty("gfmEnabled",false);
-    if (!QTest::qWaitFor([&]{return tables(view).size()==1;})) return 9;
-    view->setProperty("tablesEnabled",false); if(!QTest::qWaitFor([&]{return tables(view).isEmpty();}))return 10;
+    if (!QTest::qWaitFor([&]{return ready(view) && tableVisible();})) return 9;
+    view->setProperty("tablesEnabled",false); if(!QTest::qWaitFor([&]{return ready(view) && !tableVisible();}))return 10;
     auto *style=view->property("style").value<QObject *>(); if(!style)return 11;
     auto *table=style->property("table").value<QObject *>(); if(!table)return 12;
     if(table->property("horizontalPadding").toDouble()!=4 || table->property("verticalPadding").toDouble()!=2)return 13;

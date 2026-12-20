@@ -45,29 +45,3 @@ void SelectionRegistration::setKind(ViewState::SelectionItemKind value)
     if (m_kind == value) return;
     m_kind = value; update(); emit metadataChanged();
 }
-void SelectionRegistration::setOffset(int value)
-{
-    if (m_offset == value) return;
-    m_offset = value; update(); emit metadataChanged();
-}
-void SelectionRegistration::setLength(int value)
-{
-    if (m_length == value) return;
-    m_length = value; update(); emit metadataChanged();
-}
-void SelectionRegistration::setImageLink(const QString &value)
-{
-    if (m_imageLink == value) return;
-    m_imageLink = value; update(); emit metadataChanged();
-}
-void SelectionRegistration::setImageLinked(bool value)
-{
-    if (m_imageLinked == value) return;
-    m_imageLinked = value; update(); emit metadataChanged();
-}
-
-void SelectionRegistration::setImageLinkId(int value)
-{
-    if (m_imageLinkId == value) return;
-    m_imageLinkId = value; update(); emit metadataChanged();
-}

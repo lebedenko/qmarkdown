@@ -11,7 +11,8 @@ struct TilePaint {
     QColor body, link, code, literal, number, header;
     QColor inlineFill, codeFill, border, quote, rule, grid, headerFill, row, alternate;
     QColor headings[6], separators[6];
-    qreal thickness[6]{}, borderWidth = 0;
+    qreal thickness[6]{}, borderWidth = 0, codeRadius = 0, inlineRadius = 0;
+    int gridMode = 0;
     static TilePaint capture(const MarkdownStyle &);
     QByteArray key(bool foreground) const;
 };

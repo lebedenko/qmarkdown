@@ -54,6 +54,9 @@ int BlockHeightIndex::at(qreal y) const
 LayoutStyle LayoutStyle::capture(const MarkdownStyle &s)
 {
     LayoutStyle result;
+    auto metric = [](qreal value, qreal fallback = 0.) {
+        return qIsFinite(value) ? qMax(0., value) : fallback;
+    };
     result.underline = s.linkUnderline();
     result.body = s.bodyFont();
     result.code = s.codeBlockFont();
@@ -64,22 +67,22 @@ LayoutStyle LayoutStyle::capture(const MarkdownStyle &s)
         result.headings[i] = heading->font();
         if (heading->separatorVisible())
             result.separators[i] =
-                qMax(0., heading->separatorThickness()) + qMax(0., heading->separatorSpacing());
+                metric(heading->separatorThickness()) + metric(heading->separatorSpacing());
         ++i;
     }
-    result.spacing = qMax(0., s.blockSpacing());
-    result.listIndent = qMax(0., s.listIndent());
-    result.quoteIndent = qMax(0., s.quoteIndent());
-    result.quoteRule = qMax(0., s.quoteRuleThickness());
-    result.rule = qMax(0., s.thematicBreakThickness());
-    result.inlineX = qMax(0., s.inlineCode()->horizontalPadding());
-    result.inlineY = qMax(0., s.inlineCode()->verticalPadding());
-    result.codeX = qMax(0., s.codeBlock()->horizontalPadding());
-    result.codeY = qMax(0., s.codeBlock()->verticalPadding());
-    result.cellX = qMax(0., s.table()->horizontalPadding());
-    result.cellY = qMax(0., s.table()->verticalPadding());
+    result.spacing = metric(s.blockSpacing(), 8.);
+    result.listIndent = metric(s.listIndent(), 24.);
+    result.quoteIndent = metric(s.quoteIndent(), 16.);
+    result.quoteRule = metric(s.quoteRuleThickness(), 2.);
+    result.rule = metric(s.thematicBreakThickness(), 1.);
+    result.inlineX = metric(s.inlineCode()->horizontalPadding());
+    result.inlineY = metric(s.inlineCode()->verticalPadding());
+    result.codeX = metric(s.codeBlock()->horizontalPadding());
+    result.codeY = metric(s.codeBlock()->verticalPadding());
+    result.cellX = metric(s.table()->horizontalPadding());
+    result.cellY = metric(s.table()->verticalPadding());
     if (s.table()->borderMode() != MarkdownStyle::TableBorderNone)
-        result.edge = qMax(0., s.table()->borderWidth());
+        result.edge = metric(s.table()->borderWidth());
     return result;
 }
 
@@ -103,7 +106,7 @@ QByteArray styleKey(const LayoutRequest &r)
     const auto &s = r.style;
     QByteArray key;
     QDataStream out(&key, QIODevice::WriteOnly);
-    out << r.document->documentId << r.width << r.zoom << s.body << s.code << s.inlineCode
+    out << r.document->documentId << r.width << r.zoom << s.logicalDpi << s.body << s.code << s.inlineCode
         << s.inlineCode.resolveMask() << s.spacing << s.listIndent << s.quoteIndent << s.quoteRule << s.rule
         << s.inlineX << s.inlineY << s.codeX << s.codeY << s.cellX << s.cellY << s.edge << s.replaceBullet
         << s.underline << s.wrap << s.numbers << s.limit << s.minimumLines << s.maximumLines << s.codeViewport
@@ -328,6 +331,8 @@ struct DocumentLayout::State {
         n.children.reserve(blocks.size());
         for (const auto &b : blocks) {
             if (wanted != current) return;
+            // A collapsed rule contributes no inter-block spacing.
+            if (b.kind == Kind::ThematicBreak && !s.rule) continue;
             auto &child = nodes.emplace_back();
             child.block = &b;
             child.index = n.children.size();
@@ -401,11 +406,13 @@ struct DocumentLayout::State {
         case Kind::TableRow:
             n.gap = 0;
             break;
-        case Kind::TableCell:
-            n.inset = s.edge * z + qMin(s.cellX * z, qMax(0., (n.width - 1) / 2 - s.edge * z));
-            n.before = n.after = (s.cellY + s.edge) * z;
+        case Kind::TableCell: {
+            const qreal edge = qMin(s.edge * z, n.width / 2);
+            n.inset = edge + qMin(s.cellX * z, qMax(0., (n.width - 1) / 2 - edge));
+            n.before = n.after = s.cellY * z + edge;
             n.minimum = n.before + QFontMetricsF(n.font).height();
             break;
+        }
         case Kind::ThematicBreak:
             n.height = s.rule * z;
             return;
@@ -486,6 +493,8 @@ struct DocumentLayout::State {
                 slice(b.text.size());
                 auto &container = slices.emplace_back();
                 container.children = std::move(parts);
+                // Image rows inherit the surrounding sequence spacing, including tight lists.
+                n.gap = n.parent->gap;
                 build(n, container.children, previous);
                 return;
             }
@@ -515,10 +524,12 @@ struct DocumentLayout::State {
         t.m_deferReferenceColor = true;
 
         t.m_text = b.text;
-        if (code && t.m_text.endsWith(u'\n')) t.m_text.chop(1);
+        if ((code || b.kind == Kind::HtmlBlock) && t.m_text.endsWith(u'\n')) t.m_text.chop(1);
         t.m_layoutWidth = qMax(1., n.width - 2 * n.inset - n.gutter);
         t.m_layoutFont = n.font;
-        t.m_codeFont = scaled(s.inlineCode, z);
+        // Rounding an inherited point size marks it explicit and breaks heading inheritance.
+        t.m_codeFont = s.inlineCode.resolveMask() & QFont::SizeResolved
+            ? scaled(s.inlineCode, z) : s.inlineCode;
         t.m_wrapEnabled = !code || s.wrap;
         t.m_alignment = b.tableAlignment == 2   ? Qt::AlignHCenter
                         : b.tableAlignment == 3 ? Qt::AlignRight
@@ -644,14 +655,21 @@ struct DocumentLayout::State {
         QRectF rect(n.x, y, n.width, n.parent->row() ? n.parent->height : n.height);
         QPointF origin(n.x + n.inset + n.gutter, y + n.before);
         QColor color = c.body;
-        auto box = [&](QColor fill, QColor border, qreal width) {
-            if (fill.isValid()) p.fillRect(rect, fill);
-            if (width > 0) {
-                p.setPen(QPen(border, width));
-                p.setBrush(Qt::NoBrush);
-                qreal d = width / 2;
-                p.drawRect(rect.adjusted(d, d, -d, -d));
+        // Snap paint edges in document coordinates so adjacent tiles agree.
+        auto snap = [&](qreal value) { return qRound64(value * input.scale) / input.scale; };
+        auto thickness = [&](qreal value) {
+            return value > 0 ? qMax(1. / input.scale, snap(value)) : 0.;
+        };
+        auto background = [&](QRectF area, QColor fill, qreal radius) {
+            if (!fill.isValid()) return;
+            if (radius <= 0) {
+                p.fillRect(area, fill);
+                return;
             }
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(fill);
+            p.drawRoundedRect(area, radius, radius);
         };
         p.save();
         p.setFont(n.font);
@@ -661,29 +679,53 @@ struct DocumentLayout::State {
         case Kind::Heading: {
             int i = qBound(1, b.level, 6) - 1;
             color = c.headings[i];
-            qreal h = c.thickness[i] * z;
-            if (!fg && n.after > 0) p.fillRect(QRectF(n.x, rect.bottom() - h, n.width, h), c.separators[i]);
+            qreal h = thickness(c.thickness[i] * z);
+            if (!fg && n.after > 0) p.fillRect(QRectF(n.x, snap(rect.bottom()) - h, n.width, h), c.separators[i]);
             break;
         }
         case Kind::Quote:
-            if (!fg) p.fillRect(QRectF(n.x, y, s.quoteRule * z, n.height), c.quote);
+            if (!fg) p.fillRect(QRectF(n.x, y, qMin(s.quoteRule * z, n.inset), n.height), c.quote);
             break;
         case Kind::ThematicBreak:
-            if (!fg) p.fillRect(rect, c.rule);
+            if (!fg) p.fillRect(QRectF(n.x, snap(y), n.width, thickness(rect.height())), c.rule);
             break;
         case Kind::TableCell: {
             int row = n.parent->index;
             if (!row) color = c.header;
-            if (!fg)
-                box(!row                                    ? c.headerFill
-                    : row % 2 == 0 && c.alternate.isValid() ? c.alternate
-                                                            : c.row,
-                    c.grid, s.edge * z);
+            if (fg) break;
+            const QColor fill = !row ? c.headerFill : row % 2 == 0 && c.alternate.isValid() ? c.alternate : c.row;
+            rect.setCoords(snap(rect.left()), snap(rect.top()), snap(rect.right()), snap(rect.bottom()));
+            background(rect, fill, 0);
+            const qreal edge = qMin(thickness(s.edge * z), rect.width() / 2);
+            if (edge <= 0) break;
+            // Each shared edge belongs to the cell below or to its right.
+            const bool grid = c.gridMode == MarkdownStyle::TableBorderGrid;
+            if (grid || (row && c.gridMode == MarkdownStyle::TableBorderRows))
+                p.fillRect(QRectF(rect.left(), rect.top(), rect.width(), edge), c.grid);
+            const bool last = row + 1 == n.parent->parent->children.size();
+            if ((grid && last) || (!row && c.gridMode == MarkdownStyle::TableBorderHeaderOnly))
+                p.fillRect(QRectF(rect.left(), rect.bottom() - edge, rect.width(), edge), c.grid);
+            if (grid) {
+                const qreal height = rect.height() - edge * (last ? 2 : 1);
+                p.fillRect(QRectF(rect.left(), rect.top() + edge, edge, height), c.grid);
+                if (n.index + 1 == n.parent->children.size())
+                    p.fillRect(QRectF(rect.right() - edge, rect.top() + edge, edge, height), c.grid);
+            }
             break;
         }
         case Kind::CodeBlock:
             color = c.code;
-            if (!fg && !b.displayMath) box(c.codeFill, c.border, c.borderWidth * z);
+            if (!fg && !b.displayMath) {
+                background(rect, c.codeFill, c.codeRadius * z);
+                const qreal width = qMin(c.borderWidth * z, qMin(rect.width(), rect.height()));
+                if (width > 0) {
+                    p.setPen(QPen(c.border, width));
+                    p.setBrush(Qt::NoBrush);
+                    const qreal d = width / 2;
+                    const qreal radius = qMax(0., c.codeRadius * z - d);
+                    p.drawRoundedRect(rect.adjusted(d, d, -d, -d), radius, radius);
+                }
+            }
             if (separate(n))
             {
                 p.restore();
@@ -755,7 +797,7 @@ struct DocumentLayout::State {
                 t.paintForeground(&p, palette, input.tokens.value(b.identity), input.theme.data());
             } else
                 for (auto r : t.m_codeRects)
-                    p.fillRect(r, c.inlineFill);
+                    background(r, c.inlineFill, c.inlineRadius * z);
         }
         p.restore();
     }

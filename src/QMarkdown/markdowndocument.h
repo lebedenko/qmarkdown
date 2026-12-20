@@ -78,6 +78,8 @@ signals:
     void resourcePolicyChanged();
     void publicationChanged();
 private:
+    friend class ViewState;
+    QMarkdownPrivate::ParseOptions effectiveOptions() const;
     void setOption(bool &option, bool value);
     void invalidate();
     void publish();

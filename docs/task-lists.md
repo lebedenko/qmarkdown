@@ -81,9 +81,9 @@ to compare the layouts.
 
 In the playground, open Style controls and enable GFM task lists. Large host task indicators doubles the existing Controls artwork and defaults off. Disable Host-styled task indicators for fallback comparison. The sample includes empty, wrapped, tight/loose, mixed, nested and ordered cases. Sample selection preserves settings.
 
-## Experimental tiled views
+## Task accessibility and viewport lifetime
 
-With `QMARKDOWN_EXPERIMENTAL_TILES=1`, the surface owns the read-only checkbox
+The surface owns the read-only checkbox
 in the accessibility tree. Keep custom artwork decorative and free of keyboard
 focus, actions and accessibility semantics. Use logical implicit dimensions
 and let the view apply zoom. Visible indicators share a marker lane with

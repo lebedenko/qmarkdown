@@ -1,4 +1,4 @@
-#include "private/formattedtext.h"
+#include "syntaxfixture.h"
 #include "syntaxhighlightingprovider.h"
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -14,19 +14,6 @@ Q_IMPORT_QML_PLUGIN(QMarkdownPlugin)
 #endif
 class ProviderTest : public QObject {
     Q_OBJECT
-    static QList<FormattedText *> painted(QQuickItem *root) {
-        QList<FormattedText *> result;
-        for (auto *child : root->childItems()) {
-            if (auto *text = qobject_cast<FormattedText *>(child)) result.append(text);
-            result.append(painted(child));
-        }
-        return result;
-    }
-    static QVariantList colors(QQuickItem *root) {
-        QVariantList result;
-        for (auto *text : painted(root)) result.append(text->foregroundRanges());
-        return result;
-    }
     static std::unique_ptr<QQuickItem> create(QQmlEngine &engine, bool custom = false);
 private slots:
     void revisionsAndDefaults();
@@ -90,15 +77,14 @@ void ProviderTest::streamingRetainsSubscription() {
     auto *view = qobject_cast<QQuickItem *>(root->property("view").value<QObject *>()); QVERIFY(view);
     QQuickWindow window; root->setParentItem(window.contentItem()); window.resize(440, 520); window.show();
     QTRY_COMPARE(root->property("calls").toInt(), 1);
-    const auto before = painted(view); QVERIFY(!before.isEmpty());
-    QPointer<FormattedText> source = before[0];
+    const auto source = root->property("pending").value<QJSValue>().property(0);
     view->setProperty("streamingEnabled", true);
     QVERIFY(QMetaObject::invokeMethod(view, "appendMarkdown", Q_ARG(QString, "\n\nnew paragraph")));
     QVERIFY(QMetaObject::invokeMethod(view, "flushMarkdown"));
-    QVERIFY(source); QVERIFY(painted(view).contains(source));
+    QVERIFY(!source.property("cancelled").toBool());
     QCOMPARE(root->property("calls").toInt(), 1);
     QMetaObject::invokeMethod(root.get(), "completeFirst");
-    QTRY_VERIFY(!source->foregroundRanges().isEmpty());
+    QTRY_VERIFY(!syntaxColors(view).isEmpty());
     QCOMPARE(root->property("calls").toInt(), 1);
 }
 void ProviderTest::revisionsAndDefaults() {
@@ -122,14 +108,14 @@ void ProviderTest::asynchronousQmlAndProjection() {
     auto pending = root->property("pending").value<QJSValue>();
     QCOMPARE(pending.property(0).property("source").toString(), QString::fromUtf8("hello 😀\n"));
     QCOMPARE(pending.property(0).property("language").toString(), QString("HostOnly"));
-    QVERIFY(colors(view).isEmpty());
+    QVERIFY(syntaxColors(view).isEmpty());
     QMetaObject::invokeMethod(root.get(), "completeFirst");
-    QTRY_COMPARE(colors(view).size(), 1);
-    QCOMPARE(colors(view)[0].toMap()["color"].value<QColor>(), QColor(Qt::magenta));
+    QTRY_COMPARE(syntaxColors(view).size(), 1);
+    QCOMPARE(syntaxColors(view).value(0).toMap()["color"].value<QColor>(), QColor(Qt::magenta));
     const auto height = view->property("contentHeight").toReal();
     auto *theme = view->property("syntaxTheme").value<QObject *>(); QVERIFY(theme);
     theme->setProperty("keywordColor", QColor(Qt::cyan));
-    QTRY_COMPARE(colors(view)[0].toMap()["color"].value<QColor>(), QColor(Qt::cyan));
+    QTRY_COMPARE(syntaxColors(view).value(0).toMap()["color"].value<QColor>(), QColor(Qt::cyan));
     QCOMPARE(root->property("calls").toInt(), 1);
     QCOMPARE(view->property("contentHeight").toReal(), height);
     QMetaObject::invokeMethod(view, "selectAll");
@@ -140,33 +126,35 @@ void ProviderTest::asynchronousQmlAndProjection() {
     QCOMPARE(view->property("selectedText").toString(), copy);
     QMetaObject::invokeMethod(root.get(), "invalidate");
     QTRY_COMPARE(root->property("calls").toInt(), 2);
-    QMetaObject::invokeMethod(root.get(), "completeLast"); QTRY_COMPARE(colors(view).size(), 1);
+    QMetaObject::invokeMethod(root.get(), "completeLast"); QTRY_COMPARE(syntaxColors(view).size(), 1);
     QTRY_VERIFY(!window.grabWindow().isNull());
     QVERIFY(window.grabWindow().save("/tmp/063-providers.png"));
 }
 void ProviderTest::customAndFootnoteFallback() {
     QQmlEngine engine; auto root = create(engine, true); QVERIFY(root);
+    QQuickWindow window; root->setParentItem(window.contentItem()); window.resize(440, 520); window.show();
     auto *view = qobject_cast<QQuickItem *>(root->property("view").value<QObject *>()); QVERIFY(view);
     root->setProperty("immediate", true);
     QTest::qWait(20);
     QCOMPARE(root->property("calls").toInt(), 0);
     view->setProperty("searchActive", true);
-    QTRY_COMPARE(root->property("calls").toInt(), 1); QTRY_VERIFY(!colors(view).isEmpty());
-    view->setProperty("searchActive", false); QTRY_VERIFY(colors(view).isEmpty());
+    QTRY_COMPARE(root->property("calls").toInt(), 1); QTRY_VERIFY(!syntaxColors(view).isEmpty());
+    view->setProperty("searchActive", false); QTRY_VERIFY(syntaxColors(view).isEmpty());
     view->setProperty("fencedBlockRenderers", QVariantMap{});
     view->setProperty("markdown", "text[^n]\n\n[^n]: ```HostOnly\n    note source\n    ```\n");
-    QTRY_COMPARE(root->property("calls").toInt(), 2); QTRY_VERIFY(!colors(view).isEmpty());
+    QTRY_COMPARE(root->property("calls").toInt(), 2); QTRY_VERIFY(!syntaxColors(view).isEmpty());
     view->setProperty("selectionEnabled", true);
     QMetaObject::invokeMethod(view, "selectAll");
     QVERIFY(view->property("selectedText").toString().contains("1. note source"));
     view->setProperty("markdown", "    indented\n\n```\nunlabelled\n```\n");
-    QTest::qWait(20); QCOMPARE(root->property("calls").toInt(), 2); QVERIFY(colors(view).isEmpty());
+    QTest::qWait(20); QCOMPARE(root->property("calls").toInt(), 2); QVERIFY(syntaxColors(view).isEmpty());
     view->setProperty("syntaxHighlightingEnabled", false);
     view->setProperty("markdown", "```HostOnly\ndisabled\n```\n");
     QTest::qWait(20); QCOMPARE(root->property("calls").toInt(), 2);
 }
 void ProviderTest::retainedCancellationAndDestruction() {
     QQmlEngine engine; auto root = create(engine); QVERIFY(root);
+    QQuickWindow window; root->setParentItem(window.contentItem()); window.resize(440, 520); window.show();
     auto *view = qobject_cast<QQuickItem *>(root->property("view").value<QObject *>()); QVERIFY(view);
     QTRY_COMPARE(root->property("calls").toInt(), 1);
     auto pending = root->property("pending").value<QJSValue>();
@@ -176,7 +164,7 @@ void ProviderTest::retainedCancellationAndDestruction() {
     QVERIFY(retained.property("cancelled").toBool());
     engine.collectGarbage(); QVERIFY(retained.toQObject());
     auto *old = qobject_cast<SyntaxHighlightingRequest *>(retained.toQObject()); QVERIFY(old);
-    old->complete(engine.evaluate("[{start:0,length:1,role:0}]")); QVERIFY(colors(view).isEmpty());
+    old->complete(engine.evaluate("[{start:0,length:1,role:0}]")); QVERIFY(syntaxColors(view).isEmpty());
     auto last = root->property("pending").value<QJSValue>().property(1);
     QMetaObject::invokeMethod(root.get(), "replaceProvider");
     QTRY_VERIFY(last.property("cancelled").toBool());

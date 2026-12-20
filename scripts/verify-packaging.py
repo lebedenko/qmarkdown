@@ -68,9 +68,8 @@ for variant in (("shared",) if args.shared_only else ("shared", "static")):
     run("cmake", "--install", build)
     prefix.rename(relocated)
     module_payload = relocated / qml_dir / "QMarkdown"
-    for name in ("MarkdownReader.qml", "MarkdownView.qml", "BlockSequence.qml", "TextBlock.qml", "SelectableText.qml",
-                 "ImageBlock.qml", "ListBlock.qml", "HeadingSeparator.qml", "CodeSurface.qml", "TileControls.qml",
-                 "TaskIndicatorHost.qml", "CodeActionHost.qml", "TableBlock.qml", "private/Layout.js",
+    for name in ("MarkdownReader.qml", "MarkdownView.qml", "TileControls.qml",
+                 "TaskIndicatorHost.qml", "CodeActionHost.qml",
                  "Private/qmldir", "Private/private.qmltypes"):
         if not (module_payload / name).is_file():
             raise RuntimeError(f"Missing installed QML payload: {name}")

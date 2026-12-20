@@ -1,5 +1,12 @@
 # Evaluation design
 
+## M4.6 approval — 2026-12-20
+
+The [approved ownership and cutover design](m4.6.md) supersedes the earlier
+activation instructions. Each view presents a local or attached document
+through DocumentSurface. MarkdownReader supplies scrolling and anchor
+correction. The historical activation switch has been removed.
+
 ## M3 approval — 2026-12-19
 
 The owner approved the [detailed M3 requirements, design, tasks and acceptance checks](m3.md).

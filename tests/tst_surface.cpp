@@ -13,11 +13,110 @@ class SurfaceTest : public QObject
 {
     Q_OBJECT
   private slots:
-    void extensions_data() { selection_data(); }
+    void ownership()
+    {
+        ViewState state;
+        auto local = state.document();
+        QVERIFY(local);
+        const QUrl base("file:///local/");
+        state.setBaseUrl(base);
+        QCOMPARE(local->baseUrl(), base);
+        auto defaults = local->resourcePolicy();
+        defaults->setAllowQrc(true);
+        state.resetResourcePolicy();
+        QVERIFY(!defaults->allowQrc());
+        {
+            MarkdownResourcePolicy policy;
+            state.setResourcePolicy(&policy);
+            QCOMPARE(local->resourcePolicy(), &policy);
+        }
+        QCOMPARE(state.resourcePolicy(), defaults);
+        QSignalSpy changed(&state, &ViewState::markdownChanged);
+        {
+            MarkdownDocument shared;
+            shared.setMarkdown("shared");
+            shared.setStreamingEnabled(true);
+            shared.setTablesEnabled(true);
+            state.setDocument(&shared);
+            QCOMPARE(state.markdown(), "shared");
+            QCOMPARE(changed.size(), 1);
+            QCOMPARE(state.streamingEnabled(), true);
+            QCOMPARE(state.tablesEnabled(), true);
+            QTest::ignoreMessage(QtWarningMsg, "QMarkdown: markdown is owned by the attached MarkdownDocument");
+            QTest::ignoreMessage(QtWarningMsg, "QMarkdown: appendMarkdown is owned by the attached MarkdownDocument");
+            QTest::ignoreMessage(QtWarningMsg, "QMarkdown: baseUrl is owned by the attached MarkdownDocument");
+            QTest::ignoreMessage(QtWarningMsg, "QMarkdown: tablesEnabled is owned by the attached MarkdownDocument");
+            state.setMarkdown("forbidden");
+            state.appendMarkdown("!");
+            state.setBaseUrl(base);
+            state.setTablesEnabled(false);
+            QCOMPARE(shared.markdown(), "shared");
+            QCOMPARE(shared.baseUrl(), QUrl());
+            QVERIFY(shared.tablesEnabled());
+            shared.setMarkdown("replacement");
+            QCOMPARE(changed.size(), 2);
+        }
+        QCOMPARE(state.document(), local);
+        QCOMPARE(state.baseUrl(), base);
+        QCOMPARE(changed.size(), 3);
+        state.setMarkdown("local");
+        QCOMPARE(changed.size(), 4);
+        QTRY_VERIFY(!local->publicationPending());
+    }
+
+    void documentReplacement()
+    {
+        ViewState state;
+        auto *local = state.document();
+        state.setMarkdown("local");
+        state.setFootnotesEnabled(true);
+        MarkdownDocument first, second;
+        first.setMarkdown("first");
+        second.setMarkdown("second");
+        first.setBaseUrl(QUrl("file:///first/"));
+        second.setBaseUrl(QUrl("file:///second/"));
+        QSignalSpy attachments(&state, &ViewState::documentChanged);
+        QSignalSpy urls(&state, &ViewState::baseUrlChanged);
+        QSignalSpy policies(&state, &ViewState::resourcePolicyChanged);
+        QSignalSpy options(&state, &ViewState::footnotesEnabledChanged);
+        state.setDocument(&first);
+        state.setDocument(&second);
+        state.setDocument(&second);
+        first.setMarkdown("obsolete");
+        first.setBaseUrl({});
+        first.setFootnotesEnabled(true);
+        QCOMPARE(state.markdown(), second.markdown());
+        QCOMPARE(state.baseUrl(), second.baseUrl());
+        QCOMPARE(state.resourcePolicy(), second.resourcePolicy());
+        QCOMPARE(options.size(), 1);
+        state.setDocument(nullptr);
+        QCOMPARE(state.document(), local);
+        QCOMPARE(state.markdown(), "local");
+        QCOMPARE(state.resourcePolicy(), local->resourcePolicy());
+        QVERIFY(state.footnotesEnabled());
+        QCOMPARE(attachments.size(), 3);
+        QCOMPARE(urls.size(), 3);
+        QCOMPARE(policies.size(), 3);
+        QCOMPARE(options.size(), 2);
+        QTRY_VERIFY(!first.publicationPending() && !second.publicationPending() && !local->publicationPending());
+        state.setSelectionEnabled(true);
+        state.selectAll();
+        QCOMPARE(state.selectedText(), "local");
+    }
+
+    void extensions_data()
+    {
+        QTest::addColumn<bool>("reader");
+        QTest::addColumn<bool>("shared");
+        QTest::newRow("embedded") << false << false;
+        QTest::newRow("reader") << true << false;
+        QTest::newRow("shared-view") << false << true;
+        QTest::newRow("shared-reader") << true << true;
+    }
     void extensions()
     {
         QFETCH(bool, reader);
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QFETCH(bool, shared);
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData(QByteArray("pragma ComponentBehavior: Bound\nimport QtQuick\nimport QMarkdown\n") +
@@ -45,6 +144,21 @@ class SurfaceTest : public QObject
                     }
                 }
                 fencedBlockRenderers: ({ "Math": diagram, "math": replacing })
+                codeBlockActions: Component {
+                    Item {
+                        objectName: "myHeader"
+                        required property string codeText
+                        required property var requestCopy
+                        implicitHeight: 21
+                    }
+                }
+                property Component bad: Component { QtObject {
+                    required property string codeText
+                    required property string language
+                    required property string infoString
+                    required property var markdownStyle
+                    property real width
+                } }
                 mathEnabled: true
                 codeBlockWrapEnabled: false
                 codeBlockLineNumbersVisible: true
@@ -69,6 +183,15 @@ class SurfaceTest : public QObject
         root->setSize({320, 360});
         auto host = reader ? root->property("view").value<QObject *>() : root.get();
         auto surface = root->findChild<DocumentSurface *>();
+        SyntaxHighlightingProvider provider;
+        int requests = 0;
+        connect(&provider, &SyntaxHighlightingProvider::highlightRequested, &provider, [&](auto request) {
+            ++requests;
+            request->complete(engine.evaluate("[{start:0,length:2,role:0}]"));
+        });
+        auto state = surface->coordinator();
+        state->setSyntaxHighlightingProvider(&provider);
+        state->setSyntaxHighlightingEnabled(true);
         const QString sample = "~~~Math extra &amp;\nabc\n~~~\n\n- [x] first\n- [ ] second\n\n";
         host->setProperty("markdown", sample);
         window.show();
@@ -103,6 +226,45 @@ class SurfaceTest : public QObject
         QTRY_VERIFY(settled() && rows().first().taskRect.width() == 40);
         art.first()->setImplicitWidth(65);
         QTRY_VERIFY(settled() && rows().last().textOrigin.x() == 73);
+        if (shared) {
+            QCOMPARE(requests, 0);
+            auto header = root->findChild<QQuickItem *>("myHeader");
+            QVERIFY(header);
+            auto callback = header->property("requestCopy").value<QJSValue>();
+            QSignalSpy copied(host, SIGNAL(codeBlockCopyRequested(QString)));
+            callback.call();
+            QCOMPARE(copied.takeFirst().first().toString(), "abc\n");
+            auto pixel = [&] {
+                auto center = diagram->mapToScene(diagram->boundingRect().center()).toPoint();
+                auto image = window.grabWindow();
+                return image.pixelColor(center * image.devicePixelRatio());
+            };
+            QTRY_COMPARE(pixel(), QColor(Qt::magenta));
+            MarkdownStyle replacement;
+            state->setStyle(&replacement);
+            QTRY_COMPARE(diagram->property("markdownStyle").value<QObject *>(), &replacement);
+            QTRY_VERIFY(custom());
+            QCOMPARE(art.first()->property("markdownStyle").value<QObject *>(), &replacement);
+            std::unique_ptr<QQuickItem> second(qobject_cast<QQuickItem *>(component.create()));
+            second->setParentItem(window.contentItem());
+            second->setSize({180, 360});
+            auto other = second->findChild<DocumentSurface *>();
+            other->coordinator()->setDocument(state->document());
+            QTRY_VERIFY(other->complete() && other->exact() && other->snapshot()->blocks.first().custom);
+            auto twin = second->findChild<QQuickItem *>("diagram");
+            QVERIFY(twin && twin != diagram);
+            twin->setImplicitHeight(90);
+            QTRY_VERIFY(other->complete() && other->snapshot()->blocks.first().selectable.height() == 90);
+            QCOMPARE(surface->snapshot()->blocks.first().selectable.height(), 45);
+            QVERIFY(host->setProperty("fencedBlockRenderers", QVariantMap{{"Math", root->property("bad")}}));
+            QTRY_VERIFY(settled() && !surface->snapshot()->blocks.first().custom);
+            QTRY_VERIFY(requests > 0);
+            QVERIFY(other->snapshot()->blocks.first().custom);
+            host->setProperty("markdown", "replacement");
+            callback.call();
+            QCOMPARE(copied.size(), 0);
+            return;
+        }
         host->setProperty("streamingEnabled", true);
         QVERIFY(QMetaObject::invokeMethod(host, "appendMarkdown", Q_ARG(QString, "tail")));
         QVERIFY(QMetaObject::invokeMethod(host, "flushMarkdown"));
@@ -152,7 +314,7 @@ class SurfaceTest : public QObject
         host->setProperty("mathEnabled", false);
         host->setProperty("fencedBlockRenderers", QVariantMap{});
         QTRY_VERIFY(settled() && surface->snapshot()->blocks.first().gutter > 0);
-        QCOMPARE(surface->coordinator()->blocks()->rowCount(), 0);
+        QCOMPARE(surface->coordinator()->metaObject()->indexOfProperty("blocks"), -1);
     }
     void code_data()
     {
@@ -161,7 +323,6 @@ class SurfaceTest : public QObject
     void code()
     {
         QFETCH(bool, reader);
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData(QByteArray("import QtQuick\nimport QMarkdown\n") +
@@ -283,7 +444,7 @@ class SurfaceTest : public QObject
         QTRY_VERIFY(surface->exact() && surface->complete() && surface->snapshot()->totalHeight > 10000);
         const auto headers = root->findChildren<QQuickItem *>("copyHeader");
         QVERIFY(!headers.isEmpty() && headers.size() < 30);
-        QCOMPARE(state->blocks()->rowCount(), 0);
+        QCOMPARE(state->metaObject()->indexOfProperty("blocks"), -1);
     }
     void formulas_data()
     {
@@ -292,7 +453,6 @@ class SurfaceTest : public QObject
     void formulas()
     {
         QFETCH(bool, reader);
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData(reader ? "import QMarkdown\nMarkdownReader { width:320; height:400 }"
@@ -337,7 +497,6 @@ class SurfaceTest : public QObject
     void links()
     {
         QFETCH(bool, reader);
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData(reader ? "import QMarkdown\nMarkdownReader { width: 240; height: 360 }"
@@ -366,7 +525,7 @@ class SurfaceTest : public QObject
         window.show();
         window.requestActivate();
         QTRY_VERIFY(surface->complete() && surface->exact() && !surface->snapshot()->prefetch);
-        QCOMPARE(state->blocks()->rowCount(), 0);
+        QCOMPARE(state->metaObject()->indexOfProperty("blocks"), -1);
         QCOMPARE(links->catalog.size(), 9);
         QVERIFY(!surface->activeFocusOnTab());
         auto frame = surface->snapshot();
@@ -464,7 +623,6 @@ class SurfaceTest : public QObject
     }
     void sharedLinkNavigation()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData("import QMarkdown\nMarkdownView { width: 240; height: 200; keyboardNavigationEnabled: true }", {});
@@ -512,7 +670,6 @@ class SurfaceTest : public QObject
     }
     void reading()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData("import QMarkdown\nMarkdownView { width: 0; height: 200 }", QUrl());
@@ -580,7 +737,6 @@ class SurfaceTest : public QObject
     void selection()
     {
         QFETCH(bool, reader);
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData(reader ? "import QMarkdown\nMarkdownReader { width: 240; height: 360 }"
@@ -605,7 +761,7 @@ class SurfaceTest : public QObject
         ViewState other;
         other.setDocument(&doc);
         state->setSelectionEnabled(true);
-        QCOMPARE(state->blocks()->rowCount(), 0);
+        QCOMPARE(state->metaObject()->indexOfProperty("blocks"), -1);
         if (!reader) state->setSelectionViewport(window.contentItem());
         window.show();
         QTRY_VERIFY(surface->complete() && surface->exact());
@@ -706,11 +862,10 @@ class SurfaceTest : public QObject
         QTest::qWait(60);
         QVERIFY(scroll.isEmpty());
         state->setSelectionEnabled(false);
-        QCOMPARE(state->blocks()->rowCount(), 0);
+        QCOMPARE(state->metaObject()->indexOfProperty("blocks"), -1);
     }
     void highlights()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData("import QMarkdown\nMarkdownView { width: 320; height: 200; "
@@ -820,7 +975,6 @@ class SurfaceTest : public QObject
     }
     void independentDocuments()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData("import QMarkdown\nMarkdownView { width: 160; height: 80 }", QUrl());
@@ -861,7 +1015,6 @@ class SurfaceTest : public QObject
     }
     void readingAnchor()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData("import QMarkdown\nMarkdownReader { width:480; height:640 }", QUrl());
@@ -898,9 +1051,87 @@ class SurfaceTest : public QObject
         QTRY_VERIFY(surface->exact() && surface->snapshot()->generation > initial->generation + 1 &&
                     reader->property("contentY").toReal() > surface->contentHeight() - 700);
     }
+    void pairedHosts()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        QQuickWindow window;
+        window.resize(800, 480);
+        MarkdownDocument document;
+        document.setGfmEnabled(true);
+        document.setFootnotesEnabled(true);
+        document.setStreamingEnabled(true);
+        document.setMarkdown(QString::fromUtf8(
+            "# Heading\n\nBody **office** *italic* \xF0\x9F\x99\x82 [link](target) [^1]\n\n"
+            "> - [x] Task with `code`\n>   - Nested\n\n---\n\n"
+            "| Left | Right |\n| :--- | ---: |\n| A | B |\n\n"
+            "![fallback](denied.png)\n\n```cpp\nint value;\n```\n\n[^1]: Note"));
+        document.flushMarkdown();
+        QVector<DocumentSurface *> hosts;
+        for (bool reader : {false, true}) {
+            component.setData(reader ? "import QMarkdown\nMarkdownReader { width:400; height:480 }"
+                                     : "import QMarkdown\nMarkdownView { width:400; height:480 }", {});
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            auto item = qobject_cast<QQuickItem *>(component.create());
+            QVERIFY(item);
+            item->setParent(&window);
+            item->setParentItem(window.contentItem());
+            item->setX(reader ? 400 : 0);
+            auto surface = item->findChild<DocumentSurface *>();
+            QVERIFY(surface);
+            surface->coordinator()->setDocument(&document);
+            hosts.append(surface);
+        }
+        window.show();
+        QTRY_VERIFY(!document.publicationPending());
+        for (int i = 0; i < 5; ++i) {
+            for (auto surface : hosts) {
+                surface->coordinator()->style()->setPreset(static_cast<MarkdownStyle::Preset>(i));
+                surface->setZoom(QList<qreal>{.5, 1., 1.25, 2., 4.}.at(i));
+            }
+            for (auto surface : hosts)
+                QTRY_VERIFY(surface->exact() && surface->complete() && surface->contentHeight() > 0);
+            const auto a = hosts.first()->snapshot(), b = hosts.last()->snapshot();
+            QCOMPARE(a->revision, b->revision);
+            QCOMPARE(a->totalHeight, b->totalHeight);
+            QCOMPARE(a->blocks.size(), b->blocks.size());
+            for (int j = 0; j < a->blocks.size(); ++j) {
+                QCOMPARE(a->blocks[j].identity, b->blocks[j].identity);
+                QCOMPARE(a->blocks[j].rect, b->blocks[j].rect);
+                QCOMPARE(a->blocks[j].selectable, b->blocks[j].selectable);
+            }
+        }
+        auto embedded = hosts.first()->coordinator(), reader = hosts.last()->coordinator();
+        for (auto state : {embedded, reader}) {
+            state->setSelectionEnabled(true);
+            state->selectAll();
+            QVERIFY(state->selectedText().contains("fallback"));
+            state->setSearchActive(true);
+            state->setSearchQuery("office");
+            QCOMPARE(state->searchResultCount(), 1);
+        }
+        QCOMPARE(reader->selectedText(), embedded->selectedText());
+        // The endnote moves below appended prose. Retain only the stable heading.
+        reader->clearSelection();
+        embedded->clearSelection();
+        auto surface = hosts.first();
+        QTRY_VERIFY(surface->exact() && surface->complete());
+        const auto heading = surface->snapshot()->blocks.first();
+        QVERIFY(!heading.cells.isEmpty());
+        QVERIFY(embedded->beginSelection(surface, heading.cells.first().rect.topLeft(), false));
+        embedded->extendSelection(surface, heading.cells.last().rect.bottomRight() - QPointF(.1, .1));
+        embedded->endSelectionDrag();
+        const QString retained = embedded->selectedText();
+        QCOMPARE(retained, "Heading");
+        document.appendMarkdown("\n\nMore office");
+        document.flushMarkdown();
+        QTRY_VERIFY(!document.publicationPending());
+        QCOMPARE(embedded->selectedText(), retained);
+        QVERIFY(reader->selectedText().isEmpty());
+        for (auto state : {embedded, reader}) QCOMPARE(state->searchResultCount(), 2);
+    }
     void sharedDocument()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         QQmlComponent c(&engine);
         c.setData("import QMarkdown\nMarkdownView { width: 480; height: 640 }", QUrl());
@@ -938,6 +1169,13 @@ class SurfaceTest : public QObject
         QCOMPARE(a->snapshot()->preparations, 0);
         QCOMPARE(a->snapshot()->tiles.first().key, old->tiles.first().key);
         QVERIFY(a->snapshot()->tiles.at(1).key != old->tiles.at(1).key);
+        // Public bindings must stop reporting the previous exact layout immediately.
+        a->parentItem()->setProperty("zoom", 1.25);
+        QVERIFY(!a->parentItem()->property("contentHeightExact").toBool());
+        QVERIFY(a->parentItem()->property("layoutPending").toBool());
+        QTRY_VERIFY(a->complete() && a->exact());
+        QVERIFY(a->parentItem()->property("contentHeightExact").toBool());
+        QVERIFY(!a->parentItem()->property("layoutPending").toBool());
         a->parentItem()->setWidth(0);
         QTRY_VERIFY(!a->snapshot());
         a->parentItem()->setWidth(480);
@@ -945,7 +1183,6 @@ class SurfaceTest : public QObject
     }
     void windows()
     {
-        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
         QQmlEngine engine;
         for (int i = 0; i < 4; ++i) {
             QQuickWindow window;

@@ -383,7 +383,9 @@ record the approved fractional-scaling line consistency fix; the
 [073 requirements](073-rendering-architecture/requirements.md), [design](073-rendering-architecture/design.md),
 [tasks](073-rendering-architecture/tasks.md), [coordinate audit](073-rendering-architecture/audit.md)
 and [actual verification](073-rendering-architecture/verification.md) track the approved
-Linux Wayland OpenGL/Vulkan investigation. No 2.x backend or production rewrite is selected.
+Linux Wayland OpenGL/Vulkan investigation. The subsequent [production plan](073-rendering-architecture/production-plan.md)
+selects QPainter tiles composed by Qt Quick. [M4.6](073-rendering-architecture/m4.6.md)
+describes the development branch cutover and its acceptance criteria.
 
 The [architecture decision and scale-study disposition](073-rendering-architecture/migration.md#current-decision--evidence-through-ba843e0)
 reconcile evidence through `ba843e0`; native Skia is feasible for an isolated slice,

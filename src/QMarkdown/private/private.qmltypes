@@ -11,6 +11,9 @@ Module {
         Property { name: "contentHeight"; type: "double"; isReadonly: true; notify: "statusChanged" }
         Property { name: "exact"; type: "bool"; isReadonly: true; notify: "statusChanged" }
         Property { name: "pending"; type: "bool"; isReadonly: true; notify: "statusChanged" }
+        Property { name: "matchColor"; type: "QColor"; notify: "colorsChanged" }
+        Property { name: "currentColor"; type: "QColor"; notify: "colorsChanged" }
+        Signal { name: "colorsChanged" }
         Signal { name: "retireControls" }
         Signal { name: "controlsChanged" }
         Property { name: "registeredMath"; type: "bool" }
@@ -18,9 +21,9 @@ Module {
         Method { name: "measureExtension"; Parameter { name: "id"; type: "QString" } Parameter { name: "task"; type: "bool" } Parameter { name: "size"; type: "QSizeF" } }
         Method { name: "extensions"; type: "QVariantList" }
         Method { name: "syntax"; Parameter { name: "id"; type: "QString" } Parameter { name: "request"; type: "QObject"; isPointer: true } }
+        Method { name: "pan"; Parameter { name: "id"; type: "QString" } Parameter { name: "offset"; type: "QPointF" } }
         Method { name: "measure"; Parameter { name: "id"; type: "QString" } Parameter { name: "height"; type: "double" } }
         Method { name: "resetMeasurements" }
-        Method { name: "pan"; Parameter { name: "id"; type: "QString" } Parameter { name: "offset"; type: "QPointF" } }
         Signal { name: "statusChanged" }
         Signal { name: "correction"; Parameter { name: "delta"; type: "double" } }
     }
@@ -32,19 +35,6 @@ Module {
         Signal { name: "sourceMoved" }
         Property { name: "sourceViewport"; type: "QQuickItem"; isPointer: true }
         Property { name: "lineHeight"; type: "double" }
-    }
-    Component {
-        name: "QMarkdownPrivate::MathItem"
-        prototype: "QQuickPaintedItem"
-        exports: ["QMarkdown.Private/MathItem 1.0"]
-        exportMetaObjectRevisions: [256]
-        Property { name: "source"; type: "QString"; notify: "inputChanged" }
-        Property { name: "color"; type: "QColor"; notify: "inputChanged" }
-        Property { name: "textSize"; type: "double"; notify: "inputChanged" }
-        Property { name: "enabled"; type: "bool"; notify: "inputChanged" }
-        Property { name: "ready"; type: "bool"; isReadonly: true; notify: "resultChanged" }
-        Signal { name: "inputChanged" }
-        Signal { name: "resultChanged" }
     }
 
     Component {
@@ -62,14 +52,6 @@ Module {
         Signal { name: "inputChanged" }
         Signal { name: "themeChanged" }
         Signal { name: "rangesChanged" }
-    }
-    Component {
-        name: "LinkTargetItem"
-        prototype: "QQuickItem"
-        exports: ["QMarkdown.Private/LinkTargetItem 1.0"]
-        exportMetaObjectRevisions: [256]
-        Property { name: "label"; type: "QString"; isReadonly: true }
-        Property { name: "destination"; type: "QString"; isReadonly: true }
     }
     Component {
         name: "LinkController"
@@ -90,17 +72,6 @@ Module {
         exportMetaObjectRevisions: [256]
     }
     Component {
-        name: "PixelLineItem"
-        prototype: "QQuickItem"
-        exports: ["QMarkdown.Private/PixelLineItem 1.0"]
-        exportMetaObjectRevisions: [256]
-        Property { name: "color"; type: "QColor"; notify: "colorChanged" }
-        Property { name: "startInset"; type: "double"; notify: "joinsChanged" }
-        Property { name: "endThickness"; type: "double"; notify: "joinsChanged" }
-        Signal { name: "joinsChanged" }
-        Signal { name: "colorChanged" }
-    }
-    Component {
         name: "TaskIndicatorItem"
         prototype: "QQuickPaintedItem"
         exports: ["QMarkdown.Private/TaskIndicatorItem 1.0"]
@@ -118,28 +89,12 @@ Module {
         Property { name: "coordinator"; type: "ViewState"; isPointer: true; notify: "coordinatorChanged" }
         Property { name: "item"; type: "QQuickItem"; isPointer: true; notify: "itemChanged" }
         Property { name: "kind"; type: "ViewState::SelectionItemKind"; notify: "metadataChanged" }
-        Property { name: "offset"; type: "int"; notify: "metadataChanged" }
-        Property { name: "length"; type: "int"; notify: "metadataChanged" }
-        Property { name: "linkIdentity"; type: "int"; notify: "metadataChanged" }
-        Property { name: "imageLinkId"; type: "int"; notify: "metadataChanged" }
-        Property { name: "imageLink"; type: "QString"; notify: "metadataChanged" }
-        Property { name: "imageLinked"; type: "bool"; notify: "metadataChanged" }
         Signal { name: "coordinatorChanged" }
         Signal { name: "itemChanged" }
         Signal { name: "metadataChanged" }
     }
     Component {
-        name: "ImageItem"
-        prototype: "QQuickPaintedItem"
-        exports: ["QMarkdown.Private/ImageItem 1.0"]
-        exportMetaObjectRevisions: [256]
-        Property { name: "image"; type: "QImage"; notify: "imageChanged" }
-        Property { name: "naturalWidth"; type: "double"; isReadonly: true; notify: "imageChanged" }
-        Signal { name: "imageChanged" }
-    }
-    Component {
         name: "ViewState"
-        Property { name: "tiled"; type: "bool"; isReadonly: true }
         Property { name: "document"; type: "MarkdownDocument"; isPointer: true; notify: "documentChanged" }
         Signal { name: "documentChanged" }
         Signal { name: "publicationStarting"; Parameter { name: "retained"; type: "bool" } }
@@ -156,7 +111,6 @@ Module {
         Signal { name: "mathEnabledChanged" }
 
         Method { name: "registerSourceViewport"; Parameter { name: "item"; type: "QQuickItem"; isPointer: true } }
-        Method { name: "plainCodeGeometry"; type: "QVariantMap"; Parameter { name: "input"; type: "QVariantMap" } }
         Property { name: "codeBlockScrollBar"; type: "QQmlComponent"; isPointer: true; notify: "codeBlockSettingsChanged" }
         Property { name: "codeBlockMaximumLines"; type: "int"; notify: "codeBlockSettingsChanged" }
         Property { name: "codeBlockMinimumLines"; type: "int"; notify: "codeBlockSettingsChanged" }
@@ -178,8 +132,7 @@ Module {
         prototype: "QObject"
         exports: ["QMarkdown.Private/ViewState 1.0"]
         exportMetaObjectRevisions: [256]
-        Enum { name: "RenderKind"; values: { "PlainText": 0, "FormattedText": 1, "CodeBlock": 2, "ThematicBreak": 3, "List": 4, "Quote": 5, "ListItem": 6, "HtmlBlock": 7, "Image": 8, "Segments": 9, "Table": 10, "SelectedText": 11, "SelectedCode": 12, "SelectedHtml": 13, "Backlinks": 14 } }
-        Enum { name: "SelectionItemKind"; values: { "TextSelection": 0, "ImageSelection": 1, "TableCellSelection": 2, "ActionSelection": 3, "MathSelection": 4, "DecorativeLinkSelection": 5 } }
+        Enum { name: "SelectionItemKind"; values: { "TextSelection": 0, "ActionSelection": 1 } }
         Property { name: "linkController"; type: "LinkController"; isPointer: true; isReadonly: true }
         Property { name: "searchActive"; type: "bool"; notify: "searchActiveChanged" }
         Property { name: "searchQuery"; type: "QString"; notify: "searchQueryChanged" }
@@ -196,7 +149,6 @@ Module {
         Signal { name: "navigationViewChanged" }
         Property { name: "navigationView"; type: "QQuickItem"; isPointer: true; notify: "navigationViewChanged" }
         Signal { name: "navigationRequested"; Parameter { name: "target"; type: "QRectF" } }
-        Method { name: "searchRangesFor"; type: "QVariantList"; Parameter { name: "offset"; type: "int" } Parameter { name: "length"; type: "int" } }
         Method { name: "searchNext"; type: "bool" }
         Method { name: "searchPrevious"; type: "bool" }
         Method { name: "navigateToHeading"; type: "bool"; Parameter { name: "index"; type: "int" } }
@@ -245,76 +197,7 @@ Module {
         Property { name: "taskListsEnabled"; type: "bool"; notify: "taskListsEnabledChanged" }
         Signal { name: "taskListsEnabledChanged" }
         Property { name: "style"; type: "MarkdownStyle"; isPointer: true; notify: "styleChanged" }
-        Property { name: "blocks"; type: "QAbstractItemModel"; isPointer: true; isReadonly: true }
         Signal { name: "markdownChanged" }
         Signal { name: "styleChanged" }
-    }
-    Component {
-        name: "FormattedText"
-        Property { name: "referenceSpans"; type: "QVariantList"; notify: "referenceSpansChanged" }
-        Signal { name: "referenceSpansChanged" }
-        Property { name: "formulaSpans"; type: "QVariantList"; notify: "mathInputsChanged" }
-        Property { name: "mathRenderingEnabled"; type: "bool"; notify: "mathInputsChanged" }
-        Property { name: "mathColor"; type: "QColor"; notify: "mathInputsChanged" }
-        Property { name: "mathScale"; type: "double"; notify: "mathInputsChanged" }
-        Signal { name: "mathInputsChanged" }
-        Property { name: "wrapEnabled"; type: "bool"; notify: "wrapEnabledChanged" }
-        Signal { name: "wrapEnabledChanged" }
-        Property { name: "logicalWidth"; type: "double"; isReadonly: true; notify: "layoutChanged" }
-        Property { name: "sourceLines"; type: "QVariantList"; isReadonly: true; notify: "layoutChanged" }
-        Method { name: "sourceRectangleAt"; type: "QRectF"; Parameter { name: "position"; type: "int" } }
-        Property { name: "foregroundRanges"; type: "QVariantList"; notify: "foregroundRangesChanged" }
-        Signal { name: "foregroundRangesChanged" }
-        Property { name: "focusedLink"; type: "int"; notify: "focusPaintingChanged" }
-        Property { name: "focusColor"; type: "QColor"; notify: "focusPaintingChanged" }
-        Signal { name: "focusPaintingChanged" }
-        prototype: "QQuickItem"
-        exports: ["QMarkdown.Private/FormattedText 1.0"]
-        exportMetaObjectRevisions: [256]
-        Signal { name: "searchPaintingChanged" }
-        Property { name: "searchRanges"; type: "QVariantList"; notify: "searchPaintingChanged" }
-        Property { name: "searchHighlightColor"; type: "QColor"; notify: "searchPaintingChanged" }
-        Property { name: "currentSearchHighlightColor"; type: "QColor"; notify: "searchPaintingChanged" }
-        Signal { name: "selectionChanged" }
-        Property { name: "selectionStart"; type: "int"; notify: "selectionChanged" }
-        Property { name: "selectionEnd"; type: "int"; notify: "selectionChanged" }
-        Property { name: "selectionColor"; type: "QColor"; notify: "selectionChanged" }
-        Method { name: "cursorAt"; type: "int"; Parameter { name: "x"; type: "double" } Parameter { name: "y"; type: "double" } }
-        Property { name: "horizontalAlignment"; type: "int"; notify: "horizontalAlignmentChanged" }
-        Signal { name: "horizontalAlignmentChanged" }
-        Property { name: "text"; type: "QString"; notify: "textChanged" }
-        Property { name: "formatRanges"; type: "QVariantList"; notify: "formatRangesChanged" }
-        Property { name: "linkSpans"; type: "QVariantList"; notify: "linkSpansChanged" }
-        Property { name: "linkColor"; type: "QColor"; notify: "linkColorChanged" }
-        Property { name: "linkUnderline"; type: "bool"; notify: "linkUnderlineChanged" }
-        Signal { name: "linkSpansChanged" }
-        Signal { name: "linkColorChanged" }
-        Signal { name: "linkUnderlineChanged" }
-        Method { name: "linkAt"; type: "int"; Parameter { name: "x"; type: "double" } Parameter { name: "y"; type: "double" } }
-        Method { name: "linkDestination"; type: "QString"; Parameter { name: "identity"; type: "int" } }
-        Property { name: "font"; type: "QFont"; notify: "fontChanged" }
-        Property { name: "codeFont"; type: "QFont"; notify: "codeFontChanged" }
-        Property { name: "codeForeground"; type: "QColor"; notify: "codeForegroundChanged" }
-        Property { name: "codeBackground"; type: "QColor"; notify: "codeBackgroundChanged" }
-        Property { name: "codeSpans"; type: "QVariantList"; notify: "codeSpansChanged" }
-        Property { name: "codeHorizontalPadding"; type: "double"; notify: "codeHorizontalPaddingChanged" }
-        Property { name: "codeVerticalPadding"; type: "double"; notify: "codeVerticalPaddingChanged" }
-        Signal { name: "codeSpansChanged" }
-        Signal { name: "codeHorizontalPaddingChanged" }
-        Signal { name: "codeVerticalPaddingChanged" }
-        Property { name: "codeCornerRadius"; type: "double"; notify: "codeCornerRadiusChanged" }
-        Signal { name: "codeForegroundChanged" }
-        Signal { name: "codeBackgroundChanged" }
-        Signal { name: "codeCornerRadiusChanged" }
-        Property { name: "color"; type: "QColor"; notify: "colorChanged" }
-        Property { name: "layoutWidth"; type: "double"; notify: "layoutWidthChanged" }
-        Property { name: "logicalHeight"; type: "double"; isReadonly: true; notify: "layoutChanged" }
-        Signal { name: "textChanged" }
-        Signal { name: "formatRangesChanged" }
-        Signal { name: "fontChanged" }
-        Signal { name: "codeFontChanged" }
-        Signal { name: "colorChanged" }
-        Signal { name: "layoutWidthChanged" }
-        Signal { name: "layoutChanged" }
     }
 }

@@ -1,6 +1,6 @@
 #include "layoutfixture.h"
 #include "private/document.h"
-#include "private/viewstate.h"
+#include "private/documentsurface.h"
 #include <QGuiApplication>
 #include <QFontInfo>
 #include <QThread>
@@ -36,47 +36,41 @@ int items(QQuickItem *item) {
     for (auto *child : item->childItems()) count += items(child);
     return count;
 }
-void polish(QQuickItem *item) {
-    item->ensurePolished();
-    for (auto *child : item->childItems()) polish(child);
-}
-// Settle native layout, not GPU drawing. Process deferred QML delegates and polish
-// until both geometry and the scene's item count are stable for three rounds.
-void settle(QQuickItem *view) {
-    QElapsedTimer deadline; deadline.start();
-    double previous = -1; int previousItems = -1, stable = 0;
-    while (stable < 3) {
-        require(deadline.elapsed() < 30000, "Layout did not settle in 30 seconds");
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QCoreApplication::processEvents(); polish(view);
-        const double height = view->property("contentHeight").toDouble();
-        const int count = items(view);
-        stable = height == previous && count == previousItems ? stable + 1 : 0;
-        previous = height; previousItems = count;
-    }
-    require(previous > 0, "Empty rendered layout");
-}
 template<class Predicate> void until(Predicate predicate) {
     QElapsedTimer deadline; deadline.start();
     while (!predicate()) {
-        require(deadline.elapsed() < 5000, "Image lifecycle did not complete in 5 seconds");
+        require(deadline.elapsed() < 30000, "Publication or layout did not complete in 30 seconds");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCoreApplication::processEvents();
         QThread::yieldCurrentThread();
     }
 }
 
-struct Result { double milliseconds; int rendered = 0, resets = 0; };
+struct Result {
+    double milliseconds;
+    int itemCount = 0, publications = 0, visibleBlocks = 0, tiles = 0;
+    qint64 uploads = 0;
+    bool exact = false;
+};
 template<class Operation> QJsonObject measure(const QString &name, int bytes, int imageCount, Operation operation) {
-    QVector<double> samples; QJsonArray rendered, resets;
+    QVector<double> samples; QJsonArray counts, publications, visible, tiles, uploads, exact;
     for (int i = -warmups; i < runs; ++i) {
         const auto result = operation();
-        if (i >= 0) { samples.append(result.milliseconds); rendered.append(result.rendered); resets.append(result.resets); }
+        if (i < 0) continue;
+        samples.append(result.milliseconds);
+        counts.append(result.itemCount);
+        publications.append(result.publications);
+        visible.append(result.visibleBlocks);
+        tiles.append(result.tiles);
+        uploads.append(result.uploads);
+        exact.append(result.exact);
     }
     auto sorted = samples; std::sort(sorted.begin(), sorted.end());
     QJsonArray durations; for (auto value : samples) durations.append(value);
     return {{"operation", name}, {"sourceBytes", bytes}, {"images", imageCount},
             {"medianMs", (sorted[4] + sorted[5]) / 2}, {"maximumMs", sorted.last()},
-            {"durationsMs", durations}, {"renderedItemCounts", rendered}, {"modelResetCounts", resets}};
+            {"durationsMs", durations}, {"itemCounts", counts}, {"publications", publications},
+            {"visibleBlocks", visible}, {"visibleTiles", tiles}, {"uploads", uploads}, {"layoutExact", exact}};
 }
 struct Gate {
     QSemaphore release;
@@ -105,81 +99,92 @@ int main(int argc, char **argv) {
         require(QFontInfo(mono).family() == mono.family(), "Install Noto Sans Mono for fixed benchmark typography");
         state->style()->setCodeBlockFont(mono); state->style()->setInlineCodeFont(mono);
         QQuickWindow window; window.resize(480, 640); view->setParentItem(window.contentItem());
-        int resets = 0;
-        QObject::connect(state->blocks(), &QAbstractItemModel::modelReset, &app, [&] { ++resets; });
+        auto surface = view->findChild<DocumentSurface *>();
+        auto document = state->document();
+        auto controller = state->findChild<ResourceController *>();
+        require(surface && document && controller, "Missing document renderer");
+        window.show();
+        auto publish = [&](const QString &source) {
+            state->setMarkdown(source);
+            until([&] { return !document->publicationPending(); });
+        };
+        auto settle = [&] {
+            until([&] {
+                return surface->exact() && surface->complete() && !surface->snapshot()->prefetch
+                    && surface->snapshot()->revision == document->revision();
+            });
+        };
+        int publications = 0;
+        QObject::connect(state, &ViewState::publicationStarting, view, [&] { ++publications; });
+        auto render = [&](const QString &source, int images = 0) {
+            publish({});
+            publications = 0;
+            auto gate = std::make_shared<Gate>();
+            Release cleanup{gate};
+            if (images) {
+                controller->setDecoder([gate](QByteArray bytes) {
+                    ++gate->entered;
+                    if (!gate->release.tryAcquire(1, 30000)) gate->timedOut = true;
+                    return decodeImage(std::move(bytes));
+                });
+            }
+            const auto uploads = surface->uploads.load();
+            QElapsedTimer timer;
+            timer.start();
+            publish(source);
+            if (!images) settle();
+            for (int i = 1; i <= images; ++i) {
+                until([&] { return gate->entered.load() == i; });
+                gate->release.release();
+                until([&] { return controller->images().size() == i; });
+                settle();
+            }
+            require(!gate->timedOut && controller->idle(), "Invalid sequential image completion");
+            const double elapsed = timer.nsecsElapsed() / 1e6;
+            auto frame = surface->snapshot();
+            int visible = 0, tiles = 0;
+            for (const auto &block : frame->blocks)
+                if (block.rect.intersects(QRectF(0, 0, window.width(), window.height()))) ++visible;
+            for (const auto &tile : frame->tiles)
+                if (tile.visible && tile.image) ++tiles;
+            return Result{elapsed, items(view), publications, visible, tiles,
+                          surface->uploads.load() - uploads, frame->exact()};
+        };
         QJsonArray measurements;
-        const QList<int> sizes = smoke ? QList<int>{1024} : QList<int>{1024, 10*1024, 100*1024, 1024*1024};
-        for (int size : sizes) {
-            const auto source = workload(size, false);
-            const auto parsed = parse(source);
-            const auto presented = projectDocument(parsed);
-            measurements.append(measure("parse-mixed", size, 0, [&] {
-                QElapsedTimer timer; timer.start(); auto blocks = parse(source);
-                require(!blocks.isEmpty(), "Empty parse"); return Result{timer.nsecsElapsed()/1e6};
+        auto benchmark = [&](int size, bool dense) {
+            const QString suffix = dense ? "-dense" : "-mixed";
+            const auto source = workload(size, dense);
+            measurements.append(measure("parse" + suffix, size, 0, [&] {
+                QElapsedTimer timer;
+                timer.start();
+                const auto blocks = parse(source);
+                require(!blocks.isEmpty(), "Empty parse");
+                return Result{timer.nsecsElapsed()/1e6};
             }));
-            BlockModel model; int modelResets = 0;
-            QObject::connect(&model, &QAbstractItemModel::modelReset, &app, [&] { ++modelResets; });
-            measurements.append(measure("replace-mixed", size, 0, [&] {
-                modelResets = 0; QElapsedTimer timer; timer.start(); model.replace(presented.blocks);
-                return Result{timer.nsecsElapsed()/1e6, 0, modelResets};
+            measurements.append(measure("publish" + suffix, size, 0, [&] {
+                MarkdownDocument isolated;
+                QElapsedTimer timer;
+                timer.start();
+                isolated.setMarkdown(source);
+                until([&] { return !isolated.publicationPending(); });
+                return Result{timer.nsecsElapsed()/1e6, 0, int(isolated.revision())};
             }));
-            measurements.append(measure("layout-mixed", size, 0, [&] {
-                state->setMarkdown(""); QCoreApplication::processEvents(); resets = 0;
-                QElapsedTimer timer; timer.start(); state->setMarkdown(source); settle(view);
-                return Result{timer.nsecsElapsed()/1e6, items(view), resets};
-            }));
-        }
-        const auto dense = workload(smoke ? 1024 : 10*1024, true);
-        measurements.append(measure("parse-dense", dense.size(), 0, [&] {
-            QElapsedTimer timer; timer.start(); auto blocks = parse(dense);
-            require(!blocks.isEmpty(), "Empty dense parse"); return Result{timer.nsecsElapsed()/1e6};
-        }));
-        const auto denseParsed = projectDocument(parse(dense));
-        BlockModel denseModel; int denseResets = 0;
-        QObject::connect(&denseModel, &QAbstractItemModel::modelReset, &app, [&] { ++denseResets; });
-        measurements.append(measure("replace-dense", dense.size(), 0, [&] {
-            denseResets = 0; QElapsedTimer timer; timer.start(); denseModel.replace(denseParsed.blocks);
-            return Result{timer.nsecsElapsed()/1e6, 0, denseResets};
-        }));
-        measurements.append(measure("layout-dense", dense.size(), 0, [&] {
-            state->setMarkdown(""); QCoreApplication::processEvents(); resets = 0;
-            QElapsedTimer timer; timer.start(); state->setMarkdown(dense); settle(view);
-            return Result{timer.nsecsElapsed()/1e6, items(view), resets};
-        }));
+            measurements.append(measure("layout" + suffix, size, 0, [&] { return render(source); }));
+        };
+        benchmark(1024, false);
+        if (!smoke) for (int size : {10240, 102400, 1048576}) benchmark(size, false);
+        benchmark(smoke ? 1024 : 10240, true);
         QTemporaryDir directory; require(directory.isValid(), "Missing image directory");
         QImage image(20, 10, QImage::Format_ARGB32); image.fill(Qt::red);
         for (int i = 0; i < 32; ++i) require(image.save(directory.filePath(QString::number(i)+".png")), "Image fixture write failed");
-        MarkdownResourcePolicy policy;
-        policy.setAllowedFileRoots({QUrl::fromLocalFile(directory.path())});
+        state->resourcePolicy()->setAllowedFileRoots({QUrl::fromLocalFile(directory.path())});
         for (int count : smoke ? QList<int>{1} : QList<int>{1, 8, 32}) {
             QString source;
             for (int i = 0; i < count; ++i) source += "![](" + QUrl::fromLocalFile(directory.filePath(QString::number(i)+".png")).toString() + ")\n\n";
-            const auto parsed = parse(source);
-            const auto presented = projectDocument(parsed);
-            measurements.append(measure("sequential-local-images", source.toUtf8().size(), count, [&] {
-                state->setMarkdown(""); QCoreApplication::processEvents();
-                ResourceController controller; auto gate = std::make_shared<Gate>(); Release cleanup{gate};
-                controller.setDecoder([gate](QByteArray bytes) {
-                    ++gate->entered;
-                    if (!gate->release.tryAcquire(1, 5000)) gate->timedOut = true;
-                    return decodeImage(std::move(bytes));
-                });
-                QObject::connect(&controller, &ResourceController::changed, &app, [&] {
-                    static_cast<BlockModel *>(state->blocks())->reconcile(projectImages(presented.blocks, controller.images(), {}));
-                });
-                resets = 0; QElapsedTimer timer; timer.start();
-                state->setMarkdown(source); settle(view);
-                controller.restart(parsed, {}, policy);
-                for (int i = 1; i <= count; ++i) {
-                    until([&] { return gate->entered.load() == i; });
-                    gate->release.release();
-                    until([&] { return controller.images().size() == i; }); settle(view);
-                }
-                require(!gate->timedOut && controller.idle() && resets == 1, "Invalid sequential image completion");
-                return Result{timer.nsecsElapsed()/1e6, items(view), resets};
-            }));
+            measurements.append(measure("sequential-local-images", source.toUtf8().size(), count,
+                                        [&] { return render(source, count); }));
         }
-        QJsonObject report{{"schema", 1}, {"advisory", true}, {"smoke", smoke},
+        QJsonObject report{{"schema", 2}, {"advisory", true}, {"smoke", smoke},
             {"warmups", warmups}, {"runs", runs}, {"viewportWidth", 480},
             {"font", font.family()}, {"resolvedFont", QFontInfo(font).family()}, {"fontPixelSize", 16},
             {"codeFont", mono.family()}, {"resolvedCodeFont", QFontInfo(mono).family()}, {"qt", qVersion()}, {"cmark", "0.31.2"},

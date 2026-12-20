@@ -6,6 +6,13 @@
 
 using namespace QMarkdownPrivate;
 
+ParseOptions MarkdownDocument::effectiveOptions() const
+{
+    auto options = m_options;
+    if (m_gfm) options.taskLists = options.strikethrough = options.extendedAutolinks = options.tables = options.tagFilter = true;
+    return options;
+}
+
 namespace {
 using BlockPosition = std::tuple<quint64, int, int, BlockKind>;
 using BlockIdentities = std::multimap<BlockPosition, quint64>;
@@ -83,7 +90,10 @@ void MarkdownDocument::setBaseUrl(const QUrl &value)
 
 void MarkdownDocument::setResourcePolicy(MarkdownResourcePolicy *value)
 {
-    if (!value) value = &m_defaultPolicy;
+    if (!value) {
+        m_defaultPolicy.restoreDefaults();
+        value = &m_defaultPolicy;
+    }
     if (m_policy == value) return;
     disconnect(m_policyDestroyed);
     m_policy = value;
@@ -110,8 +120,7 @@ void MarkdownDocument::flushMarkdown()
 {
     m_timer.stop();
     if (m_active || !publicationPending()) return;
-    auto options = m_options;
-    if (m_gfm) options.taskLists = options.strikethrough = options.extendedAutolinks = options.tables = options.tagFilter = true;
+    const auto options = effectiveOptions();
     auto promise = std::make_shared<QPromise<std::shared_ptr<Snapshot>>>();
     promise->start();
     m_active = true;

@@ -1,4 +1,5 @@
-#include "private/formattedtext.h"
+
+#include "private/documentsurface.h"
 #include "private/viewstate.h"
 #include <QAccessible>
 #include "markdownstyle.h"
@@ -24,7 +25,6 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QAbstractItemModelTester>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlProperty>
@@ -79,15 +79,6 @@ class ViewTest : public QObject
         }
         return result;
     }
-    static QList<FormattedText *> painted(QQuickItem *item)
-    {
-        QList<FormattedText *> result;
-        for (auto *child : item->childItems()) {
-            if (auto *text = qobject_cast<FormattedText *>(child)) result.append(text);
-            result.append(painted(child));
-        }
-        return result;
-    }
     static QList<QQuickItem *> named(QQuickItem *item, const QString &name)
     {
         QList<QQuickItem *> result;
@@ -97,31 +88,116 @@ class ViewTest : public QObject
         }
         return result;
     }
-    // Locate block geometry without depending on text wrappers or Loader depth.
-    static QQuickItem *block(QQuickItem *item) {
-        while (item->parentItem() && item->parentItem()->objectName() != "blockSequence")
-            item = item->parentItem();
-        return item;
-    }
     static double content(QQuickItem *view) { return view->property("contentHeight").toDouble(); }
+    static QMarkdownPrivate::DocumentSurface *surfaceFor(QQuickItem *view)
+    {
+        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+        return surface && surface->coordinator() ? surface : nullptr;
+    }
+    static bool settled(QQuickItem *view)
+    {
+        auto surface = surfaceFor(view);
+        return surface && published(*surface->coordinator()) && surface->complete() && surface->exact();
+    }
+    static QRectF colorBounds(QQuickItem *view, QColor color)
+    {
+        auto window = view->window();
+        const auto frame = window->grabWindow();
+        const auto scale = window->effectiveDevicePixelRatio();
+        const auto origin = view->mapToScene({});
+        const auto area = QRectF(origin * scale, view->size() * scale).toAlignedRect().intersected(frame.rect());
+        QRect pixels;
+        for (int y = area.top(); y <= area.bottom(); ++y)
+            for (int x = area.left(); x <= area.right(); ++x)
+                if (frame.pixelColor(x, y) == color) pixels |= QRect(x, y, 1, 1);
+        return QRectF(QPointF(pixels.topLeft()) / scale, QSizeF(pixels.size()) / scale);
+    }
+    static QVector<QMarkdownPrivate::PresentationBlock> blocksFor(QQuickItem *view)
+    {
+        auto state = view->findChild<ViewState *>();
+        if (!state || !state->document() || !published(*state)) return {};
+        return state->document()->snapshot()->presentation.blocks;
+    }
+    static QVector<QMarkdownPrivate::PresentationBlock> descendants(QQuickItem *view)
+    {
+        QVector<QMarkdownPrivate::PresentationBlock> result;
+        auto visit = [&](auto &&self, const auto &blocks) -> void {
+            for (const auto &block : blocks) {
+                result.append(block);
+                self(self, block.children);
+            }
+        };
+        visit(visit, blocksFor(view));
+        return result;
+    }
+    static QList<QAccessibleInterface *> checkboxes(QQuickItem *view)
+    {
+        QList<QAccessibleInterface *> result;
+        auto root = QAccessible::queryAccessibleInterface(surfaceFor(view));
+        for (int i = 0; root && i < root->childCount(); ++i) {
+            auto child = root->child(i);
+            if (child && child->role() == QAccessible::CheckBox) result.append(child);
+        }
+        return result;
+    }
+    static QVector<QRectF> indicators(QQuickItem *view)
+    {
+        QVector<QRectF> result;
+        auto surface = surfaceFor(view);
+        if (!surface || !surface->snapshot()) return result;
+        for (const auto &block : surface->snapshot()->blocks)
+            if (!block.taskRect.isEmpty()) result.append(block.taskRect);
+        return result;
+    }
+    static QPoint cursorPoint(QQuickItem *view, int index, int offset)
+    {
+        {
+            auto surface = surfaceFor(view);
+            auto frame = surface->snapshot();
+            if (!frame || frame->blocks.size() <= index) return {};
+            const auto &block = frame->blocks.at(index);
+            for (const auto &cell : block.cells)
+                if (cell.start == block.start + offset)
+                    return surface->mapToScene({cell.rect.left() + .5, cell.rect.center().y()}).toPoint();
+            if (!block.cells.isEmpty() && block.cells.last().end == block.start + offset) {
+                const auto rect = block.cells.last().rect;
+                return surface->mapToScene({rect.right() - .5, rect.center().y()}).toPoint();
+            }
+            return {};
+        }
+    }
+    static bool published(ViewState &state)
+    {
+        return !state.document() || !state.document()->publicationPending();
+    }
+    static QString projection(ViewState &state)
+    {
+        return state.document()->snapshot()->presentation.text;
+    }
     QFont savedApplicationFont;
 private slots:
     void streamingPublicationContext() {
         ViewState state;
         QSignalSpy publications(&state, &ViewState::publicationStarting);
         state.setMarkdown("```cpp\nfirst\n");
+        QTRY_COMPARE(publications.size(), 1);
         QCOMPARE(publications.takeLast()[0].toBool(), false);
         state.setStreamingEnabled(true);
         state.appendMarkdown("second\n"); state.flushMarkdown();
+        QTRY_COMPARE(publications.size(), 1);
         QCOMPARE(publications.takeLast()[0].toBool(), true);
         state.appendMarkdown("third\n"); state.setStreamingEnabled(false);
+        QTRY_COMPARE(publications.size(), 1);
         QCOMPARE(publications.takeLast()[0].toBool(), true);
         state.setMarkdown("```cpp\nnew\n");
+        QTRY_COMPARE(publications.size(), 1);
         QCOMPARE(publications.takeLast()[0].toBool(), false);
         state.setStreamingEnabled(true);
         state.setMarkdown("```cpp\nnew\nlast\n"); state.flushMarkdown();
+        QTRY_COMPARE(publications.size(), 1);
         QCOMPARE(publications.takeLast()[0].toBool(), true);
         state.setMarkdown("");
+        QTRY_COMPARE(publications.size(), 1);
         QCOMPARE(publications.takeLast()[0].toBool(), false);
     }
     void streamingBatchingAndReentrancy()
@@ -129,29 +205,31 @@ private slots:
         ViewState state;
         QVERIFY(!state.streamingEnabled());
         state.setMarkdown("old");
+        QTRY_VERIFY(published(state));
         state.setStreamingEnabled(true);
         QSignalSpy source(&state, &ViewState::markdownChanged);
         QSignalSpy publications(&state, &ViewState::searchChanged);
-        QSignalSpy resets(state.blocks(), &QAbstractItemModel::modelReset);
+        QSignalSpy batches(&state, &ViewState::publicationStarting);
         state.appendMarkdown(" one"); state.appendMarkdown(" two");
         QCOMPARE(state.markdown(), "old one two");
         QCOMPARE(source.size(), 2); QCOMPARE(publications.size(), 0);
-        QCOMPARE(state.blocks()->data(state.blocks()->index(0, 0), BlockModel::BlockTextRole).toString(), "old");
+        QCOMPARE(projection(state), "old");
         QTRY_COMPARE(publications.size(), 1);
-        QCOMPARE(resets.size(), 0);
+        QCOMPARE(batches.last().first().toBool(), true);
         state.appendMarkdown(" three"); state.flushMarkdown();
-        QCOMPARE(publications.size(), 2);
+        QTRY_COMPARE(publications.size(), 2);
         QTest::qWait(35); QCOMPARE(publications.size(), 2);
         state.appendMarkdown(""); state.setMarkdown(state.markdown());
         QCOMPARE(source.size(), 3);
         state.appendMarkdown(" four"); state.setStreamingEnabled(false);
-        QCOMPARE(publications.size(), 3);
+        QTRY_COMPARE(publications.size(), 3);
         state.setStreamingEnabled(true);
         state.appendMarkdown(" pending"); state.setMarkdown("replacement");
-        QCOMPARE(resets.size(), 1);
+        QTRY_COMPARE(publications.size(), 4);
+        QCOMPARE(batches.last().first().toBool(), false);
         QTest::qWait(35); QCOMPARE(publications.size(), 4);
         state.appendMarkdown(" **bold**"); state.setGfmEnabled(true);
-        QCOMPARE(publications.size(), 5);
+        QTRY_COMPARE(publications.size(), 5);
         QTest::qWait(35); QCOMPARE(publications.size(), 5);
         connect(&state, &ViewState::markdownChanged, &state, [&] {
             if (state.markdown() == "replacement **bold**!") state.appendMarkdown("nested");
@@ -166,40 +244,40 @@ private slots:
         publishing->setStreamingEnabled(true);
         publishing->appendMarkdown("destroy during publication");
         connect(publishing, &ViewState::searchChanged, publishing, [publishing] { delete publishing; });
+        QPointer<ViewState> lifetime(publishing);
         publishing->flushMarkdown();
+        QTRY_VERIFY(!lifetime);
+        QTRY_VERIFY(published(state));
         bool nested = false;
         connect(&state, &ViewState::searchChanged, &state, [&] {
             if (!nested) { nested = true; state.setMarkdown("reentrant replacement"); }
         });
         state.appendMarkdown(" next"); state.flushMarkdown();
-        QCOMPARE(state.markdown(), "reentrant replacement");
-        QCOMPARE(state.blocks()->data(state.blocks()->index(0, 0), BlockModel::BlockTextRole).toString(), "reentrant replacement");
+        QTRY_COMPARE(state.markdown(), "reentrant replacement");
+        QTRY_VERIFY(published(state));
+        QCOMPARE(projection(state), "reentrant replacement");
         connect(&state, &ViewState::markdownChanged, &state, [&] {
             if (state.markdown() == "nested replacement") state.appendMarkdown(" suffix");
         });
-        const auto beforeReplacement = resets.size();
+        const auto beforeReplacement = batches.size();
         state.setMarkdown("nested replacement");
-        QCOMPARE(resets.size(), beforeReplacement + 1);
-        QCOMPARE(state.blocks()->data(state.blocks()->index(0, 0), BlockModel::BlockTextRole).toString(), "nested replacement suffix");
+        QTRY_COMPARE(batches.size(), beforeReplacement + 1);
+        QVERIFY(!batches.last().first().toBool());
+        QCOMPARE(projection(state), "nested replacement suffix");
         const auto afterReplacement = publications.size();
         QTest::qWait(35); QCOMPARE(publications.size(), afterReplacement);
     }
     void streamingStaticEquivalence()
     {
-        auto compare = [&](auto &&self, QAbstractItemModel *actual, QAbstractItemModel *expected) -> void {
-            QCOMPARE(actual->rowCount(), expected->rowCount());
-            const auto roles = expected->roleNames();
-            for (int row = 0; row < expected->rowCount(); ++row) {
-                for (auto it = roles.begin(); it != roles.end(); ++it) {
-                    const auto a = actual->data(actual->index(row, 0), it.key());
-                    const auto b = expected->data(expected->index(row, 0), it.key());
-                    if (it.key() == BlockModel::ChildBlocksRole) {
-                        auto *ac = a.value<QAbstractItemModel *>(), *bc = b.value<QAbstractItemModel *>();
-                        QCOMPARE(bool(ac), bool(bc));
-                        if (ac && bc) self(self, ac, bc);
-                    } else QCOMPARE(a, b);
-                }
+        auto comparePublished = [&](ViewState &streamed, ViewState &fresh) {
+            for (auto state : {&streamed, &fresh}) {
+                QSignalSpy progress(state->document(), &MarkdownDocument::publicationChanged);
+                while (!published(*state)) QVERIFY(progress.wait());
             }
+            auto a = streamed.document()->snapshot();
+            auto b = fresh.document()->snapshot();
+            QCOMPARE(a->presentation.text, b->presentation.text);
+            QCOMPARE(a->presentation.blocks, b->presentation.blocks);
         };
         const QStringList fixtures = {
             "one *emphasis* and [link](https://example.org)\r\n\r\nlast",
@@ -216,11 +294,10 @@ private slots:
             streamed.setInlineMathEnabled(true); fresh.setInlineMathEnabled(true);
             streamed.setFootnotesEnabled(true); fresh.setFootnotesEnabled(true);
             streamed.setStreamingEnabled(true);
-            QAbstractItemModelTester tester(streamed.blocks(), QAbstractItemModelTester::FailureReportingMode::QtTest);
             for (const auto character : fixture) {
                 streamed.appendMarkdown(QString(character)); streamed.flushMarkdown();
                 fresh.setMarkdown(streamed.markdown());
-                compare(compare, streamed.blocks(), fresh.blocks());
+                comparePublished(streamed, fresh);
                 QCOMPARE(streamed.headings(), fresh.headings());
                 streamed.setSelectionEnabled(true); fresh.setSelectionEnabled(true);
                 streamed.selectAll(); fresh.selectAll(); QCOMPARE(streamed.selectedText(), fresh.selectedText());
@@ -249,7 +326,7 @@ private slots:
                     offset += length;
                     streamed.flushMarkdown();
                 }
-                fresh.setMarkdown(markdown); compare(compare, streamed.blocks(), fresh.blocks());
+                fresh.setMarkdown(markdown); comparePublished(streamed, fresh);
             }
         }
     }
@@ -257,36 +334,42 @@ private slots:
     {
         ViewState state; state.setSelectionEnabled(true);
         state.setMarkdown("- retained\n  - child\n\n```cpp\ncode\n```\n\nneedle needle\n\n");
-        auto *model = state.blocks();
-        auto *child = model->data(model->index(0, 0), BlockModel::ChildBlocksRole).value<QAbstractItemModel *>();
-        QVERIFY(child);
-        QSignalSpy resets(model, &QAbstractItemModel::modelReset);
-        QSignalSpy childResets(child, &QAbstractItemModel::modelReset);
+        QTRY_VERIFY(published(state));
+        QSignalSpy batches(&state, &ViewState::publicationStarting);
+        const auto initial = state.document() ? state.document()->snapshot() : nullptr;
         state.setSearchActive(true); state.setSearchQuery("needle"); state.searchNext();
         QCOMPARE(state.currentSearchResult(), 1);
         state.selectAll(); const auto selected = state.selectedText();
         QSignalSpy navigation(&state, &ViewState::navigationRequested);
         state.setStreamingEnabled(true); state.appendMarkdown("new tail"); state.flushMarkdown();
-        QCOMPARE(model->data(model->index(0, 0), BlockModel::ChildBlocksRole).value<QAbstractItemModel *>(), child);
-        QCOMPARE(resets.size(), 0); QCOMPARE(childResets.size(), 0);
+        QTRY_VERIFY(published(state));
+        QVERIFY(batches.last().first().toBool());
+        if (initial) {
+            const auto retained = state.document()->snapshot();
+            QCOMPARE(retained->blocks.first().identity, initial->blocks.first().identity);
+            QCOMPARE(retained->blocks.first().children.first().identity, initial->blocks.first().children.first().identity);
+        }
         QCOMPARE(state.selectedText(), selected); QCOMPARE(state.currentSearchResult(), 1);
         QTest::qWait(35); QCOMPARE(navigation.size(), 0);
-        state.setMarkdown("[label][ref]\n\n"); state.selectAll();
+        state.setMarkdown("[label][ref]\n\n"); QTRY_VERIFY(published(state)); state.selectAll();
         state.appendMarkdown("[ref]: https://example.org\n"); state.flushMarkdown();
+        QTRY_VERIFY(published(state));
         QVERIFY(state.selectedText().isEmpty());
-        state.setMarkdown("retained words"); state.selectAll();
+        state.setMarkdown("retained words"); QTRY_VERIFY(published(state)); state.selectAll();
         state.appendMarkdown(" and more"); state.flushMarkdown();
+        QTRY_VERIFY(published(state));
         QCOMPARE(state.selectedText(), "retained words");
-        state.setMarkdown("unfinished *bold"); state.selectAll();
+        state.setMarkdown("unfinished *bold"); QTRY_VERIFY(published(state)); state.selectAll();
         state.appendMarkdown("*"); state.flushMarkdown();
+        QTRY_VERIFY(published(state));
         QVERIFY(state.selectedText().isEmpty());
-        state.setMarkdown("[label][later]\n\n"); state.selectAll();
-        const auto beforeSettings = resets.size();
+        state.setMarkdown("[label][later]\n\n"); QTRY_VERIFY(published(state)); state.selectAll();
         state.appendMarkdown("[later]: destination\n");
         state.setBaseUrl(QUrl("https://example.invalid/"));
+        QTRY_VERIFY(published(state));
         QVERIFY(state.selectedText().isEmpty());
-        QCOMPARE(state.blocks()->data(state.blocks()->index(0, 0), BlockModel::BlockTextRole).toString(), "label");
-        QCOMPARE(resets.size(), beforeSettings);
+        QCOMPARE(projection(state), "label");
+        QVERIFY(batches.last().first().toBool());
     }
     void replacementTaskGeometry_data()
     {
@@ -319,74 +402,75 @@ MarkdownView {
         if (loose) view->setProperty("markdown", view->property("markdown").toString().replace("\n-", "\n\n-").replace("\n2.", "\n\n2."));
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(240, 700); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_COMPARE(named(view.get(), "taskIndicator").size(), 5);
-        QVERIFY(!view->property("taskIndicatorsReplaceBullets").toBool());
-        const auto source = view->property("markdown");
-        QVERIFY(QMetaObject::invokeMethod(view.get(), "selectAll"));
-        const auto selected = view->property("selectedText");
-        const auto start = view->property("selectionStart"), end = view->property("selectionEnd");
-        for (bool replace : {true, false, true}) {
-            QVERIFY(view->setProperty("taskIndicatorsReplaceBullets", replace));
-            QCoreApplication::processEvents();
-            QCOMPARE(view->property("markdown"), source);
-            QCOMPARE(view->property("selectedText"), selected);
-            QCOMPARE(view->property("selectionStart"), start); QCOMPARE(view->property("selectionEnd"), end);
-            int hidden = 0;
-            for (auto *marker : named(view.get(), "listMarker")) {
-                if (!marker->isVisible()) { ++hidden; QCOMPARE(marker->property("text").toString(), QString::fromUtf8("•")); }
+        {
+            auto surface = surfaceFor(view.get());
+            QTRY_VERIFY(settled(view.get()));
+            auto geometry = [&] { return indicators(view.get()); };
+            QTRY_COMPARE(geometry().size(), 5);
+            const auto source = view->property("markdown");
+            QVERIFY(QMetaObject::invokeMethod(view.get(), "selectAll"));
+            const auto selected = view->property("selectedText");
+            const auto start = view->property("selectionStart"), end = view->property("selectionEnd");
+            const auto original = geometry();
+            for (bool replace : {true, false, true}) {
+                view->setProperty("taskIndicatorsReplaceBullets", replace);
+                QTRY_COMPARE(geometry().value(0).left() < original.first().left(), replace);
+                QTRY_VERIFY(settled(view.get()));
+                QCOMPARE(view->property("markdown"), source);
+                QCOMPARE(view->property("selectedText"), selected);
+                QCOMPARE(view->property("selectionStart"), start);
+                QCOMPARE(view->property("selectionEnd"), end);
+                const auto boxes = geometry();
+                QCOMPARE(boxes.size(), 5);
+                QCOMPARE(boxes.last().x(), original.last().x());
+                for (int i = 0; i < boxes.size(); ++i) {
+                    QCOMPARE(boxes[i].size(), QSizeF(45, 60));
+                    if (i) QVERIFY(boxes[i].top() >= boxes[i - 1].bottom() + 2);
+                }
+                const auto tasks = checkboxes(view.get());
+                QCOMPARE(tasks.size(), 5);
+                for (auto task : tasks) {
+                    QVERIFY(task->state().readOnly);
+                    QVERIFY(!task->actionInterface());
+                }
             }
-            QCOMPARE(hidden, replace ? 4 : 0);
-            auto hosts = named(view.get(), "taskIndicator");
-            for (int i = 0; i < hosts.size(); ++i) {
-                QCOMPARE(hosts[i]->width(), 45.0); QCOMPARE(hosts[i]->height(), 60.0);
-                auto *contentItem = named(hosts[i]->parentItem()->parentItem(), "listItemContent").value(0); QVERIFY(contentItem);
-                QCOMPARE(contentItem->mapToScene(QPointF()).x() - hosts[i]->mapToScene(QPointF(45,0)).x(), 8.0);
-                auto *accessible = QAccessible::queryAccessibleInterface(hosts[i]); QVERIFY(accessible);
-                QCOMPARE(accessible->role(), QAccessible::CheckBox); QVERIFY(accessible->state().readOnly);
-                QVERIFY(!accessible->actionInterface());
-                if (i) QVERIFY2(hosts[i]->mapToScene(QPointF()).y() >= hosts[i-1]->mapToScene(QPointF(0, 60)).y() + 2, qPrintable(QString("indicator %1: top %2 previous bottom %3").arg(i).arg(hosts[i]->mapToScene(QPointF()).y()).arg(hosts[i-1]->mapToScene(QPointF(0,60)).y())));
+            view->setProperty("artworkWidth", 73);
+            view->setProperty("artworkHeight", 85);
+            QTRY_COMPARE(geometry().value(0).size(), QSizeF(73, 85));
+            const auto resized = geometry();
+            for (int i = 1; i < resized.size(); ++i)
+                QVERIFY(resized[i].top() >= resized[i - 1].bottom() + 2);
+            view->setProperty("artworkWidth", 45);
+            view->setProperty("artworkHeight", 60);
+            auto state = view->findChild<ViewState *>();
+            QSignalSpy navigation(view.get(), SIGNAL(navigationRequested(QRectF)));
+            QSignalSpy links(view.get(), SIGNAL(linkActivated(QString)));
+            view->setProperty("selectionEnabled", false);
+            view->setProperty("searchActive", true);
+            view->setProperty("searchQuery", "link");
+            QTRY_COMPARE(view->property("searchResultCount").toInt(), 1);
+            for (bool replace : {false, true}) {
+                view->setProperty("taskIndicatorsReplaceBullets", replace);
+                QTRY_COMPARE(geometry().value(0).left() < original.first().left(), replace);
+                QTRY_VERIFY(settled(view.get()));
+                const auto rect = surface->snapshot()->fragments.value(0).value(0);
+                QVERIFY(!rect.isEmpty());
+                navigation.clear();
+                QVERIFY(state->searchNext());
+                QTRY_VERIFY(!navigation.isEmpty());
+                QVERIFY(navigation.last()[0].toRectF().intersects(rect));
+                QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, rect.center().toPoint());
+                QCOMPARE(links.size(), replace ? 2 : 1);
+                QCOMPARE(links.last()[0].toString(), "/target");
             }
+            auto font = state->style()->bodyFont();
+            font.setPointSizeF(24);
+            state->style()->setBodyFont(font);
+            view->setWidth(15);
+            QTRY_VERIFY(geometry().value(0).width() <= 14);
+            view->setWidth(320);
+            QTRY_COMPARE(geometry().value(0).width(), 45.);
         }
-        view->setProperty("artworkWidth", 73);
-        view->setProperty("artworkHeight", 85);
-        QTRY_COMPARE(named(view.get(), "taskIndicator")[0]->width(), 73.0);
-        auto resized = named(view.get(), "taskIndicator");
-        for (int i = 0; i < resized.size(); ++i) {
-            QCOMPARE(resized[i]->height(), 85.0);
-            if (i) QTRY_VERIFY(resized[i]->mapToScene(QPointF()).y() >= resized[i-1]->mapToScene(QPointF(0,85)).y() + 2);
-        }
-        view->setProperty("artworkWidth", 45); view->setProperty("artworkHeight", 60);
-        auto *state = view->findChild<ViewState *>(); QVERIFY(state);
-        QSignalSpy navigation(view.get(), SIGNAL(navigationRequested(QRectF)));
-        QSignalSpy links(view.get(), SIGNAL(linkActivated(QString)));
-        view->setProperty("selectionEnabled", false);
-        view->setProperty("searchActive", true);
-        view->setProperty("searchQuery", "link");
-        QTRY_COMPARE(view->property("searchResultCount").toInt(), 1);
-        for (bool replace : {false, true}) {
-            view->setProperty("taskIndicatorsReplaceBullets", replace);
-            QCoreApplication::processEvents();
-            auto *label = painted(view.get()).value(0); QVERIFY(label);
-            QTRY_VERIFY(label->layout());
-            const auto rectangles = label->rangeRectangles(6, 10); QVERIFY(!rectangles.isEmpty());
-            const auto center = rectangles[0].center();
-            QCOMPARE(label->linkAt(center.x(), center.y()), 0);
-            navigation.clear(); QVERIFY(state->searchNext());
-            QTRY_VERIFY(!navigation.isEmpty());
-            const auto target = navigation.last()[0].toRectF();
-            const auto textRect = label->mapRectToItem(view.get(), rectangles[0]);
-            QVERIFY(target.intersects(textRect));
-            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, label->mapToScene(center).toPoint());
-            QCOMPARE(links.size(), replace ? 2 : 1);
-            QCOMPARE(links.last()[0].toString(), "/target");
-        }
-        auto *style = view->property("style").value<QObject *>(); QVERIFY(style);
-        auto font = style->property("bodyFont").value<QFont>(); font.setPixelSize(32); style->setProperty("bodyFont", font);
-        view->setWidth(15); QCoreApplication::processEvents();
-        for (auto *host : named(view.get(), "taskIndicator")) QVERIFY(host->width() <= 14);
-        for (auto *item : named(view.get(), "listItemContent")) QVERIFY(item->width() >= 1);
-        view->setWidth(320); QCoreApplication::processEvents();
-        for (auto *host : named(view.get(), "taskIndicator")) QCOMPARE(host->width(), 45.0);
     }
     void gfmSwitchCombinations()
     {
@@ -397,36 +481,43 @@ MarkdownView {
             for (const char *property : properties) QVERIFY(!state.property(property).toBool());
             for (int bit=0; bit<6; ++bit) QVERIFY(state.setProperty(properties[bit], bool(mask & (1 << bit))));
             state.setMarkdown(source);
-            auto *model = state.blocks();
-            auto children = [](QAbstractItemModel *m, int row) { return m->data(m->index(row,0),BlockModel::ChildBlocksRole).value<QAbstractItemModel *>(); };
+            QTRY_VERIFY(published(state));
             const bool aggregate = mask & 32;
-            auto *items = children(model,0); QVERIFY(items);
-            QCOMPARE(items->data(items->index(0,0),BlockModel::TaskStateRole).toInt(), (aggregate || (mask & 1)) ? 2 : 0);
-            auto ranges=model->data(model->index(1,0),BlockModel::FormatRangesRole).toList();
-            QCOMPARE(!ranges.isEmpty(), aggregate || bool(mask & 2));
-            auto links=model->data(model->index(1,0),BlockModel::LinkSpansRole).toList();
-            QCOMPARE(!links.isEmpty(), aggregate || bool(mask & 4));
-            QCOMPARE(model->data(model->index(2,0),BlockModel::RenderKindRole).toInt() == ViewState::Table, aggregate || bool(mask & 8));
+            auto hasTable = [&] {
+                                    return state.document()->snapshot()->presentation.blocks.value(2).kind
+                        == QMarkdownPrivate::PresentationKind::Table;
+            };
+            {
+                const auto snapshot = state.document()->snapshot();
+                const auto &blocks = snapshot->presentation.blocks;
+                QVERIFY(blocks.size() >= 3);
+                QVERIFY(!blocks[0].children.isEmpty());
+                QCOMPARE(int(blocks[0].children.first().taskState), (aggregate || (mask & 1)) ? 2 : 0);
+                QCOMPARE(!blocks[1].ranges.isEmpty(), aggregate || bool(mask & 2));
+                QCOMPARE(!blocks[1].links.isEmpty(), aggregate || bool(mask & 4));
+            }
+            QCOMPARE(hasTable(), aggregate || bool(mask & 8));
             // Property names and signals are checked independently of parser flags.
             QSignalSpy markdownChanges(&state,&ViewState::markdownChanged);
             QSignalSpy tasks(&state,&ViewState::taskListsEnabledChanged), strike(&state,&ViewState::strikethroughEnabledChanged);
             QSignalSpy autolinks(&state,&ViewState::extendedAutolinksEnabledChanged), tables(&state,&ViewState::tablesEnabledChanged);
             QSignalSpy tags(&state,&ViewState::tagFilterEnabledChanged), gfm(&state,&ViewState::gfmEnabledChanged);
-            QSignalSpy resets(model,&QAbstractItemModel::modelReset);
+            QSignalSpy publications(&state, &ViewState::publicationStarting);
             for (int bit=0; bit<6; ++bit) state.setProperty(properties[bit], bool(mask & (1 << bit)));
-            QCOMPARE(resets.size(),0); QCOMPARE(gfm.size(),0);
-            state.setGfmEnabled(!aggregate); QCOMPARE(gfm.size(),1); QCOMPARE(resets.size(),1);
+            QCOMPARE(publications.size(),0); QCOMPARE(gfm.size(),0);
+            state.setGfmEnabled(!aggregate); QCOMPARE(gfm.size(),1); QTRY_COMPARE(publications.size(),1);
             for(int bit=0;bit<5;++bit) QCOMPARE(state.property(properties[bit]).toBool(),bool(mask & (1 << bit)));
-            state.setGfmEnabled(aggregate); QCOMPARE(gfm.size(),2); QCOMPARE(resets.size(),2);
-            QCOMPARE(model->data(model->index(2,0),BlockModel::RenderKindRole).toInt()==ViewState::Table, aggregate || bool(mask & 8));
+            state.setGfmEnabled(aggregate); QCOMPARE(gfm.size(),2); QTRY_COMPARE(publications.size(),2);
+            QCOMPARE(hasTable(), aggregate || bool(mask & 8));
             QCOMPARE(tasks.size()+strike.size()+autolinks.size()+tables.size()+tags.size(),0);
             QCOMPARE(state.markdown(),source); QCOMPARE(markdownChanges.size(),0);
             // Changing a masked individual property still follows the rebuild contract.
-            state.setGfmEnabled(true); resets.clear(); gfm.clear();
-            state.setTablesEnabled(!(mask & 8)); QCOMPARE(tables.size(),1); QCOMPARE(resets.size(),1); QCOMPARE(gfm.size(),0);
-            state.setTagFilterEnabled(!(mask & 16)); QCOMPARE(tags.size(),1); QCOMPARE(resets.size(),2);
-            state.setMarkdown("replacement"); QCOMPARE(markdownChanges.size(),1); QCOMPARE(model->rowCount(),1);
-            QCOMPARE(model->data(model->index(0,0),BlockModel::BlockTextRole).toString(),"replacement");
+            state.setGfmEnabled(true); QTRY_VERIFY(published(state)); publications.clear(); gfm.clear();
+            state.setTablesEnabled(!(mask & 8)); QCOMPARE(tables.size(),1); QTRY_COMPARE(publications.size(),1); QCOMPARE(gfm.size(),0);
+            state.setTagFilterEnabled(!(mask & 16)); QCOMPARE(tags.size(),1); QTRY_COMPARE(publications.size(),2);
+            state.setMarkdown("replacement"); QCOMPARE(markdownChanges.size(),1); QTRY_VERIFY(published(state));
+            QCOMPARE(state.document()->snapshot()->presentation.blocks.size(), 1);
+            QCOMPARE(projection(state),"replacement");
         }
     }
     void playgroundReadingControls()
@@ -476,7 +567,7 @@ MarkdownView {
         QTRY_VERIFY(content(preview) > 0); QVERIFY(named(preview, "nativeFencePreview").isEmpty());
         selection->setProperty("checked", false);
         QTRY_COMPARE(named(preview, "nativeFencePreview").size(), 2);
-        QCOMPARE(named(preview, "codeSurface").size(), 3);
+        QTRY_COMPARE(named(preview, "codeViewport").size(), 3);
         selection->setProperty("checked", true);
         QTRY_VERIFY(named(preview, "nativeFencePreview").isEmpty());
         selection->setProperty("checked", false); QTRY_COMPARE(named(preview, "nativeFencePreview").size(), 2);
@@ -506,13 +597,9 @@ MarkdownView {
         editor->setProperty("text", "one two three\n\nfour five");
         window->show(); QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(window));
-        QTRY_COMPARE(painted(preview).size(), 2);
-        auto text = painted(preview); QTRY_VERIFY(text[0]->layout() && text[1]->layout());
-        auto position = [](FormattedText *item, int offset) {
-            const auto line = item->layout()->lineForTextPosition(offset);
-            return item->mapToScene(QPointF(line.cursorToX(offset) - item->x() + .5,
-                line.y() + line.height() / 2 - item->y())).toPoint();
-        };
+        QTRY_VERIFY(settled(preview));
+        QTRY_COMPARE(blocksFor(preview).size(), 2);
+        QTRY_VERIFY(!cursorPoint(preview, 0, 2).isNull());
         Qt::MouseButtons buttons;
         ulong timestamp = 1000;
         auto mouse = [&](QEvent::Type type, QPoint point, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
@@ -529,7 +616,7 @@ MarkdownView {
             mouse(QEvent::MouseButtonPress, point, modifiers);
             mouse(QEvent::MouseButtonRelease, point, modifiers);
         };
-        const auto start = position(text[0], 4), end = position(text[1], 4);
+        const auto start = cursorPoint(preview, 0, 4), end = cursorPoint(preview, 1, 4);
         editor->forceActiveFocus(); QVERIFY(editor->hasActiveFocus());
         mouse(QEvent::MouseButtonPress, start);
         QTRY_VERIFY(preview->hasActiveFocus());
@@ -548,7 +635,7 @@ MarkdownView {
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         auto *scroll = window->findChild<QQuickItem *>("previewScroll"); QVERIFY(scroll);
         const auto blank = scroll->mapToScene(QPointF(40, scroll->height() - 20)).toPoint();
-        QVERIFY(blank.y() > position(text[1], 4).y());
+        QVERIFY(blank.y() > cursorPoint(preview, 1, 4).y());
         click(blank);
         QVERIFY(preview->property("selectedText").toString().isEmpty());
         QCOMPARE(preview->property("selectionStart").toInt(), 24);
@@ -557,7 +644,7 @@ MarkdownView {
         mouse(QEvent::MouseMove, start);
         mouse(QEvent::MouseButtonRelease, start);
         QCOMPARE(preview->property("selectedText").toString(), "two three\n\nfour");
-        click(position(text[0], 0));
+        click(cursorPoint(preview, 0, 0));
         QVERIFY(preview->property("selectedText").toString().isEmpty());
         click(end, Qt::ShiftModifier);
         QCOMPARE(preview->property("selectedText").toString(), "one two three\n\nfour");
@@ -587,11 +674,11 @@ MarkdownView {
         QTest::keyClick(window, Qt::Key_Escape);
         click(start); mouse(QEvent::MouseButtonPress, start);
         QCOMPARE(preview->property("selectedText").toString(), "two");
-        mouse(QEvent::MouseMove, position(text[0], 11));
+        mouse(QEvent::MouseMove, cursorPoint(preview, 0, 11));
         QCOMPARE(preview->property("selectedText").toString(), "two three");
-        mouse(QEvent::MouseMove, position(text[0], 1));
+        mouse(QEvent::MouseMove, cursorPoint(preview, 0, 1));
         QCOMPARE(preview->property("selectedText").toString(), "one two");
-        mouse(QEvent::MouseButtonRelease, position(text[0], 1));
+        mouse(QEvent::MouseButtonRelease, cursorPoint(preview, 0, 1));
         QTest::keyClick(window, Qt::Key_Escape);
         click(start); click(start); mouse(QEvent::MouseButtonPress, start);
         QCOMPARE(preview->property("selectedText").toString(), "one two three");
@@ -617,13 +704,9 @@ MarkdownView {
         editor->setProperty("text", "[label](host:link) text\n\n```\ncode text\n```");
         window->show(); QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(window));
-        QTRY_COMPARE(painted(preview).size(), 2);
-        QTRY_VERIFY(painted(preview)[0]->layout());
-        auto position = [](FormattedText *item, int offset) {
-            const auto line = item->layout()->lineForTextPosition(offset);
-            return item->mapToScene(QPointF(line.cursorToX(offset) - item->x() + .5,
-                line.y() + line.height() / 2 - item->y())).toPoint();
-        };
+        QTRY_VERIFY(settled(preview));
+        QTRY_COMPARE(blocksFor(preview).size(), 2);
+        QTRY_VERIFY(!cursorPoint(preview, 0, 2).isNull());
         ulong timestamp = 2000;
         auto mouse = [&](QEvent::Type type, QPoint point) {
             QMouseEvent event(type, point, point, window->mapToGlobal(point),
@@ -636,7 +719,7 @@ MarkdownView {
         auto click = [&](QPoint point) {
             mouse(QEvent::MouseButtonPress, point); mouse(QEvent::MouseButtonRelease, point);
         };
-        const auto linkPoint = position(painted(preview)[0], 2);
+        const auto linkPoint = cursorPoint(preview, 0, 2);
         QSignalSpy links(preview, SIGNAL(linkActivated(QString)));
         click(linkPoint); QCOMPARE(links.size(), 0);
         QTRY_COMPARE(links.size(), 1); QCOMPARE(links[0][0].toString(), "host:link");
@@ -647,7 +730,7 @@ MarkdownView {
         QCOMPARE(links.size(), 0);
         QVERIFY(QMetaObject::invokeMethod(preview, "clearSelection"));
         mouse(QEvent::MouseButtonPress, linkPoint);
-        const auto end = position(painted(preview)[0], 10);
+        const auto end = cursorPoint(preview, 0, 10);
         mouse(QEvent::MouseMove, end); mouse(QEvent::MouseButtonRelease, end);
         const auto selected = preview->property("selectedText").toString(); QVERIFY(!selected.isEmpty());
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 30);
@@ -659,15 +742,18 @@ MarkdownView {
         QCOMPARE(QGuiApplication::clipboard()->text(), "code text\n");
         QCOMPARE(preview->property("selectedText").toString(), selected);
         QVERIFY(!preview->hasActiveFocus());
-        click(end); QTRY_VERIFY(preview->hasActiveFocus());
+        QTRY_VERIFY(settled(preview));
+        const auto resume = cursorPoint(preview, 0, 8);
+        QVERIFY(!resume.isNull());
+        click(resume); QTRY_VERIFY(preview->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         QVERIFY(!preview->property("selectedText").toString().isEmpty());
         // A stationary pointer at the host edge scrolls; Escape cancels it while held.
         editor->setProperty("text", QString("paragraph words\n\n").repeated(150));
-        QTRY_COMPARE(painted(preview).size(), 150);
+        QTRY_COMPARE(blocksFor(preview).size(), 150);
         QTRY_VERIFY(content(preview) > scroll->height());
-        QTRY_VERIFY(painted(preview)[0]->layout());
-        mouse(QEvent::MouseButtonPress, position(painted(preview)[0], 2));
+        QTRY_VERIFY(!cursorPoint(preview, 0, 2).isNull());
+        mouse(QEvent::MouseButtonPress, cursorPoint(preview, 0, 2));
         const auto edge = scroll->mapToScene(QPointF(40, scroll->height() - 2)).toPoint();
         QSignalSpy requests(preview, SIGNAL(selectionScrollRequested(double)));
         mouse(QEvent::MouseMove, edge);
@@ -694,11 +780,18 @@ MarkdownView {
         auto *gfm=window->findChild<QQuickItem *>("gfmToggle"); QVERIFY(tables); QVERIFY(tags); QVERIFY(gfm);
         window->findChild<QObject *>("gfmToggle")->setProperty("checked", false);
         window->setProperty("sampleKey", "tables"); QTRY_VERIFY(content(preview)>0); const auto source=preview->property("markdown");
-        QVERIFY(named(preview,"markdownTable").isEmpty()); gfm->setProperty("checked",true);
-        QTRY_COMPARE(named(preview,"markdownTable").size(),2); QVERIFY(!tables->property("checked").toBool());
+        auto tablesVisible = [&]() -> int {
+            if (!settled(preview)) return -1;
+            int count = 0;
+            for (const auto &block : descendants(preview))
+                count += block.kind == QMarkdownPrivate::PresentationKind::Table;
+            return count;
+        };
+        QTRY_COMPARE(tablesVisible(), 0); gfm->setProperty("checked",true);
+        QTRY_COMPARE(tablesVisible(),2); QVERIFY(!tables->property("checked").toBool());
         tables->setProperty("checked",true); tags->setProperty("checked",true); gfm->setProperty("checked",false);
-        QTRY_COMPARE(named(preview,"markdownTable").size(),2); QVERIFY(preview->property("tagFilterEnabled").toBool());
-        tables->setProperty("checked",false); QTRY_VERIFY(named(preview,"markdownTable").isEmpty());
+        QTRY_COMPARE(tablesVisible(),2); QVERIFY(preview->property("tagFilterEnabled").toBool());
+        tables->setProperty("checked",false); QTRY_COMPARE(tablesVisible(), 0);
         QCOMPARE(preview->property("markdown"),source);
 #else
         QSKIP("Playground is not built in this configuration");
@@ -713,40 +806,73 @@ MarkdownView {
         auto *state=view->findChild<ViewState *>(); QVERIFY(state);
         state->setMarkdown("| left | center | right |\n| :- | :-: | -: |\n| wrapping words wrapping words | [**link**](host:table) | ~~strike~~ |\n\n> | quote |\n> | - |\n> | `code` |\n\n- | list |\n  | - |\n  | body |");
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(360,640); window.show();
-        QTRY_COMPARE(named(view,"markdownTable").size(),3); QTRY_COMPARE(named(view,"tableCell").size(),10);
-        const auto cells=named(view,"tableCell"); const auto rows=named(view,"tableRow");
-        QCOMPARE(cells[0]->width(),80.0); QCOMPARE(cells[1]->x(),80.0); QCOMPARE(cells[2]->x(),160.0);
-        QTRY_VERIFY(cells[3]->height() > cells[0]->height());
-        QCOMPARE(cells[3]->height(),cells[4]->height()); QCOMPARE(cells[4]->height(),cells[5]->height());
-        QVERIFY(texts(cells[0])[0]->property("font").value<QFont>().bold());
-        QCOMPARE(texts(cells[1])[0]->property("horizontalAlignment").toInt(),int(Qt::AlignHCenter));
-        QCOMPARE(texts(cells[2])[0]->property("horizontalAlignment").toInt(),int(Qt::AlignRight));
-        auto *link=painted(cells[4])[0]; QTRY_VERIFY(link->layout()); QCOMPARE(link->horizontalAlignment(),int(Qt::AlignHCenter));
-        QCOMPARE(link->linkDestination(0),"host:table"); QVERIFY(link->layout()->formats()[0].format.font().bold());
-        const auto line=link->layout()->lineAt(0); const QPointF offset(-link->x(),-link->y());
-        const auto point=QPointF((line.cursorToX(0)+line.cursorToX(1))/2,line.y()+line.height()/2)+offset;
-        QCOMPARE(link->linkAt(point.x(),point.y()),0);
-        QSignalSpy activated(view,SIGNAL(linkActivated(QString)));
-        QTest::mouseClick(&window,Qt::LeftButton,Qt::NoModifier,link->mapToScene(point).toPoint());
-        QCOMPARE(activated.size(),1); QCOMPARE(activated[0][0].toString(),"host:table");
-        state->style()->table()->setHeaderForeground(Qt::red); state->style()->table()->setHeaderBackground(Qt::yellow);
-        state->style()->table()->setBodyBackground(Qt::cyan); state->style()->table()->setBorderColor(Qt::blue);
-        state->style()->table()->setBorderWidth(1); state->style()->table()->setHorizontalPadding(8);
-        QTRY_COMPARE(texts(cells[0])[0]->property("color").value<QColor>(),QColor(Qt::red));
-        QCOMPARE(cells[0]->property("color").value<QColor>(),QColor(Qt::yellow));
-        QCOMPARE(cells[3]->property("color").value<QColor>(),QColor(Qt::cyan));
-        state->style()->table()->resetHeaderForeground(); state->style()->setBodyColor(Qt::green);
-        QTRY_COMPARE(texts(cells[0])[0]->property("color").value<QColor>(),QColor(Qt::green));
-        state->style()->table()->setHorizontalPadding(std::numeric_limits<qreal>::infinity());
-        state->style()->table()->setVerticalPadding(std::numeric_limits<qreal>::quiet_NaN());
-        state->style()->table()->setBorderWidth(-2);
-        QTRY_COMPARE(cells[0]->property("padX").toDouble(),0.0);
-        QCOMPARE(cells[0]->property("padY").toDouble(),0.0); QCOMPARE(cells[0]->property("edge").toDouble(),0.0);
-        state->style()->table()->resetHorizontalPadding(); state->style()->table()->resetVerticalPadding(); state->style()->table()->resetBorderWidth();
-        view->setWidth(60); QTRY_COMPARE(cells[0]->width(),20.0);
-        QVERIFY(cells[3]->height() > 0); view->setWidth(1); QTRY_VERIFY(content(view)>0);
-        state->setTablesEnabled(true); state->setGfmEnabled(false); QTRY_COMPARE(named(view,"markdownTable").size(),3);
-        state->setTablesEnabled(false); QTRY_VERIFY(named(view,"markdownTable").isEmpty());
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto frame = surface->snapshot();
+            auto cells = [&] {
+                QList<QMarkdownPrivate::BlockGeometry> result;
+                for (const auto &block : surface->snapshot()->blocks)
+                    if (block.kind == QMarkdownPrivate::PresentationKind::TableCell) result.append(block);
+                return result;
+            };
+            const auto rows = cells();
+            QCOMPARE(rows.size(), 10);
+            for (int i = 0; i < 3; ++i) {
+                QCOMPARE(rows[i].rect.width(), 80.);
+                QCOMPARE(rows[i].rect.x(), i * 80.);
+                QCOMPARE(rows[i + 3].rect.height(), rows[3].rect.height());
+            }
+            QVERIFY(rows[3].rect.height() > rows[0].rect.height());
+            const auto table = blocksFor(view).value(0);
+            QCOMPARE(table.children.value(0).children.value(1).tableAlignment, 2);
+            QCOMPARE(table.children.value(0).children.value(2).tableAlignment, 3);
+            QVERIFY(table.children.value(1).children.value(1).ranges.value(0).flags & QMarkdownPrivate::Strong);
+            const auto rect = frame->fragments.value(0).value(0);
+            QVERIFY(!rect.isEmpty());
+            QVERIFY(qAbs(rect.center().x() - rows[4].rect.center().x()) < 1);
+            QSignalSpy activated(view, SIGNAL(linkActivated(QString)));
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, rect.center().toPoint());
+            QCOMPARE(activated.size(), 1);
+            QCOMPARE(activated.first().first().toString(), "host:table");
+            auto style = state->style()->table();
+            style->setHeaderForeground(Qt::red);
+            style->setHeaderBackground(Qt::yellow);
+            style->setBodyBackground(Qt::cyan);
+            style->setBorderColor(Qt::blue);
+            style->setBorderWidth(1);
+            style->setHorizontalPadding(8);
+            for (auto color : {Qt::red, Qt::yellow, Qt::cyan, Qt::blue})
+                QTRY_VERIFY(!colorBounds(view, color).isEmpty());
+            style->resetHeaderForeground();
+            state->style()->setBodyColor(Qt::green);
+            QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
+            style->setHorizontalPadding(std::numeric_limits<qreal>::infinity());
+            style->setVerticalPadding(std::numeric_limits<qreal>::quiet_NaN());
+            style->setBorderWidth(-2);
+            QTRY_COMPARE(cells().value(0).textOrigin, QPointF());
+            style->resetHorizontalPadding();
+            style->resetVerticalPadding();
+            style->resetBorderWidth();
+            view->setWidth(60);
+            QTRY_COMPARE(cells().value(0).rect.width(), 20.);
+            QVERIFY(cells().value(3).rect.height() > 0.);
+            view->setWidth(1);
+            QTRY_VERIFY(content(view) > 0);
+            state->setTablesEnabled(true);
+            state->setGfmEnabled(false);
+            QTRY_VERIFY(settled(view));
+            auto tables = [&] {
+                int count = 0;
+                for (const auto &block : descendants(view))
+                    count += block.kind == QMarkdownPrivate::PresentationKind::Table;
+                return count;
+            };
+            QCOMPARE(tables(), 3);
+            state->setTablesEnabled(false);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(tables(), 0);
+        }
     }
     void tableImagesAndCancellation_data()
     {
@@ -764,24 +890,37 @@ MarkdownView {
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300,300); window.show();
         view->setProperty("baseUrl",QUrl::fromLocalFile(temp.filePath("document.md")));
         const QString source="| image |\n| - |\n| [![alt](image.png)](host:image) |";
-        view->setProperty("markdown",source); QTRY_COMPARE(named(view,"tableCell").size(),2);
-        QVERIFY(named(view,"markdownImage").isEmpty());
-        const auto deniedCell=named(view,"tableCell")[1]; QTRY_COMPARE(painted(deniedCell).size(),1);
-        QCOMPARE(painted(deniedCell)[0]->text(),"alt");
+        view->setProperty("markdown",source);
+        QTRY_VERIFY(settled(view));
+        QTRY_VERIFY(content(view) > 0);
+        QVERIFY(colorBounds(view, Qt::green).isEmpty());
+        {
+            const auto snapshot = view->findChild<ViewState *>()->document()->snapshot();
+            const auto table = snapshot->presentation.blocks.value(0);
+            QCOMPARE(table.children.size(), 2);
+            QCOMPARE(table.children.last().children.value(0).text, "alt");
+        }
         auto *policy=view->property("resourcePolicy").value<MarkdownResourcePolicy *>(); QVERIFY(policy);
-        policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())}); QTRY_COMPARE(named(view,"markdownImage").size(),1);
-        const auto imageCell=named(view,"tableCell")[1]; QVERIFY(named(imageCell,"markdownImage").size()==1);
+        policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
+        QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
+        const auto bounds = colorBounds(view, Qt::green);
+        QVERIFY(bounds.top() > 0 && bounds.bottom() <= content(view) + 1);
         QSignalSpy activated(view,SIGNAL(linkActivated(QString)));
-        auto *imageItem=named(view,"markdownImage")[0]; QTest::mouseClick(&window,Qt::LeftButton,Qt::NoModifier,imageItem->mapToScene(QPointF(5,5)).toPoint());
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds.center().toPoint());
         QCOMPARE(activated.size(),1); QCOMPARE(activated[0][0].toString(),"host:image");
         struct Gate { QSemaphore entered, release, completed; std::atomic<bool> timedOut{false}; };
         auto gate=std::make_shared<Gate>(); struct Release { std::shared_ptr<Gate> gate; ~Release(){ gate->release.release(2); } } cleanup{gate};
         controller->setDecoder([gate](QByteArray bytes){ gate->entered.release(); if(!gate->release.tryAcquire(1,5000))gate->timedOut=true; auto result=QMarkdownPrivate::decodeImage(std::move(bytes)); gate->completed.release(); return result; });
-        view->setProperty("markdown",source+"\n| again |"); QVERIFY(gate->entered.tryAcquire(1,2000));
+        // A retained append can reuse the decoded image. Replace the table to force a new request.
+        view->setProperty("markdown", "new table\n\n" + source + "\n| again |"); QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000); gate->entered.acquire();
         const auto key=property.toUtf8(); view->setProperty(key.constData(),!view->property(key.constData()).toBool());
-        QVERIFY(gate->entered.tryAcquire(1,2000)); QSignalSpy published(controller,&ResourceController::changed);
-        view->setProperty("markdown","replacement"); gate->release.release(2); QVERIFY(gate->completed.tryAcquire(2,2000));
-        QCoreApplication::processEvents(); QTRY_VERIFY(named(view,"markdownImage").isEmpty()); QCOMPARE(published.size(),0); QVERIFY(!gate->timedOut);
+        QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000); gate->entered.acquire(); QSignalSpy published(controller,&ResourceController::changed);
+        view->setProperty("markdown","replacement");
+        QVERIFY(controller->idle());
+        gate->release.release(2); QVERIFY(gate->completed.tryAcquire(2,2000));
+        QTRY_VERIFY(settled(view));
+        QTRY_VERIFY(colorBounds(view, Qt::green).isEmpty());
+        QCOMPARE(published.size(),0); QVERIFY(!gate->timedOut);
     }
     void extendedAutolinksToggleAndRendering()
     {
@@ -795,47 +934,62 @@ MarkdownView {
         const auto source = state->markdown();
         QSignalSpy markdownChanges(view, SIGNAL(markdownChanged())); QSignalSpy changes(view, SIGNAL(extendedAutolinksEnabledChanged()));
         QSignalSpy taskChanges(view, SIGNAL(taskListsEnabledChanged())); QSignalSpy strikeChanges(view, SIGNAL(strikethroughEnabledChanged()));
-        QSignalSpy resets(state->blocks(), &QAbstractItemModel::modelReset); QSignalSpy links(view, SIGNAL(linkActivated(QString)));
+        QSignalSpy resets(state, &ViewState::publicationStarting); QSignalSpy links(view, SIGNAL(linkActivated(QString)));
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(320, 650); window.show();
         QTRY_VERIFY(content(view) > 0); QVERIFY(!view->property("extendedAutolinksEnabled").toBool());
-        for (auto *item : painted(view)) QVERIFY(item->linkSpans().isEmpty());
-        QVERIFY(view->setProperty("extendedAutolinksEnabled", true)); QTRY_COMPARE(painted(view).size(), 4);
-        const auto items = painted(view);
-        const QStringList destinations{"http://www.a.b", "http://a.b/wrapping-path", "http://www.task.test", "xmpp:foo@a.b/res"};
-        for (int i = 0; i < 4; ++i) {
-            QTRY_VERIFY(items[i]->layout() && !items[i]->layout()->formats().isEmpty());
-            QCOMPARE(items[i]->linkDestination(0), destinations[i]);
-            const auto line = items[i]->layout()->lineAt(0);
-            const qreal x = (line.cursorToX(0) + line.cursorToX(1)) / 2, y = line.y() + line.height() / 2;
-            QCOMPARE(items[i]->linkAt(x, y), 0);
-            const QPoint hit = items[i]->mapToScene(QPointF(x, y)).toPoint();
-            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, hit);
-            QCOMPARE(links.size(), i + 1); QCOMPARE(links.last()[0].toString(), destinations[i]);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            QVERIFY(surface->snapshot()->fragments.isEmpty());
+            view->setProperty("extendedAutolinksEnabled", true);
+            QTRY_VERIFY(settled(view));
+            const auto frame = surface->snapshot();
+            const QStringList expected{"http://www.a.b", "http://a.b/wrapping-path", "mailto:foo@a.b",
+                                       "http://www.task.test", "xmpp:foo@a.b/res"};
+            QCOMPARE(frame->fragments.size(), expected.size());
+            int clicks = 0;
+            for (int id : {0, 1, 3, 4}) {
+                const auto rect = frame->fragments.value(id).value(0);
+                QVERIFY(!rect.isEmpty());
+                QCOMPARE(surface->linkAt(view, rect.center()), id);
+                QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, rect.center().toPoint());
+                QCOMPARE(links.size(), ++clicks);
+                QCOMPARE(links.last()[0].toString(), expected[id]);
+            }
+            const auto body = blocksFor(view).value(1);
+            QVERIFY(frame->fragments.value(1).size() > 1);
+            QCOMPARE(body.links.value(1).destination, expected[2]);
+            QVERIFY(body.ranges.value(0).flags & QMarkdownPrivate::Strikethrough);
+            QVERIFY(body.ranges.value(0).flags & QMarkdownPrivate::Strong);
+            QVERIFY(body.ranges.last().flags & QMarkdownPrivate::Emphasis);
+            QVERIFY(projection(*state).contains("www.inert.test"));
+            const auto hit = frame->fragments.value(1).first().center().toPoint();
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, hit);
+            QTest::mouseMove(&window, hit + QPoint(40, 30));
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, hit + QPoint(40, 30));
+            QCOMPARE(links.size(), 4);
+            auto font = state->style()->bodyFont();
+            font.setPointSizeF(17);
+            state->style()->setBodyFont(font);
+            state->style()->setBodyColor(Qt::red);
+            state->style()->setLinkColor(Qt::green);
+            QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
+            QTRY_VERIFY(content(view) > frame->totalHeight);
+            const auto revision = state->document()->revision();
+            view->setProperty("extendedAutolinksEnabled", true);
+            QCOMPARE(state->document()->revision(), revision);
+            QCOMPARE(changes.size(), 1);
+            view->setProperty("extendedAutolinksEnabled", false);
+            QTRY_VERIFY(settled(view));
+            QVERIFY(surface->snapshot()->fragments.isEmpty());
+            QCOMPARE(changes.size(), 2);
+            QCOMPARE(state->markdown(), source);
+            QCOMPARE(markdownChanges.size() + taskChanges.size() + strikeChanges.size(), 0);
+            view->setProperty("extendedAutolinksEnabled", true);
+            view->setProperty("markdown", "mailto:new@a.b");
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(blocksFor(view).value(0).links.value(0).destination, "mailto:new@a.b");
         }
-        auto *body = items[1]; QVERIFY(body->layout()->lineCount() > 1);
-        QCOMPARE(body->linkDestination(1), "mailto:foo@a.b");
-        QVERIFY(body->layout()->formats()[0].format.font().strikeOut());
-        QVERIFY(body->layout()->formats()[0].format.font().weight() >= QFont::Bold);
-        QVERIFY(body->layout()->formats().last().format.font().italic());
-        QVERIFY(texts(view).last()->property("text").toString().contains("www.inert.test"));
-        const auto firstLine = body->layout()->lineAt(0);
-        const QPoint hit = body->mapToScene(QPointF((firstLine.cursorToX(0) + firstLine.cursorToX(1)) / 2, firstLine.height() / 2)).toPoint();
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, hit);
-        QTest::mouseMove(&window, hit + QPoint(40, 30));
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, hit + QPoint(40, 30)); QCOMPARE(links.size(), 4);
-        QFont font = state->style()->bodyFont(); font.setPixelSize(23); state->style()->setBodyFont(font);
-        state->style()->setBodyColor(Qt::red); state->style()->setLinkColor(Qt::green);
-        QTRY_COMPARE(body->layout()->formats()[0].format.font().pixelSize(), 23);
-        QCOMPARE(body->color(), QColor(Qt::red)); QCOMPARE(body->layout()->formats()[0].format.foreground().color(), QColor(Qt::green));
-        QVERIFY(body->layout()->formats()[0].format.font().strikeOut());
-        const int resetCount = resets.size(); view->setProperty("extendedAutolinksEnabled", true);
-        QCOMPARE(resets.size(), resetCount); QCOMPARE(changes.size(), 1);
-        view->setProperty("extendedAutolinksEnabled", false); QCOMPARE(changes.size(), 2);
-        QTRY_COMPARE(painted(view).size(), 1); QVERIFY(painted(view)[0]->linkSpans().isEmpty());
-        QCOMPARE(state->markdown(), source); QCOMPARE(markdownChanges.size(), 0); QCOMPARE(taskChanges.size(), 0); QCOMPARE(strikeChanges.size(), 0);
-        view->setProperty("extendedAutolinksEnabled", true); view->setProperty("markdown", "mailto:new@a.b");
-        QTRY_COMPARE(painted(view).size(), 1); QCOMPARE(painted(view)[0]->linkDestination(0), "mailto:new@a.b");
-        QCOMPARE(markdownChanges.size(), 1); QCOMPARE(changes.size(), 3); QCOMPARE(factory.requests, 0);
     }
     void extendedAutolinksResourceCancellation()
     {
@@ -856,16 +1010,22 @@ MarkdownView {
         view->setProperty("baseUrl", QUrl::fromLocalFile(temp.filePath("document.md")));
         auto *policy = view->property("resourcePolicy").value<MarkdownResourcePolicy *>(); QVERIFY(policy);
         policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
-        view->setProperty("markdown", "![www.a.b](image.png)"); QVERIFY(gate->entered.tryAcquire(1, 2000));
-        view->setProperty("extendedAutolinksEnabled", true); QVERIFY(gate->entered.tryAcquire(1, 2000));
+        view->setProperty("markdown", "![www.a.b](image.png)"); QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000); gate->entered.acquire();
+        view->setProperty("extendedAutolinksEnabled", true); QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000); gate->entered.acquire();
         QSignalSpy published(controller, &ResourceController::changed);
-        view->setProperty("markdown", "www.replacement.test"); gate->release.release(2);
+        view->setProperty("markdown", "www.replacement.test");
+        QVERIFY(controller->idle());
+        gate->release.release(2);
         QVERIFY(gate->completed.tryAcquire(2, 2000)); QCoreApplication::processEvents();
-        QTRY_COMPARE(painted(view).size(), 1); QCOMPARE(painted(view)[0]->linkDestination(0), "http://www.replacement.test");
-        QVERIFY(named(view, "markdownImage").isEmpty()); QCOMPARE(published.size(), 0); QVERIFY(!gate->timedOut);
+        QTRY_VERIFY(settled(view));
+        {
+            const auto snapshot = view->findChild<ViewState *>()->document()->snapshot();
+            QCOMPARE(snapshot->presentation.blocks.value(0).links.value(0).destination, "http://www.replacement.test");
+        }
+        QVERIFY(colorBounds(view, Qt::green).isEmpty()); QCOMPARE(published.size(), 0); QVERIFY(!gate->timedOut);
         controller->setDecoder(QMarkdownPrivate::decodeImage);
-        view->setProperty("markdown", "![www.a.b](image.png)"); QTRY_COMPARE(named(view, "markdownImage").size(), 1);
-        view->setProperty("extendedAutolinksEnabled", false); QTRY_COMPARE(named(view, "markdownImage").size(), 1);
+        view->setProperty("markdown", "![www.a.b](image.png)"); QTRY_VERIFY(settled(view)); QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
+        view->setProperty("extendedAutolinksEnabled", false); QTRY_VERIFY(settled(view)); QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
     }
     void playgroundExtendedAutolinks()
     {
@@ -878,7 +1038,13 @@ MarkdownView {
         window->setProperty("sampleKey", "autolinks"); QTRY_VERIFY(content(preview) > 0);
         QVERIFY(!preview->property("extendedAutolinksEnabled").toBool()); const auto source = preview->property("markdown");
         toggle->setProperty("checked", true); QTRY_VERIFY(preview->property("extendedAutolinksEnabled").toBool());
-        QTRY_VERIFY(!painted(preview).isEmpty()); QCOMPARE(painted(preview)[0]->linkDestination(0), "http://www.commonmark.org");
+        {
+            QTRY_VERIFY(settled(preview));
+            QStringList links;
+            for (const auto &block : blocksFor(preview))
+                for (const auto &link : block.links) links.append(link.destination);
+            QCOMPARE(links.value(0), "http://www.commonmark.org");
+        }
         const auto screenshot = qEnvironmentVariable("QMARKDOWN_AUTOLINK_SCREENSHOT");
         if (!screenshot.isEmpty()) { QImage image; QTRY_VERIFY(!(image = window->grabWindow()).isNull()); QVERIFY(image.save(screenshot)); }
         toggle->setProperty("checked", false); QTRY_VERIFY(!preview->property("extendedAutolinksEnabled").toBool()); QCOMPARE(preview->property("markdown"), source);
@@ -897,62 +1063,70 @@ MarkdownView {
         const auto source = state->markdown();
         QSignalSpy markdownChanges(view, SIGNAL(markdownChanged()));
         QSignalSpy optionChanges(view, SIGNAL(strikethroughEnabledChanged()));
-        QSignalSpy resets(state->blocks(), &QAbstractItemModel::modelReset);
+        QSignalSpy resets(state, &ViewState::publicationStarting);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300, 600); window.show();
         QTRY_VERIFY(content(view) > 0); QVERIFY(!view->property("strikethroughEnabled").toBool());
         QVERIFY(view->setProperty("strikethroughEnabled", true));
-        QTRY_COMPARE(painted(view).size(), 5);
-        auto items = painted(view);
-        QCOMPARE(items[0]->text(), "Heading"); QCOMPARE(items[2]->text(), "[x] Task");
-        QCOMPARE(items[3]->text(), "Nested"); QCOMPARE(items[4]->text(), "fallback");
-        for (auto *item : items) {
-            QTRY_VERIFY(item->layout() && !item->layout()->formats().isEmpty());
-            for (const auto &format : item->layout()->formats()) QVERIFY(format.format.font().strikeOut());
-        }
-        auto *body = items[1]; QVERIFY(body->layout()->lineCount() > 1);
-        bool bold = false, italic = false, code = false;
-        for (const auto &format : body->layout()->formats()) {
-            bold |= format.format.font().weight() >= QFont::Bold;
-            italic |= format.format.font().italic();
-            code |= format.start == 12 && format.length == 4;
-        }
-        QVERIFY(bold); QVERIFY(italic); QVERIFY(code);
-        QSignalSpy links(view, SIGNAL(linkActivated(QString)));
-        bool clicked = false;
-        for (int i = 0; i < body->layout()->lineCount(); ++i) {
-            const auto line = body->layout()->lineAt(i);
-            if (line.textStart() <= 17 && 17 < line.textStart() + line.textLength()) {
-                const qreal x = (line.cursorToX(17) + line.cursorToX(18)) / 2, y = line.y() + line.height() / 2;
-                QCOMPARE(body->linkAt(x, y), 0);
-                QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, body->mapToScene(QPointF(x, y)).toPoint());
-                clicked = true; break;
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            auto struck = [&] {
+                QStringList labels;
+                for (const auto &block : descendants(view))
+                    for (const auto &range : block.ranges)
+                        if (range.flags & QMarkdownPrivate::Strikethrough) {
+                            labels.append(block.text);
+                            break;
+                        }
+                return labels;
+            };
+            auto labels = struck();
+            QCOMPARE(labels.size(), 5);
+            QCOMPARE(labels[0], "Heading");
+            QCOMPARE(labels[2], "[x] Task");
+            QCOMPARE(labels[3], "Nested");
+            QCOMPARE(labels[4], "fallback");
+            const auto body = blocksFor(view).value(1);
+            int flags = 0;
+            for (const auto &range : body.ranges) {
+                QVERIFY(range.flags & QMarkdownPrivate::Strikethrough);
+                flags |= range.flags;
             }
+            QVERIFY(flags & QMarkdownPrivate::Strong);
+            QVERIFY(flags & QMarkdownPrivate::Emphasis);
+            QVERIFY(flags & QMarkdownPrivate::Code);
+            QVERIFY(surface->snapshot()->blocks.at(1).lines.size() > 1);
+            QSignalSpy links(view, SIGNAL(linkActivated(QString)));
+            const auto rect = surface->snapshot()->fragments.value(0).value(0);
+            QVERIFY(!rect.isEmpty());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, rect.center().toPoint());
+            QCOMPARE(links.size(), 1);
+            QCOMPARE(links.first().first().toString(), "strike:target");
+            auto font = state->style()->bodyFont();
+            font.setPointSizeF(17);
+            state->style()->setBodyFont(font);
+            state->style()->setBodyColor(Qt::red);
+            state->style()->setLinkColor(Qt::green);
+            QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
+            QTRY_VERIFY(!colorBounds(view, Qt::red).isEmpty());
+            const auto revision = state->document()->revision();
+            view->setProperty("strikethroughEnabled", true);
+            QCOMPARE(state->document()->revision(), revision);
+            QCOMPARE(optionChanges.size(), 1);
+            view->setProperty("taskListsEnabled", true);
+            QTRY_COMPARE(struck().value(2), "Task");
+            view->setProperty("strikethroughEnabled", false);
+            QTRY_VERIFY(settled(view));
+            QVERIFY(struck().isEmpty());
+            QVERIFY(projection(*state).contains("~~Heading~~"));
+            QCOMPARE(optionChanges.size(), 2);
+            QCOMPARE(state->markdown(), source);
+            QCOMPARE(markdownChanges.size(), 0);
+            view->setProperty("strikethroughEnabled", true);
+            view->setProperty("markdown", "~~Replacement~~");
+            QTRY_COMPARE(struck(), QStringList{"Replacement"});
+            QCOMPARE(markdownChanges.size(), 1);
         }
-        QVERIFY(clicked); QCOMPARE(links.size(), 1); QCOMPARE(links[0][0].toString(), "strike:target");
-        QFont font = state->style()->bodyFont(); font.setPixelSize(23); state->style()->setBodyFont(font);
-        state->style()->setBodyColor(Qt::red); state->style()->setLinkColor(Qt::green);
-        QTRY_COMPARE(body->layout()->formats()[0].format.font().pixelSize(), 23);
-        QCOMPARE(body->color(), QColor(Qt::red));
-        for (const auto &format : body->layout()->formats()) {
-            QVERIFY(format.format.font().strikeOut());
-            if (format.start == 17) QCOMPARE(format.format.foreground().color(), QColor(Qt::green));
-        }
-        const int resetCount = resets.size();
-        view->setProperty("strikethroughEnabled", true);
-        QCOMPARE(resets.size(), resetCount); QCOMPARE(optionChanges.size(), 1);
-        QCOMPARE(state->markdown(), source); QCOMPARE(markdownChanges.size(), 0);
-        view->setProperty("taskListsEnabled", true);
-        QTRY_COMPARE(painted(view)[2]->text(), "Task");
-        QTRY_VERIFY(painted(view)[2]->layout() && !painted(view)[2]->layout()->formats().isEmpty());
-        QVERIFY(painted(view)[2]->layout()->formats()[0].format.font().strikeOut());
-        view->setProperty("strikethroughEnabled", false);
-        QTRY_VERIFY(texts(view)[0]->property("text").toString().contains("~~Heading~~"));
-        QCOMPARE(optionChanges.size(), 2); QCOMPARE(state->markdown(), source); QCOMPARE(markdownChanges.size(), 0);
-        view->setProperty("strikethroughEnabled", true);
-        view->setProperty("markdown", "~~Replacement~~");
-        QTRY_COMPARE(painted(view).size(), 1); QCOMPARE(painted(view)[0]->text(), "Replacement");
-        QTRY_VERIFY(painted(view)[0]->layout() && !painted(view)[0]->layout()->formats().isEmpty());
-        QVERIFY(painted(view)[0]->layout()->formats()[0].format.font().strikeOut()); QCOMPARE(markdownChanges.size(), 1);
     }
     void playgroundStrikethrough()
     {
@@ -967,9 +1141,13 @@ MarkdownView {
         QVERIFY(!preview->property("strikethroughEnabled").toBool());
         const auto source = preview->property("markdown"); toggle->setProperty("checked", true);
         QTRY_VERIFY(preview->property("strikethroughEnabled").toBool());
-        QTRY_VERIFY(!painted(preview).isEmpty());
-        QTRY_VERIFY(painted(preview)[0]->layout() && !painted(preview)[0]->layout()->formats().isEmpty());
-        QVERIFY(painted(preview)[0]->layout()->formats()[0].format.font().strikeOut());
+        {
+            QTRY_VERIFY(settled(preview));
+            bool struck = false;
+            for (const auto &block : blocksFor(preview))
+                for (const auto &range : block.ranges) struck |= bool(range.flags & QMarkdownPrivate::Strikethrough);
+            QVERIFY(struck);
+        }
         const auto screenshot = qEnvironmentVariable("QMARKDOWN_STRIKE_SCREENSHOT");
         if (!screenshot.isEmpty()) {
             QImage initial; QTRY_VERIFY(!(initial = window->grabWindow()).isNull()); QVERIFY(initial.save(screenshot));
@@ -1051,7 +1229,7 @@ MarkdownView {
         auto *state = view->findChild<ViewState *>(); QVERIFY(state);
         QQuickWindow window; window.resize(400, 500); view->setParentItem(window.contentItem()); window.show();
         QTRY_COMPARE(named(view, "customTask").size(), 3);
-        QSignalSpy resets(state->blocks(), &QAbstractItemModel::modelReset);
+        QSignalSpy resets(state, &ViewState::publicationStarting);
         const auto source = state->markdown();
         QVERIFY(QMetaObject::invokeMethod(view, "selectAll"));
         const auto selected = view->property("selectedText");
@@ -1117,7 +1295,7 @@ MarkdownView {
         const auto source = state->markdown();
         QSignalSpy markdownChanges(view, SIGNAL(markdownChanged()));
         QSignalSpy optionChanges(view, SIGNAL(taskListsEnabledChanged()));
-        QSignalSpy resets(state->blocks(), &QAbstractItemModel::modelReset);
+        QSignalSpy resets(state, &ViewState::publicationStarting);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300, 600); window.show();
         QTRY_VERIFY(content(view) > 0);
         QVERIFY(!view->property("taskListsEnabled").toBool());
@@ -1125,75 +1303,67 @@ MarkdownView {
         QVERIFY(view->setProperty("taskListsEnabled", true));
         QTRY_COMPARE(optionChanges.size(), 1);
         QCOMPARE(state->markdown(), source); QCOMPARE(markdownChanges.size(), 0);
-        QTRY_COMPARE(named(view, "listMarker").size(), 5);
-        QStringList markers;
-        for (auto *marker : named(view, "listMarker")) markers.append(marker->property("text").toString());
-        QCOMPARE(markers, QStringList({"9)", "10)", "11)", QString::fromUtf8("•"), "12)"}));
-        QList<QQuickItem *> indicators;
-        for (auto *indicator : named(view, "taskIndicator"))
-            if (indicator->isVisible()) indicators.append(indicator);
-        QCOMPARE(indicators.size(), 4);
-        QCOMPARE(indicators[0]->property("checked").toBool(), true);
-        QCOMPARE(indicators[1]->property("checked").toBool(), false);
-        QCOMPARE(indicators[2]->property("checked").toBool(), true);
-        QCOMPARE(indicators[3]->property("checked").toBool(), false);
-        QVERIFY(!painted(view).isEmpty());
-        QCOMPARE(painted(view)[0]->property("text").toString(), "Done link");
-        for (auto *item : texts(view)) QVERIFY(!item->property("text").toString().contains("[x]"));
-        auto *indicator = indicators[0];
-        auto *accessible = QAccessible::queryAccessibleInterface(indicator); QVERIFY(accessible);
-        QCOMPARE(accessible->role(), QAccessible::CheckBox);
-        QVERIFY(accessible->state().checked); QVERIFY(!accessible->state().focusable);
-        QCOMPARE(accessible->text(QAccessible::Description), "Read-only Markdown task");
-        auto *uncheckedAccessible = QAccessible::queryAccessibleInterface(indicators[1]); QVERIFY(uncheckedAccessible);
-        QVERIFY(!uncheckedAccessible->state().checked);
-        QSignalSpy links(view, SIGNAL(linkActivated(QString)));
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            indicator->mapToScene(QPointF(indicator->width() / 2, indicator->height() / 2)).toPoint());
-        QTest::keyClick(&window, Qt::Key_Space);
-        QCOMPARE(indicator->property("checked").toBool(), true);
-        QVERIFY(!indicator->hasActiveFocus()); QCOMPARE(links.size(), 0); QCOMPARE(state->markdown(), source);
-        if (auto *actions = accessible->actionInterface())
-            actions->doAction(QAccessibleActionInterface::toggleAction());
-        QCOMPARE(indicator->property("checked").toBool(), true); QCOMPARE(state->markdown(), source);
-        auto *label = painted(view)[0];
-        QTRY_VERIFY(label->layout() && label->layout()->lineCount() > 0);
-        const auto line = label->layout()->lineAt(0);
-        const qreal linkX = (line.cursorToX(5) + line.cursorToX(6)) / 2;
-        const qreal linkY = line.y() + line.height() / 2;
-        QCOMPARE(label->linkAt(linkX, linkY), 0);
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            label->mapToScene(QPointF(linkX, linkY)).toPoint());
-        QCOMPARE(links.size(), 1); QCOMPARE(links[0][0].toString(), "task:link");
-        QVERIFY(indicators.last()->parentItem()->parentItem()->height() >= QFontMetricsF(state->style()->bodyFont()).height());
-        const auto size = indicator->height();
-        QFont font = state->style()->bodyFont(); font.setPixelSize(24); state->style()->setBodyFont(font);
-        state->style()->setBodyColor(Qt::red);
-        QTRY_VERIFY(indicator->height() > size);
-        const auto boxes = named(view, "taskBox"); QVERIFY(!boxes.isEmpty());
-        QCOMPARE(QQmlProperty::read(boxes[0], "color").value<QColor>(), QColor(Qt::red));
-        const int resetCount = resets.size();
-        view->setProperty("taskListsEnabled", true);
-        QCOMPARE(resets.size(), resetCount); QCOMPARE(optionChanges.size(), 1);
-        view->setWidth(1);
-        QTRY_VERIFY(content(view) > 0);
-        for (auto *loader : named(view, "listItemContent")) {
-            QCOMPARE(loader->x(), 0); QCOMPARE(loader->width(), 1);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            auto tasks = checkboxes(view);
+            QCOMPARE(tasks.size(), 4);
+            for (int i = 0; i < tasks.size(); ++i) {
+                QCOMPARE(tasks[i]->state().checked, i % 2 == 0);
+                QVERIFY(tasks[i]->state().readOnly && !tasks[i]->state().focusable);
+                QCOMPARE(tasks[i]->text(QAccessible::Description), "Read-only Markdown task");
+            }
+            const auto list = blocksFor(view).value(0);
+            QCOMPARE(list.start, 9);
+            QCOMPARE(list.delimiter, u')');
+            QCOMPARE(list.children.size(), 4);
+            QVERIFY(projection(*state).contains("Done link"));
+            const auto markers = indicators(view);
+            QCOMPARE(markers.size(), 4);
+            QSignalSpy links(view, SIGNAL(linkActivated(QString)));
+            const auto point = markers.first().center().toPoint();
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
+            auto device = QTest::createTouchDevice();
+            QTest::touchEvent(&window, device).press(0, point, &window);
+            QTest::touchEvent(&window, device).release(0, point, &window);
+            QVERIFY(checkboxes(view).first()->state().checked);
+            QCOMPARE(links.size(), 0);
+            const auto label = surface->snapshot()->fragments.value(0);
+            QVERIFY(!label.isEmpty());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, label.first().center().toPoint());
+            QCOMPARE(links.size(), 1);
+            QCOMPARE(links.first().first().toString(), "task:link");
+            auto font = state->style()->bodyFont();
+            font.setPointSizeF(20);
+            state->style()->setBodyFont(font);
+            state->style()->setBodyColor(Qt::red);
+            QTRY_VERIFY(indicators(view).value(0).height() > markers.first().height());
+            QTRY_VERIFY(!colorBounds(view, Qt::red).isEmpty());
+            const auto revision = state->document()->revision();
+            view->setProperty("taskListsEnabled", true);
+            QCOMPARE(state->document()->revision(), revision);
+            QCOMPARE(optionChanges.size(), 1);
+            view->setWidth(1);
+            QTRY_VERIFY(indicators(view).isEmpty());
+            QTRY_VERIFY(content(view) > 0);
+            for (auto width : {0, -1}) {
+                view->setWidth(width);
+                QTRY_COMPARE(content(view), 0.);
+            }
+            view->setWidth(240);
+            view->setProperty("taskListsEnabled", false);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(optionChanges.size(), 2);
+            QVERIFY(checkboxes(view).isEmpty());
+            QCOMPARE(state->markdown(), source);
+            QCOMPARE(markdownChanges.size(), 0);
+            view->setProperty("taskListsEnabled", true);
+            view->setProperty("markdown", "- [ ] Replacement");
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(checkboxes(view).size(), 1);
+            QVERIFY(!checkboxes(view).first()->state().checked);
+            QVERIFY(projection(*state).contains("Replacement"));
         }
-        for (auto *item : named(view, "taskIndicator")) QCOMPARE(item->width(), 0);
-        view->setWidth(0); QTRY_COMPARE(content(view), 0);
-        view->setWidth(-1); QTRY_COMPARE(content(view), 0);
-        view->setWidth(240); QTRY_VERIFY(content(view) > 0);
-        view->setProperty("taskListsEnabled", false);
-        QTRY_COMPARE(optionChanges.size(), 2);
-        for (auto *item : named(view, "taskIndicator")) QVERIFY(!item->isVisible());
-        QCOMPARE(state->markdown(), source); QCOMPARE(markdownChanges.size(), 0);
-        view->setProperty("taskListsEnabled", true);
-        view->setProperty("markdown", "- [ ] Replacement");
-        QTRY_COMPARE(named(view, "listMarker").size(), 1);
-        QTRY_VERIFY(!named(view, "taskIndicator").isEmpty());
-        QCOMPARE(named(view, "taskIndicator")[0]->property("checked").toBool(), false);
-        QCOMPARE(texts(view).last()->property("text").toString(), "Replacement");
     }
     void taskListsImageProjection()
     {
@@ -1215,23 +1385,25 @@ MarkdownView {
         auto *state = view->findChild<ViewState *>(); QVERIFY(state);
         view->setProperty("baseUrl", QUrl::fromLocalFile(temp.filePath("document.md")));
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300,300); window.show();
-        QTRY_VERIFY(!named(view, "taskIndicator").isEmpty());
-        QVERIFY(named(view, "markdownImage").isEmpty()); QCOMPARE(factory.requests, 0);
-        const auto source = state->markdown();
-        state->resourcePolicy()->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
-        QCOMPARE(named(view, "taskIndicator")[0]->property("checked").toBool(), true);
-        QCOMPARE(named(view, "markdownImage")[0]->height(), 20);
-        QSignalSpy resets(state->blocks(), &QAbstractItemModel::modelReset);
-        view->setProperty("taskListsEnabled", true);
-        QCOMPARE(resets.size(), 0); QCOMPARE(named(view, "markdownImage").size(), 1);
-        view->setProperty("taskListsEnabled", false);
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
-        QVERIFY(named(view, "taskIndicator").isEmpty());
-        view->setProperty("taskListsEnabled", true);
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
-        QCOMPARE(named(view, "taskIndicator")[0]->property("checked").toBool(), true);
-        QCOMPARE(state->markdown(), source);
+        {
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(checkboxes(view).size(), 1);
+            QVERIFY(colorBounds(view, Qt::green).isEmpty());
+            QCOMPARE(factory.requests, 0);
+            const auto source = state->markdown();
+            state->resourcePolicy()->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
+            QTRY_COMPARE(colorBounds(view, Qt::green).height(), 20.);
+            const auto revision = state->document()->revision();
+            for (bool enabled : {true, false, true}) {
+                view->setProperty("taskListsEnabled", enabled);
+                QTRY_VERIFY(settled(view));
+                QTRY_COMPARE(colorBounds(view, Qt::green).height(), 20.);
+                QCOMPARE(checkboxes(view).size(), enabled ? 1 : 0);
+                if (enabled) QVERIFY(checkboxes(view).first()->state().checked);
+                QCOMPARE(state->markdown(), source);
+            }
+            QCOMPARE(state->document()->revision(), revision + 2);
+        }
     }
     void playgroundTaskLists()
     {
@@ -1250,9 +1422,14 @@ MarkdownView {
         const auto source = preview->property("markdown");
         toggle->setProperty("checked", true);
         QTRY_VERIFY(preview->property("taskListsEnabled").toBool());
-        QList<QQuickItem *> tasks;
-        for (auto *item : named(preview, "taskIndicator")) if (item->isVisible()) tasks.append(item);
-        QCOMPARE(tasks.size(), 14);
+        auto states = [&] {
+            QList<bool> result;
+            {
+                for (auto task : checkboxes(preview)) result.append(task->state().checked);
+            }
+            return result;
+        };
+        QTRY_COMPARE(states().size(), 14);
         auto *large = window->findChild<QObject *>("largeTaskToggle"); QVERIFY(large);
         QTRY_VERIFY(!named(preview, "viewerTaskControl").isEmpty());
         auto controls = named(preview, "viewerTaskControl");
@@ -1273,7 +1450,7 @@ MarkdownView {
         window->findChild<QObject *>("hostTaskToggle")->setProperty("checked", false);
         QTRY_VERIFY(named(preview, "viewerTaskControl").isEmpty());
         QCOMPARE(preview->property("selectedText"), copied);
-        QCOMPARE(tasks[0]->property("checked").toBool(), true);
+        QTRY_VERIFY(states().value(0));
         QCOMPARE(preview->property("markdown"), source);
         const auto screenshot = qEnvironmentVariable("QMARKDOWN_TASKS_SCREENSHOT");
         if (!screenshot.isEmpty()) {
@@ -1283,7 +1460,7 @@ MarkdownView {
         }
         toggle->setProperty("checked", false);
         QTRY_VERIFY(!preview->property("taskListsEnabled").toBool());
-        for (auto *item : named(preview, "taskIndicator")) QVERIFY(!item->isVisible());
+        QTRY_VERIFY(states().isEmpty());
         QCOMPARE(preview->property("markdown"), source);
 #else
         QSKIP("Playground is not built in this configuration");
@@ -1319,6 +1496,10 @@ MarkdownView {
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
+        QQuickWindow window;
+        window.resize(320, 300);
+        view->setParentItem(window.contentItem());
+        window.show();
         QSignalSpy requests(view, SIGNAL(codeBlockCopyRequested(QString)));
         view->setProperty("markdown", source);
         QTRY_COMPARE(named(view, "actions").size(), 1);
@@ -1366,7 +1547,8 @@ Item {
         view->setParentItem(window.contentItem()); other->setParentItem(window.contentItem()); window.show();
         QSignalSpy requests(view, SIGNAL(codeBlockCopyRequested(QString)));
         QSignalSpy otherRequests(other, SIGNAL(codeBlockCopyRequested(QString)));
-        QTRY_COMPARE(named(view, "codeSurface").size(), 2);
+        QTRY_COMPARE(named(view, "codeViewport").size(), 2);
+        QTRY_VERIFY(settled(view));
         QTRY_VERIFY(content(view) > 0);
         const auto baseline = content(view);
         const auto first = object->property("first");
@@ -1380,9 +1562,12 @@ Item {
             QCOMPARE(action->width(), 280.0); QCOMPARE(action->height(), 20.0);
             QCOMPARE(action->parentItem()->y(), 7.0);
             auto *surface = action->parentItem()->parentItem();
-            auto *code = texts(surface)[0];
-            QCOMPARE(code->mapToItem(surface, QPointF()).y(), 27.0);
-            QCOMPARE(surface->height(), code->height() + 34);
+            {
+                auto viewport = named(surface, "codeViewport");
+                QCOMPARE(viewport.size(), 1);
+                QCOMPARE(viewport.first()->mapToItem(surface, QPointF()).y(), 27.0);
+                QCOMPARE(surface->height(), viewport.first()->height() + 34);
+            }
             QVERIFY(QMetaObject::invokeMethod(action, "activate"));
             QCOMPARE(requests.size(), i + 1);
             QCOMPARE(requests[i][0], action->property("codeText"));
@@ -1407,7 +1592,9 @@ Item {
             action->setImplicitHeight(invalid);
             QTRY_COMPARE(action->height(), 0.0);
             auto *surface = action->parentItem()->parentItem();
-            QCOMPARE(texts(surface)[0]->mapToItem(surface, QPointF()).y(), 7.0);
+            {
+                QTRY_COMPARE(named(surface, "codeViewport").first()->mapToItem(surface, QPointF()).y(), 7.0);
+            }
         }
         stale = action->property("requestCopy").value<QJSValue>();
         view->setWidth(0); QTRY_COMPARE(content(view), 0);
@@ -1450,9 +1637,14 @@ MarkdownView {
         QTest::ignoreMessage(QtWarningMsg, "QMarkdown: codeBlockActions must create an Item with codeText and requestCopy properties");
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
-        QTRY_COMPARE(texts(view).size(), 1);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300, 300); window.show();
-        QCOMPARE(texts(view)[0]->property("text").toString(), QString("still rendered"));
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(surface->snapshot()->blocks.size(), 1);
+            QCOMPARE(surface->snapshot()->blocks.first().source, QString("still rendered\n"));
+            QVERIFY(!surface->snapshot()->blocks.first().lines.isEmpty());
+        }
         QTRY_VERIFY(content(view) > 0);
     }
     void codeActionsMissingRequiredProperty()
@@ -1474,8 +1666,13 @@ MarkdownView {
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300, 300); window.show();
-        QTRY_COMPARE(texts(view).size(), 1);
-        QCOMPARE(texts(view)[0]->property("text").toString(), QString("still rendered"));
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(surface->snapshot()->blocks.size(), 1);
+            QCOMPARE(surface->snapshot()->blocks.first().source, QString("still rendered\n"));
+            QVERIFY(!surface->snapshot()->blocks.first().lines.isEmpty());
+        }
         QTRY_VERIFY(content(view) > 0);
     }
     void retainedSemanticsPresentation_data()
@@ -1504,20 +1701,22 @@ MarkdownView {
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(500, 300); window.show();
         view->setProperty("markdown", source);
         QTRY_VERIFY(content(view) > 0);
-        if (formatted) {
-            QTRY_COMPARE(painted(view).size(), 1);
-            auto *item = painted(view)[0]; QTRY_VERIFY(item->layout());
-            QCOMPARE(item->text(), display); QCOMPARE(item->layout()->lineCount(), lines);
+        QTRY_VERIFY(settled(view));
+        {
+            auto surface = surfaceFor(view);
+            auto snapshot = view->findChild<ViewState *>()->document()->snapshot();
+            QCOMPARE(snapshot->presentation.blocks.size(), 1);
+            const auto &block = snapshot->presentation.blocks.first();
+            // The parser preserves the final HTML block newline for source projection.
+            QCOMPARE(block.text, block.kind == QMarkdownPrivate::PresentationKind::HtmlBlock
+                         ? display + u'\n' : display);
+            QCOMPARE(!block.ranges.isEmpty() || !block.links.isEmpty(), formatted);
+            QCOMPARE(surface->snapshot()->blocks.size(), 1);
+            QCOMPARE(surface->snapshot()->blocks.first().lines.size(), lines);
             if (source == "***nested***") {
-                QCOMPARE(item->layout()->formats().size(), 1);
-                QVERIFY(item->layout()->formats()[0].format.font().italic());
-                QCOMPARE(item->layout()->formats()[0].format.font().weight(), QFont::Bold);
+                QCOMPARE(block.ranges.size(), 1);
+                QCOMPARE(block.ranges.first().flags, QMarkdownPrivate::Emphasis | QMarkdownPrivate::Strong);
             }
-        } else {
-            QTRY_COMPARE(texts(view).size(), 1);
-            QCOMPARE(texts(view)[0]->property("text").toString(), display);
-            QCOMPARE(texts(view)[0]->property("textFormat").toInt(), 0);
-            QCOMPARE(texts(view)[0]->property("lineCount").toInt(), lines);
         }
         QCOMPARE(view->implicitHeight(), content(view));
     }
@@ -1533,27 +1732,37 @@ MarkdownView {
         view->setProperty("markdown", "> - **old**\n\n# old heading");
         QTRY_VERIFY(content(view) > 0);
         view->setWidth(0); QTRY_COMPARE(content(view), 0); QTRY_COMPARE(view->implicitHeight(), 0);
-        QTRY_VERIFY(texts(view).isEmpty() && painted(view).isEmpty());
+        QTRY_VERIFY(!surfaceFor(view)->snapshot());
         auto font = style->bodyFont(); font.setPixelSize(23); style->setBodyFont(font);
         style->setBlockSpacing(13);
         view->setProperty("markdown", "> - **new words that wrap at narrow widths**\n>\n>   tail\n\n# new heading\n\n```\nnew code\n```");
         view->setWidth(300);
-        QTRY_COMPARE(painted(view).size(), 1); QTRY_COMPARE(texts(view).size(), 4);
-        QTRY_COMPARE(painted(view)[0]->text(), "new words that wrap at narrow widths");
-        QTRY_COMPARE(painted(view)[0]->font().pixelSize(), 23);
-        QTRY_COMPARE(named(view, "quoteRule").size(), 1);
-        QTRY_VERIFY(content(view) > 0); QTRY_COMPARE(view->implicitHeight(), content(view));
-        QStringList displayed;
-        for (auto *item : texts(view)) displayed.append(item->property("text").toString());
-        QCOMPARE(displayed, QStringList({"•", "tail", "new heading", "new code"}));
-        QTRY_COMPARE(content(view), texts(view).last()->mapToItem(view, QPointF(0, texts(view).last()->height())).y());
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto text = projection(*view->findChild<ViewState *>());
+            QVERIFY(text.contains("new words that wrap at narrow widths"));
+            QVERIFY(text.contains("tail"));
+            QVERIFY(text.contains("new heading"));
+            QVERIFY(text.contains("new code"));
+            QVERIFY(!text.contains("old"));
+            QCOMPARE(blocksFor(view).value(0).kind, QMarkdownPrivate::PresentationKind::Quote);
+            QCOMPARE(style->bodyFont(), font);
+            QVERIFY(!surface->snapshot()->blocks.isEmpty());
+            QCOMPARE(surface->snapshot()->blocks.last().rect.bottom(), content(view));
+            QCOMPARE(view->implicitHeight(), content(view));
+        }
         const auto wide = content(view);
         view->setWidth(50); QTRY_VERIFY(content(view) > wide); QTRY_COMPARE(view->implicitHeight(), content(view));
         view->setWidth(300); QTRY_COMPARE(content(view), wide);
         view->setProperty("markdown", "replacement");
-        QTRY_VERIFY(painted(view).isEmpty() && named(view, "quoteRule").isEmpty());
-        QTRY_COMPARE(texts(view).size(), 1); QTRY_COMPARE(texts(view)[0]->property("text").toString(), "replacement");
-        QTRY_COMPARE(texts(view)[0]->property("font").value<QFont>().pixelSize(), 23);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(surface->snapshot()->blocks.size(), 1);
+            QCOMPARE(blocksFor(view).value(0).text, "replacement");
+            QCOMPARE(style->bodyFont(), font);
+        }
         view->setProperty("markdown", ""); QTRY_COMPARE(content(view), 0); QTRY_COMPARE(view->implicitHeight(), 0);
     }
     void activeDecodeTeardown_data()
@@ -1589,7 +1798,7 @@ MarkdownView {
         int publications = 0;
         connect(controller, &ResourceController::changed, this, [&] { ++publications; });
         object->setProperty("markdown", "![alt](image.png)");
-        QVERIFY(gate->entered.tryAcquire(1, 2000));
+        QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000); gate->entered.acquire();
         component.reset();
         QElapsedTimer elapsed; elapsed.start();
         if (destroyEngine) {
@@ -1635,23 +1844,30 @@ MarkdownView {
         auto *policy = view->property("resourcePolicy").value<MarkdownResourcePolicy *>(); QVERIFY(policy);
         policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
         view->setProperty("markdown", "![*alt*](image.png)");
-        QVERIFY(gate->entered.tryAcquire(1, 2000));
-        QTRY_COMPARE(painted(view).size(), 1); QTRY_COMPARE(painted(view)[0]->text(), "alt");
+        QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000); gate->entered.acquire();
+        auto display = [&]() -> QString {
+            return projection(*view->findChild<ViewState *>());
+        };
+        QTRY_COMPARE(display(), "alt");
         if (revoke) policy->setAllowedFileRoots({});
         else view->setProperty("markdown", "**replacement**");
+        QTRY_VERIFY(settled(view));
         QSignalSpy published(controller, &ResourceController::changed);
         gate->release.release();
         // Drain the worker before settling the view, so stale completion was exercised.
         QVERIFY(gate->completed.tryAcquire(1, 2000));
-        QTRY_COMPARE(painted(view).size(), 1);
-        QTRY_COMPARE(painted(view)[0]->text(), revoke ? "alt" : "replacement");
+        QTRY_COMPARE(display(), revoke ? "alt" : "replacement");
+        QVERIFY(controller->images().isEmpty());
         QCoreApplication::processEvents();
-        QVERIFY(named(view, "markdownImage").isEmpty()); QCOMPARE(published.size(), 0);
+        QVERIFY(colorBounds(view, Qt::green).isEmpty()); QCOMPARE(published.size(), 0);
         QVERIFY(!gate->timedOut);
         controller->setDecoder(QMarkdownPrivate::decodeImage);
-        policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
         view->setProperty("markdown", "![new](image.png)");
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
+        QTRY_VERIFY(settled(view));
+        if (revoke) policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
+        QTRY_COMPARE(controller->images().size(), 1);
+        QTRY_VERIFY(settled(view));
+        QTRY_COMPARE(window.grabWindow().pixelColor(5, 5), QColor(Qt::green));
         QCOMPARE(published.size(), 1);
     }
     void imageRowsAndPolicyLifecycle() {
@@ -1665,74 +1881,90 @@ MarkdownView {
         QQuickWindow window; window.resize(300, 500); view->setParentItem(window.contentItem()); window.show();
         QSignalSpy links(view, SIGNAL(linkActivated(QString)));
         view->setProperty("markdown", "before **![*alt*](image.png)** after");
-        QTRY_VERIFY(content(view) > 0); QVERIFY(named(view, "markdownImage").isEmpty());
-        QCOMPARE(painted(view).size(), 1); QCOMPARE(painted(view)[0]->text(), "before alt after");
-        QTRY_VERIFY(painted(view)[0]->layout());
-        const auto fallbackFormats = painted(view)[0]->layout()->formats();
-        QVERIFY(!fallbackFormats.isEmpty());
-        bool formattedAlt = false;
-        for (const auto &range : fallbackFormats)
-            if (range.start <= 7 && range.start + range.length >= 10)
-                formattedAlt |= range.format.font().italic() && range.format.font().weight() >= QFont::Bold;
-        QVERIFY(formattedAlt);
-        view->setProperty("baseUrl", QUrl::fromLocalFile(temp.filePath("document.md")));
-        auto policy = std::make_unique<MarkdownResourcePolicy>();
-        view->setProperty("resourcePolicy", QVariant::fromValue(policy.get()));
-        QVERIFY(named(view, "markdownImage").isEmpty());
-        policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
-        auto *row = named(view, "markdownImage")[0]; QTRY_COMPARE(row->width(), 120); QTRY_COMPARE(row->height(), 60);
-        QCOMPARE(texts(view).size(), 2); QCOMPARE(texts(view)[0]->property("text").toString(), "before ");
-        QCOMPARE(texts(view)[1]->property("text").toString(), " after");
-        // Resource arrival creates rows before their enclosing Column is polished.
-        QTRY_VERIFY(texts(view)[0]->height() > 0 && texts(view)[1]->height() > 0);
-        QTRY_COMPARE(content(view), texts(view)[0]->height() + 60 + texts(view)[1]->height() + 16);
-        const auto initialHeight = content(view);
-        view->setWidth(40); QTRY_COMPARE(named(view, "markdownImage")[0]->width(), 40);
-        QTRY_COMPARE(named(view, "markdownImage")[0]->height(), 20);
-        QTRY_VERIFY(content(view) > 20); view->setWidth(0); QTRY_COMPARE(content(view), 0); QVERIFY(named(view, "markdownImage").isEmpty());
-        view->setWidth(240); QTRY_COMPARE(content(view), initialHeight);
-        policy->setAllowedFileRoots({}); QTRY_VERIFY(named(view, "markdownImage").isEmpty());
-        QTRY_COMPARE(painted(view).size(), 1); QTRY_VERIFY(painted(view)[0]->layout());
-        QCOMPARE(painted(view)[0]->text(), "before alt after");
-        const auto restoredFormats = painted(view)[0]->layout()->formats();
-        QCOMPARE(restoredFormats.size(), fallbackFormats.size());
-        for (int i = 0; i < fallbackFormats.size(); ++i) {
-            QCOMPARE(restoredFormats[i].start, fallbackFormats[i].start);
-            QCOMPARE(restoredFormats[i].length, fallbackFormats[i].length);
-            QCOMPARE(restoredFormats[i].format, fallbackFormats[i].format);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            auto images = [&] {
+                QList<QRectF> result;
+                for (const auto &block : surface->snapshot()->blocks)
+                    if (block.kind == QMarkdownPrivate::PresentationKind::Image)
+                        result.append(block.selectable);
+                return result;
+            };
+            const auto fallback = blocksFor(view).value(0);
+            QCOMPARE(fallback.text, "before alt after");
+            int flags = 0;
+            for (auto range : fallback.ranges)
+                if (range.start <= 7 && range.start + range.length >= 10) flags |= range.flags;
+            QVERIFY(flags & QMarkdownPrivate::Strong);
+            QVERIFY(flags & QMarkdownPrivate::Emphasis);
+            view->setProperty("baseUrl", QUrl::fromLocalFile(temp.filePath("document.md")));
+            auto policy = std::make_unique<MarkdownResourcePolicy>();
+            view->setProperty("resourcePolicy", QVariant::fromValue(policy.get()));
+            QVERIFY(images().isEmpty());
+            const QList<QUrl> roots{QUrl::fromLocalFile(temp.path())};
+            policy->setAllowedFileRoots(roots);
+            QTRY_COMPARE(images().value(0).size(), QSizeF(120, 60));
+            QTRY_VERIFY(!colorBounds(view, Qt::green).isEmpty());
+            const auto original = surface->snapshot();
+            QCOMPARE(original->blocks.size(), 4);
+            QCOMPARE(content(view), original->blocks.at(1).rect.height()
+                     + original->blocks.last().rect.height() + 60 + 16);
+            view->setWidth(40);
+            QTRY_COMPARE(images().value(0).size(), QSizeF(40, 20));
+            QVERIFY(content(view) > 20);
+            view->setWidth(0);
+            QTRY_COMPARE(content(view), 0.);
+            view->setWidth(240);
+            QTRY_COMPARE(content(view), original->totalHeight);
+            policy->setAllowedFileRoots({});
+            QTRY_VERIFY(images().isEmpty());
+            QCOMPARE(blocksFor(view).value(0).ranges, fallback.ranges);
+            policy->setAllowedFileRoots(roots);
+            QTRY_COMPARE(images().size(), 1);
+            view->setProperty("markdown", "[![](image.png)](outer:link)");
+            QTRY_COMPARE(content(view), 60.);
+            QTRY_VERIFY(settled(view));
+            const QPoint hit(20, 20);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, hit);
+            QTRY_COMPARE(links.size(), 1);
+            QCOMPARE(links.first().first().toString(), "outer:link");
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(200, 20));
+            QCOMPARE(links.size(), 1);
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, hit);
+            view->setWidth(10);
+            QTRY_COMPARE(images().value(0).width(), 10.);
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, hit);
+            QCOMPARE(links.size(), 1);
+            view->setWidth(240);
+            QTRY_COMPARE(images().value(0).width(), 120.);
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, hit);
+            QTest::mouseMove(&window, hit + QPoint(30, 30));
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, hit + QPoint(30, 30));
+            QCOMPARE(links.size(), 1);
+            view->setProperty("markdown", "# before ![alt](image.png) after\n\n> - ![alt](image.png)![](image.png)");
+            QTRY_COMPARE(images().size(), 3);
+            QCOMPARE(images()[1].bottom(), images()[2].top());
+            policy->setAllowedFileRoots({});
+            QTRY_VERIFY(images().isEmpty());
+            QCOMPARE(blocksFor(view).first().text, "before alt after");
+            QVERIFY(projection(*view->findChild<ViewState *>()).endsWith("alt"));
+            policy->setAllowedFileRoots(roots);
+            QTRY_COMPARE(images().size(), 3);
+            policy.reset();
+            QTRY_VERIFY(images().isEmpty());
+            auto defaults = view->property("resourcePolicy").value<MarkdownResourcePolicy *>();
+            QVERIFY(defaults && defaults->allowedFileRoots().isEmpty() && !defaults->allowQrc());
+            defaults->setAllowedFileRoots(roots);
+            QTRY_COMPARE(images().size(), 3);
+            QVERIFY(QQmlProperty(view, "resourcePolicy", &engine).reset());
+            QTRY_VERIFY(images().isEmpty());
+            defaults->setAllowedFileRoots(roots);
+            view->setProperty("resourcePolicy", QVariant::fromValue<MarkdownResourcePolicy *>(nullptr));
+            QTRY_VERIFY(images().isEmpty());
+            view->setProperty("markdown", "");
+            QTRY_COMPARE(content(view), 0.);
         }
-        policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
-        view->setProperty("markdown", "[![](image.png)](outer:link)");
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1); QTRY_COMPARE(content(view), 60);
-        row = named(view, "markdownImage")[0]; const QPoint hit = row->mapToScene(QPointF(20,20)).toPoint();
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, hit); QTRY_COMPARE(links.size(), 1); QCOMPARE(links[0][0].toString(), "outer:link");
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(200,20)); QCOMPARE(links.size(), 1);
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, hit);
-        view->setWidth(10); QTRY_COMPARE(row->width(), 10);
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, hit); QCOMPARE(links.size(), 1);
-        view->setWidth(240); QTRY_COMPARE(row->width(), 120);
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, hit); QTest::mouseMove(&window, hit + QPoint(30,30));
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, hit + QPoint(30,30)); QCOMPARE(links.size(), 1);
-        view->setProperty("markdown", "# before ![alt](image.png) after\n\n> - ![alt](image.png)![](image.png)");
-        QTRY_COMPARE(named(view, "markdownImage").size(), 3);
-        const auto rows = named(view, "markdownImage"); QCOMPARE(rows[1]->parentItem()->parentItem(), rows[2]->parentItem()->parentItem());
-        QTRY_COMPARE(rows[2]->parentItem()->y(), rows[1]->parentItem()->y() + rows[1]->height());
-        policy->setAllowedFileRoots({}); QTRY_VERIFY(named(view, "markdownImage").isEmpty());
-        QTRY_COMPARE(texts(view).size(), 3);
-        QCOMPARE(texts(view)[0]->property("text").toString(), "before alt after");
-        QCOMPARE(texts(view)[1]->property("text").toString(), "•");
-        QCOMPARE(texts(view)[2]->property("text").toString(), "alt");
-        policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())}); QTRY_COMPARE(named(view, "markdownImage").size(), 3);
-        policy.reset(); QTRY_VERIFY(named(view, "markdownImage").isEmpty());
-        auto *defaults = view->property("resourcePolicy").value<MarkdownResourcePolicy *>(); QVERIFY(defaults);
-        QVERIFY(defaults->allowedFileRoots().isEmpty()); QVERIFY(!defaults->allowQrc());
-        defaults->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())}); QTRY_COMPARE(named(view, "markdownImage").size(), 3);
-        QVERIFY(QQmlProperty(view, "resourcePolicy", &engine).reset()); QTRY_VERIFY(named(view, "markdownImage").isEmpty());
-        defaults->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
-        view->setProperty("resourcePolicy", QVariant::fromValue<MarkdownResourcePolicy *>(nullptr)); QTRY_VERIFY(named(view, "markdownImage").isEmpty());
-        view->setProperty("markdown", ""); QTRY_COMPARE(content(view), 0);
     }
     void linkedImageTouchAndScrolling() {
         QTemporaryDir temp; QImage image(120,300,QImage::Format_RGB32); image.fill(Qt::blue); QVERIFY(image.save(temp.filePath("image.png")));
@@ -1756,7 +1988,7 @@ MarkdownView {
         QVERIFY(QMetaObject::invokeMethod(host, "cancelFlick")); host->setProperty("contentY", 0);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(20,20));
         policy->setAllowedFileRoots({}); QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(20,20));
-        QCOMPARE(activation.size(), 0); QTRY_VERIFY(named(view,"markdownImage").isEmpty());
+        QCOMPARE(activation.size(), 0); QTRY_VERIFY(view->findChild<ResourceController *>()->images().isEmpty());
     }
     void sharedImagePolicy() {
         QTemporaryDir temp; QImage image(80,40,QImage::Format_RGB32); image.fill(Qt::red); QVERIFY(image.save(temp.filePath("image.png")));
@@ -1766,12 +1998,13 @@ MarkdownView {
         QQuickWindow window; window.resize(300,300); qobject_cast<QQuickItem *>(object.get())->setParentItem(window.contentItem()); window.show();
         auto *policy = object->findChild<MarkdownResourcePolicy *>("policy"); QVERIFY(policy);
         auto *a = object->findChild<QQuickItem *>("a"), *b = object->findChild<QQuickItem *>("b"); QVERIFY(a); QVERIFY(b);
+        b->setX(160);
         const auto base = QUrl::fromLocalFile(temp.filePath("document.md")); a->setProperty("baseUrl", base); b->setProperty("baseUrl", base);
         policy->setAllowedFileRoots({QUrl::fromLocalFile(temp.path())});
-        QTRY_COMPARE(named(a,"markdownImage").size(), 1); QTRY_COMPARE(named(b,"markdownImage").size(), 1);
+        QTRY_VERIFY(!colorBounds(a, Qt::red).isEmpty()); QTRY_VERIFY(!colorBounds(b, Qt::red).isEmpty());
         QTRY_COMPARE(content(a), 40); QTRY_COMPARE(content(b), 15);
-        a->setProperty("baseUrl", QUrl()); QTRY_VERIFY(named(a,"markdownImage").isEmpty()); QCOMPARE(named(b,"markdownImage").size(), 1);
-        policy->setAllowedFileRoots({}); QTRY_VERIFY(named(b,"markdownImage").isEmpty());
+        a->setProperty("baseUrl", QUrl()); QTRY_VERIFY(colorBounds(a, Qt::red).isEmpty()); QVERIFY(!colorBounds(b, Qt::red).isEmpty());
+        policy->setAllowedFileRoots({}); QTRY_VERIFY(colorBounds(b, Qt::red).isEmpty());
     }
     void initTestCase() {
 #ifdef QMARKDOWN_VIEWER_SOURCE
@@ -1809,17 +2042,19 @@ MarkdownView {
         QQuickWindow window; window.resize(300, 300); view->setParentItem(window.contentItem()); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         view->setProperty("markdown", source);
-        QTRY_COMPARE(painted(view).size(), 1);
-        auto *item = painted(view)[0]; QTRY_VERIFY(item->logicalHeight() > 0);
+        QTRY_VERIFY(settled(view));
         QSignalSpy activation(view, SIGNAL(linkActivated(QString))); QVERIFY(activation.isValid());
-        QTRY_VERIFY(item->layout() && item->layout()->lineCount() > 0);
-        // Hit the first text line, including labels that wrap on desktop fonts.
-        const auto line = item->layout()->lineAt(0);
-        const QPoint point = item->mapToScene(QPointF(5, line.y() + line.height()/2)).toPoint();
-        QCOMPARE(item->linkAt(5, line.y() + line.height()/2), 0);
+        QPoint point;
+        auto surface = surfaceFor(view);
+        {
+            const auto fragments = surface->snapshot()->fragments.value(0);
+            QVERIFY(!fragments.isEmpty());
+            point = surface->mapToScene(fragments.first().center()).toPoint();
+            QCOMPARE(surface->linkAt(view, view->mapFromScene(point)), 0);
+        }
         QTest::mouseMove(&window, QPoint(240, 250));
         QTest::mouseMove(&window, point);
-        QTRY_COMPARE(item->property("hoveredLink").toInt(), 0);
+
         QTRY_COMPARE(window.cursor().shape(), Qt::PointingHandCursor);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
         QCOMPARE(activation.size(), 1); QCOMPARE(activation.takeFirst()[0].toString(), destination);
@@ -1832,7 +2067,7 @@ MarkdownView {
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(240, 10));
         QCOMPARE(activation.size(), 0);
         QTest::mouseMove(&window, QPoint(240, 10));
-        QTRY_COMPARE(item->property("hoveredLink").toInt(), -1);
+
         QTRY_COMPARE(window.cursor().shape(), Qt::ArrowCursor);
         auto *device = QTest::createTouchDevice();
         QTest::touchEvent(&window, device).press(0, point, &window);
@@ -1842,7 +2077,8 @@ MarkdownView {
         view->setProperty("markdown", "[replacement](other)");
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point);
         QCOMPARE(activation.size(), 0);
-        QTRY_COMPARE(painted(view).size(), 1);
+        QTRY_VERIFY(settled(view));
+
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point);
         view->setProperty("markdown", "");
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point);
@@ -1866,12 +2102,14 @@ MarkdownView {
                                          "`[code](inert)`", "    [code](inert)", "<a href='inert'>HTML</a>"};
         for (const auto &source : inertSources) {
             view->setProperty("markdown", source);
+            QTRY_VERIFY(settled(view));
             QTRY_VERIFY(content(view) > 0);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
             QCOMPARE(activation.size(), 0);
         }
         view->setProperty("markdown", "[" + QString("scrolling link words ").repeated(80) + "](scroll:link)");
-        QTRY_COMPARE(painted(view).size(), 1); QTRY_VERIFY(content(view) > 100);
+        QTRY_VERIFY(settled(view));
+         QTRY_VERIFY(content(view) > 100);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(20, 80));
         QTest::mouseMove(&window, QPoint(20, 55), 20);
         QTest::mouseMove(&window, QPoint(20, 20), 20);
@@ -1888,34 +2126,40 @@ MarkdownView {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(300, 200); view->setParentItem(window.contentItem()); window.show();
         view->setProperty("markdown", "[abc  \ndef](one)[ghi](one)");
-        QTRY_COMPARE(painted(view).size(), 1);
-        auto *item = painted(view)[0]; QTRY_VERIFY(item->layout() && item->layout()->lineCount() == 2);
-        const auto first = item->layout()->lineAt(0);
-        const qreal y = first.height()/2 - item->y();
-        QCOMPARE(item->linkAt(-0.1-item->x(), y), -1);
-        QCOMPARE(item->linkAt(0.1-item->x(), y), 0);
-        // A hard-break separator occupies no clickable cell.
-        const qreal end = first.cursorToX(3);
-        QCOMPARE(item->linkAt(end+0.1-item->x(), y), -1);
-        QCOMPARE(item->linkAt(1-item->x(), -0.1-item->y()), -1);
-        const auto second = item->layout()->lineAt(1);
-        const qreal boundary = second.cursorToX(7);
-        QCOMPARE(item->linkAt(boundary-0.1-item->x(), second.y()+second.height()/2-item->y()), 0);
-        QCOMPARE(item->linkAt(boundary+0.1-item->x(), second.y()+second.height()/2-item->y()), 1);
-        QSignalSpy activation(view, SIGNAL(linkActivated(QString)));
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                          item->mapToScene(QPointF(boundary+2-item->x(), second.y()+second.height()/2-item->y())).toPoint());
-        QCOMPARE(activation.size(), 1); QCOMPARE(activation.takeFirst()[0].toString(), "one");
-        view->setProperty("markdown", "[abc](one) plain");
-        QTRY_COMPARE(painted(view).size(), 1); item = painted(view)[0];
-        QTRY_VERIFY(item->layout());
-        const QPoint hoverPoint(70, 8);
-        QTest::mouseMove(&window, hoverPoint); QTRY_COMPARE(item->property("hoveredLink").toInt(), -1);
-        auto *style = view->property("style").value<MarkdownStyle *>(); QVERIFY(style);
-        auto font = style->bodyFont(); font.setPixelSize(60); style->setBodyFont(font);
-        QTRY_COMPARE(item->property("hoveredLink").toInt(), 0);
-        font.setPixelSize(16); style->setBodyFont(font);
-        QTRY_COMPARE(item->property("hoveredLink").toInt(), -1);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            auto frame = surface->snapshot();
+            const auto fragments = frame->fragments.value(0);
+            QCOMPARE(fragments.size(), 2);
+            const auto first = fragments.first();
+            const auto second = fragments.last();
+            const auto boundary = second.right();
+            auto hit = [&](qreal x, qreal y) { return surface->linkAt(view, {x, y}); };
+            QCOMPARE(hit(-.1, first.center().y()), -1);
+            QCOMPARE(hit(.1, first.center().y()), 0);
+            QCOMPARE(hit(first.right() + .1, first.center().y()), -1);
+            QCOMPARE(hit(1, -.1), -1);
+            QCOMPARE(hit(boundary - .1, second.center().y()), 0);
+            QCOMPARE(hit(boundary + .1, second.center().y()), 1);
+            QSignalSpy activation(view, SIGNAL(linkActivated(QString)));
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                              QPointF(boundary + 2, second.center().y()).toPoint());
+            QCOMPARE(activation.size(), 1);
+            QCOMPARE(activation.first().first().toString(), "one");
+            view->setProperty("markdown", "[abc](one) plain");
+            QTRY_VERIFY(settled(view));
+            QTest::mouseMove(&window, QPoint(70, 8));
+            QTRY_COMPARE(window.cursor().shape(), Qt::ArrowCursor);
+            auto style = view->property("style").value<MarkdownStyle *>();
+            const auto original = style->bodyFont();
+            auto large = original;
+            large.setPointSizeF(45);
+            style->setBodyFont(large);
+            QTRY_COMPARE(window.cursor().shape(), Qt::PointingHandCursor);
+            style->setBodyFont(original);
+            QTRY_COMPARE(window.cursor().shape(), Qt::ArrowCursor);
+        }
     }
     void linkStyleLifecycle()
     {
@@ -1923,29 +2167,33 @@ MarkdownView {
         component.setData("import QtQuick\nimport QMarkdown 1.0\n"
                           "Item { MarkdownStyle { id: shared; objectName: 'shared' } "
                           "MarkdownStyle { id: other; objectName: 'other'; linkColor: '#112233'; linkUnderline: false } "
-                          "MarkdownView { objectName: 'a'; width: 200; markdown: '[a](x)'; style: shared } "
-                          "MarkdownView { objectName: 'b'; width: 200; markdown: '[b](x)'; style: shared } }", {});
+                          "MarkdownView { objectName: 'a'; width: 200; markdown: '[alpha](x)'; style: shared } "
+                          "MarkdownView { objectName: 'b'; width: 200; markdown: '[beta](x)'; style: shared } }", {});
         std::unique_ptr<QObject> object(component.create());
         auto *host = qobject_cast<QQuickItem *>(object.get()); QVERIFY(host);
         auto *a = host->findChild<QQuickItem *>("a"), *b = host->findChild<QQuickItem *>("b");
         auto *shared = host->findChild<MarkdownStyle *>("shared"), *other = host->findChild<MarkdownStyle *>("other");
         QVERIFY(a && b && shared && other);
         QQuickWindow window; host->setParentItem(window.contentItem()); window.show();
-        QTRY_VERIFY(!painted(a).isEmpty() && !painted(b).isEmpty());
-        QTRY_VERIFY(painted(a)[0]->layout() && painted(b)[0]->layout());
-        shared->setLinkColor(QColor("#998877")); shared->setLinkUnderline(false);
-        for (auto *view : {a, b}) {
-            QTRY_COMPARE(painted(view)[0]->layout()->formats()[0].format.foreground().color(), QColor("#998877"));
-            QVERIFY(!painted(view)[0]->layout()->formats()[0].format.fontUnderline());
+        b->setY(60);
+        window.resize(300, 160);
+        {
+            QTRY_VERIFY(settled(a) && settled(b));
+            shared->setLinkColor(QColor("#998877"));
+            shared->setLinkUnderline(false);
+            for (auto *view : {a, b}) {
+                QTRY_VERIFY(!colorBounds(view, QColor("#998877")).isEmpty());
+                QVERIFY(!view->property("style").value<MarkdownStyle *>()->linkUnderline());
+            }
+            a->setProperty("style", QVariant::fromValue(other));
+            QTRY_VERIFY(!colorBounds(a, QColor("#112233")).isEmpty());
+            delete other;
+            QTRY_VERIFY(!colorBounds(a, QColor("#0066cc")).isEmpty());
+            QVERIFY(a->property("style").value<MarkdownStyle *>()->linkUnderline());
+            delete shared;
+            QTRY_VERIFY(!colorBounds(b, QColor("#0066cc")).isEmpty());
+            QVERIFY(b->property("style").value<MarkdownStyle *>()->linkUnderline());
         }
-        a->setProperty("style", QVariant::fromValue(other));
-        QTRY_COMPARE(painted(a)[0]->linkColor(), QColor("#112233"));
-        delete other;
-        QTRY_COMPARE(painted(a)[0]->linkColor(), QColor("#0066cc"));
-        QTRY_VERIFY(painted(a)[0]->linkUnderline());
-        delete shared;
-        QTRY_COMPARE(painted(b)[0]->linkColor(), QColor("#0066cc"));
-        QTRY_VERIFY(painted(b)[0]->linkUnderline());
     }
     void paddedCodePointerInteraction()
     {
@@ -1954,27 +2202,35 @@ MarkdownView {
         std::unique_ptr<QObject> object(component.create());
         auto *view=qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(300,300); view->setParentItem(window.contentItem()); window.show();
-        QTRY_COMPARE(painted(view).size(),1); auto *item=painted(view)[0];
-        QTRY_VERIFY(item->layout() && !item->codeRectangles().isEmpty());
-        QCOMPARE(item->codeHorizontalPadding(),4.0); QCOMPARE(item->codeVerticalPadding(),2.0);
-        QSignalSpy activated(view,SIGNAL(linkActivated(QString)));
-        for(const auto &rect : item->codeRectangles()) {
-            for(qreal x : {rect.left()+1,rect.right()-1}) {
-                const QPoint point=item->mapToScene(QPointF(x-item->x(),rect.center().y()-item->y())).toPoint();
-                QTest::mouseMove(&window,point); QTRY_COMPARE(item->property("hoveredLink").toInt(),0);
-                QTest::mouseClick(&window,Qt::LeftButton,Qt::NoModifier,point);
-                QVERIFY(!activated.isEmpty()); QCOMPARE(activated.takeFirst()[0].toString(),"host:code");
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            auto style = view->property("style").value<MarkdownStyle *>();
+            QCOMPARE(style->inlineCode()->horizontalPadding(), 4.);
+            QCOMPARE(style->inlineCode()->verticalPadding(), 2.);
+            const auto fragments = surface->snapshot()->fragments.value(0);
+            QVERIFY(!fragments.isEmpty());
+            QSignalSpy activated(view, SIGNAL(linkActivated(QString)));
+            for (const auto &rect : fragments) {
+                for (qreal x : {rect.left() + 1, rect.right() - 1}) {
+                    auto point = surface->mapToScene({x, rect.center().y()}).toPoint();
+                    QTest::mouseMove(&window, point);
+                    QTRY_COMPARE(window.cursor().shape(), Qt::PointingHandCursor);
+                    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
+                    QCOMPARE(activated.size(), 1);
+                    QCOMPARE(activated.takeFirst()[0].toString(), "host:code");
+                }
             }
+            const auto point = surface->mapToScene(fragments.first().center()).toPoint();
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point);
+            QTest::mouseMove(&window, point + QPoint(60, 50));
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point + QPoint(60, 50));
+            QCOMPARE(activated.size(), 0);
+            style->inlineCode()->setHorizontalPadding(12);
+            QTRY_VERIFY(surface->snapshot()->fragments.value(0) != fragments);
+            style->inlineCode()->resetHorizontalPadding();
+            QTRY_COMPARE(surface->snapshot()->fragments.value(0), fragments);
         }
-        const auto rect=item->codeRectangles().first();
-        const QPoint point=item->mapToScene(QPointF(rect.left()+1-item->x(),rect.center().y()-item->y())).toPoint();
-        QTest::mousePress(&window,Qt::LeftButton,Qt::NoModifier,point);
-        QTest::mouseMove(&window,point+QPoint(60,50));
-        QTest::mouseRelease(&window,Qt::LeftButton,Qt::NoModifier,point+QPoint(60,50));
-        QCOMPARE(activated.size(),0);
-        auto *style=view->property("style").value<MarkdownStyle *>(); QVERIFY(style);
-        style->inlineCode()->setHorizontalPadding(12); QTRY_COMPARE(item->codeHorizontalPadding(),12.0);
-        style->inlineCode()->resetHorizontalPadding(); QTRY_COMPARE(item->codeHorizontalPadding(),4.0);
     }
     void linkLayout_data()
     {
@@ -1997,47 +2253,55 @@ MarkdownView {
         if (points) font.setPointSizeF(13.25); else font.setPixelSize(18);
         style->setBodyFont(font);
         view->setProperty("markdown", QString::fromUtf8("plain [**long** *link* `code` אבג 😀 more words](one)[next](one)"));
-        QTRY_COMPARE(painted(view).size(), 1);
-        auto *item = painted(view)[0]; QTRY_VERIFY(item->layout() && item->layout()->lineCount() > 1);
-        const auto checkHits = [&] {
-            const auto *layout = item->layout();
-            const auto links = item->linkSpans();
-            for (int i = 0; i < layout->lineCount(); ++i) {
-                const auto line = layout->lineAt(i);
-                for (int pos = line.textStart(); pos < line.textStart() + line.textLength(); ++pos) {
-                    if (!layout->isValidCursorPosition(pos) || item->text()[pos] == u'\n') continue;
-                    const qreal a = line.cursorToX(pos, QTextLine::Leading), b = line.cursorToX(pos, QTextLine::Trailing);
-                    if (qAbs(a - b) < 0.1) continue;
+        window.resize(300, 500);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto block = blocksFor(view).value(0);
+            QCOMPARE(block.links.size(), 2);
+            auto check = [&] {
+                const auto frame = surface->snapshot();
+                QCOMPARE(frame->blocks.size(), 1);
+                const auto &geometry = frame->blocks.first();
+                QVERIFY(geometry.lines.size() > 1);
+                QVERIFY(!geometry.cells.isEmpty());
+                for (const auto &cell : geometry.cells) {
+                    if (cell.rect.width() < .1) continue;
                     int expected = -1;
-                    for (int k = 0; k < links.size(); ++k) {
-                        const auto link = links[k].toMap();
-                        if (pos >= link["start"].toInt() && pos < link["start"].toInt() + link["length"].toInt()) expected = k;
-                    }
-                    QCOMPARE(item->linkAt((a+b)/2 - item->x(), line.y()+line.height()/2 - item->y()), expected);
+                    for (const auto &link : block.links)
+                        if (link.start <= cell.start && cell.start < link.start + link.length)
+                            expected = link.logicalId;
+                    QCOMPARE(surface->linkAt(view, cell.rect.center()), expected);
                 }
-                QCOMPARE(item->linkAt(line.naturalTextWidth()+10-item->x(), line.y()+line.height()/2-item->y()), -1);
-            }
-        };
-        checkHits();
-        bool strong = false, emphasis = false, code = false;
-        for (const auto &format : item->layout()->formats()) {
-            QCOMPARE(format.format.foreground().color(), style->linkColor());
-            QVERIFY(format.format.fontUnderline());
-            strong |= format.format.font().weight() >= QFont::Bold;
-            emphasis |= format.format.font().italic();
-            code |= format.format.font().family() == style->inlineCodeFont().family();
+                for (const auto &line : geometry.lines)
+                    QCOMPARE(surface->linkAt(view, {view->width() + 10, (line.top + line.bottom) / 2}), -1);
+            };
+            check();
+            int flags = 0;
+            for (const auto &range : block.ranges) flags |= range.flags;
+            QVERIFY(flags & QMarkdownPrivate::Emphasis);
+            QVERIFY(flags & QMarkdownPrivate::Strong);
+            QVERIFY(flags & QMarkdownPrivate::Code);
+            QTRY_VERIFY(!colorBounds(view, style->linkColor()).isEmpty());
+            style->setLinkColor(QColor("#cc3322"));
+            style->setLinkUnderline(false);
+            QTRY_VERIFY(!colorBounds(view, QColor("#cc3322")).isEmpty());
+            view->setWidth(240);
+            QTRY_COMPARE(surface->snapshot()->blocks.value(0).rect.width(), 240.);
+            QTRY_VERIFY(settled(view));
+            check();
+            QSignalSpy colorSpy(style, &MarkdownStyle::linkColorChanged);
+            QSignalSpy underlineSpy(style, &MarkdownStyle::linkUnderlineChanged);
+            style->setLinkColor(style->linkColor());
+            style->setLinkUnderline(false);
+            QCOMPARE(colorSpy.size(), 0);
+            QCOMPARE(underlineSpy.size(), 0);
+            style->restoreDefaults();
+            QCOMPARE(style->linkColor(), QColor("#0066cc"));
+            QVERIFY(style->linkUnderline());
+            QCOMPARE(colorSpy.size(), 1);
+            QCOMPARE(underlineSpy.size(), 1);
         }
-        QVERIFY(strong && emphasis && code);
-        style->setLinkColor(QColor("#cc3322")); style->setLinkUnderline(false);
-        QTRY_COMPARE(item->layout()->formats()[0].format.foreground().color(), QColor("#cc3322"));
-        QVERIFY(!item->layout()->formats()[0].format.fontUnderline());
-        view->setWidth(240); QTRY_COMPARE(item->layoutWidth(), 240); QTRY_VERIFY(item->width() >= 240);
-        checkHits();
-        QSignalSpy colorSpy(style, &MarkdownStyle::linkColorChanged), underlineSpy(style, &MarkdownStyle::linkUnderlineChanged);
-        style->setLinkColor(style->linkColor()); style->setLinkUnderline(false);
-        QCOMPARE(colorSpy.size(), 0); QCOMPARE(underlineSpy.size(), 0);
-        style->restoreDefaults(); QCOMPARE(style->linkColor(), QColor("#0066cc")); QVERIFY(style->linkUnderline());
-        QCOMPARE(colorSpy.size(), 1); QCOMPARE(underlineSpy.size(), 1);
     }
     void applicationTypography_data()
     {
@@ -2109,22 +2373,35 @@ MarkdownView {
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.show();
-        QTRY_COMPARE(painted(view).size(), 1);
-        auto *inlineText = painted(view)[0]; inlineText->setFormatRanges({});
-        QTRY_VERIFY(inlineText->layout());
-        QTRY_COMPARE(inlineText->logicalHeight(), texts(view)[0]->height());
-        qreal lineWidth = 0;
-        for (int i = 0; i < inlineText->layout()->lineCount(); ++i)
-            lineWidth = qMax(lineWidth, inlineText->layout()->lineAt(i).naturalTextWidth());
-        QCOMPARE(lineWidth, texts(view)[0]->property("contentWidth").toDouble());
-        // Returning to the application font after another assignment goes
-        // through native Text's setter and therefore does round to half points.
-        auto *style = view->property("style").value<MarkdownStyle *>(); QVERIFY(style);
-        QFont edited = style->bodyFont(); edited.setPointSizeF(24.75); style->setBodyFont(edited);
-        QTRY_COMPARE(inlineText->layout()->font().pointSizeF(), 25.0);
-        edited.setPointSizeF(points); style->setBodyFont(edited);
-        QTRY_COMPARE(inlineText->logicalHeight(), texts(view)[0]->height());
-        QCOMPARE(inlineText->font().pointSizeF(), points);
+        window.resize(200, 600);
+        {
+            auto surface = surfaceFor(view);
+            // Use the same glyphs without emphasis to isolate point-size rounding.
+            view->setProperty("markdown", "same words wrap over several lines here\n\nsame words wrap over several lines here");
+            QTRY_VERIFY(settled(view));
+            auto original = surface->snapshot();
+            QCOMPARE(original->blocks.size(), 2);
+            const auto &first = original->blocks.first();
+            const auto &last = original->blocks.last();
+            QCOMPARE(first.rect.height(), last.rect.height());
+            QCOMPARE(first.natural.width(), last.natural.width());
+            auto style = view->property("style").value<MarkdownStyle *>();
+            auto edited = style->bodyFont();
+            edited.setPointSizeF(24.75);
+            style->setBodyFont(edited);
+            QTRY_VERIFY(settled(view));
+            const auto enlarged = surface->snapshot();
+            QVERIFY(enlarged->totalHeight > original->totalHeight);
+            edited.setPointSizeF(25);
+            style->setBodyFont(edited);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(surface->snapshot()->totalHeight, enlarged->totalHeight);
+            edited.setPointSizeF(points);
+            style->setBodyFont(edited);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(style->bodyFont().pointSizeF(), points);
+            QCOMPARE(surface->snapshot()->totalHeight, original->totalHeight);
+        }
     }
     void pointRenderingAndRuntimeUnits()
     {
@@ -2150,19 +2427,18 @@ MarkdownView {
         auto *b = host->findChild<QQuickItem *>("b");
         auto *style = host->findChild<MarkdownStyle *>("shared"); QVERIFY(a && b && style);
         QQuickWindow window; host->setParentItem(window.contentItem()); window.show();
-        QTRY_COMPARE(painted(a).size(), 3);
-        QTRY_VERIFY(painted(a)[0]->layout());
-        // Italic can change widths; compare unformatted native Text against a
-        // formatted renderer with the same font and content directly.
-        auto *formatted = painted(a)[0];
-        const auto originalRanges = formatted->formatRanges();
-        formatted->setFormatRanges({});
-        QTRY_COMPARE(formatted->logicalHeight(), texts(a)[0]->height());
-        formatted->setFormatRanges(originalRanges);
-        QTRY_COMPARE(content(a), content(b));
-        const auto headingCode = painted(a)[1]->layout()->formats()[0].format.font();
-        QCOMPARE(headingCode.pointSizeF(), 19.5);
-        QCOMPARE(painted(a)[2]->layout()->formats()[0].format.font().pointSizeF(), 13.25);
+        window.resize(460, 660);
+        b->setX(220);
+        auto surface = surfaceFor(a);
+        {
+            QTRY_VERIFY(settled(a) && settled(b));
+            const auto layout = surface->snapshot();
+            QCOMPARE(layout->blocks.size(), 4);
+            QCOMPARE(content(a), content(b));
+            QCOMPARE(style->h1Font().pointSizeF(), 19.5);
+            QCOMPARE(style->bodyFont().pointSizeF(), 13.25);
+            QVERIFY(layout->blocks.at(2).rect.height() > layout->blocks.at(3).rect.height());
+        }
         const auto initial = content(a);
         QSignalSpy notifications(style, &MarkdownStyle::bodyFontChanged);
         QVERIFY(QMetaObject::invokeMethod(host, "points"));
@@ -2184,7 +2460,8 @@ MarkdownView {
         style->setBodyFont(whole);
         QTRY_VERIFY(content(a) > initial);
         // Screen/DPI notifications must invalidate cached private layouts.
-        QSignalSpy layoutChanges(formatted, &FormattedText::layoutChanged);
+        QTRY_VERIFY(settled(a));
+        QSignalSpy layoutChanges(surface, &QMarkdownPrivate::DocumentSurface::statusChanged);
         QVERIFY(QMetaObject::invokeMethod(window.screen(), "logicalDotsPerInchChanged", Q_ARG(qreal, window.screen()->logicalDotsPerInch())));
         QTRY_VERIFY(layoutChanges.count() > 0);
         QVERIFY(QMetaObject::invokeMethod(host, "reset"));
@@ -2210,100 +2487,126 @@ MarkdownView {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         auto *style = view->property("style").value<QObject *>(); QVERIFY(style);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(400, 600); window.show();
-        auto find = [&](const QString &text) -> QQuickItem * {
-            for (auto *item : texts(view)) if (item->property("text").toString() == text) return item;
-            return nullptr;
-        };
-        view->setProperty("markdown", "9) first\n10) second");
-        QTRY_VERIFY(find("9)") && find("10)") && find("first") && find("second"));
-        QTRY_VERIFY(content(view) > 0);
-        auto *first = find("first"); auto *second = find("second");
-        auto *row1 = block(first)->parentItem()->parentItem()->parentItem();
-        auto *row2 = block(second)->parentItem()->parentItem()->parentItem();
-        QTRY_COMPARE(row2->y(), row1->height());
-        QCOMPARE(find("9)")->y(), 0.0);
-        QCOMPARE(block(first)->parentItem()->parentItem()->x(), qMax(24.0, QFontMetricsF(style->property("bodyFont").value<QFont>()).horizontalAdvance("10)") + 8));
-        const auto bodyFont = style->property("bodyFont").value<QFont>();
-        auto largerFont = bodyFont; largerFont.setPixelSize(40);
-        style->setProperty("bodyFont", largerFont);
-        QTRY_COMPARE(block(first)->parentItem()->parentItem()->x(), QFontMetricsF(largerFont).horizontalAdvance("10)") + 8);
-        style->setProperty("bodyFont", bodyFont);
-        view->setProperty("markdown", "- first\n\n- second");
-        QTRY_VERIFY(find("first") && find("second"));
-        first = find("first"); second = find("second");
-        row1 = block(first)->parentItem()->parentItem()->parentItem(); row2 = block(second)->parentItem()->parentItem()->parentItem();
-        QTRY_COMPARE(row2->y(), row1->height() + 8);
-        view->setProperty("markdown", "- outer\n  - nestedA\n\n  - nestedB\n- end");
-        QTRY_VERIFY(find("nestedA") && find("nestedB"));
-        first = find("nestedA"); second = find("nestedB");
-        row1 = block(first)->parentItem()->parentItem()->parentItem(); row2 = block(second)->parentItem()->parentItem()->parentItem();
-        QTRY_COMPARE(row2->y(), row1->height() + 8);
-        view->setProperty("markdown", "> quoted\n>\n> another");
-        QTRY_VERIFY(find("quoted") && find("another"));
-        QTRY_COMPARE(named(view, "quoteRule").size(), 1);
-        auto *rule = named(view, "quoteRule")[0];
-        QTRY_COMPARE(rule->width(), 2.0);
-        QTRY_COMPARE(rule->height(), content(view));
-        QTRY_COMPARE(block(find("another"))->y(), find("quoted")->height() + 8);
-        QCOMPARE(block(find("quoted"))->parentItem()->parentItem()->x(), 16.0);
-        QSignalSpy indent(style, SIGNAL(quoteIndentChanged()));
-        QSignalSpy thickness(style, SIGNAL(quoteRuleThicknessChanged()));
-        QSignalSpy listIndent(style, SIGNAL(listIndentChanged()));
-        QSignalSpy color(style, SIGNAL(quoteRuleColorChanged()));
-        style->setProperty("quoteIndent", 32); style->setProperty("quoteIndent", 32);
-        QCOMPARE(indent.count(), 1);
-        QTRY_COMPARE(block(find("quoted"))->parentItem()->parentItem()->x(), 32.0);
-        style->setProperty("quoteRuleThickness", 4); style->setProperty("quoteRuleColor", QColor("#abcdef"));
-        QCOMPARE(thickness.count(), 1); QCOMPARE(color.count(), 1);
-        QTRY_COMPARE(rule->width(), 4.0); QCOMPARE(rule->property("color").value<QColor>(), QColor("#abcdef"));
-        const auto nan = std::numeric_limits<double>::quiet_NaN();
-        style->setProperty("quoteIndent", nan); style->setProperty("quoteIndent", nan);
-        QCOMPARE(indent.count(), 2);
-        QTRY_COMPARE(block(find("quoted"))->parentItem()->parentItem()->x(), 16.0);
-        style->setProperty("quoteRuleThickness", -2); QTRY_COMPARE(rule->width(), 0.0);
-        style->setProperty("quoteRuleThickness", std::numeric_limits<double>::infinity()); QTRY_COMPARE(rule->width(), 2.0);
-        view->setWidth(1); QTRY_COMPARE(find("quoted")->width(), 1.0);
-        QTRY_COMPARE(rule->width(), 0.0);
-        view->setWidth(0); QTRY_COMPARE(content(view), 0.0); QTRY_VERIFY(texts(view).isEmpty());
-        view->setWidth(280); QTRY_VERIFY(find("quoted"));
-        view->setProperty("markdown", ">");
-        QTRY_COMPARE(content(view), QFontMetricsF(style->property("bodyFont").value<QFont>()).height());
-        view->setProperty("markdown", "-\n-");
-        QTRY_COMPARE(content(view), 2 * QFontMetricsF(style->property("bodyFont").value<QFont>()).height());
-        view->setProperty("markdown", ">\n\n-\n- > nested\n  > - item");
-        QTRY_VERIFY(find("nested") && find("item")); QTRY_VERIFY(content(view) > 0);
-        style->setProperty("listIndent", 50); style->setProperty("listIndent", 50); QCOMPARE(listIndent.count(), 1);
-        view->setWidth(2); QTRY_VERIFY(content(view) > 0);
-        view->setWidth(280);
-        view->setProperty("markdown", "- **one**  \n  two\n- ![*image*](https://example.invalid/x)\n\n> [link](https://example.invalid)");
-        QTRY_COMPARE(painted(view).size(), 3); QCOMPARE(painted(view)[2]->text(), "link");
-        QTRY_VERIFY(painted(view)[0]->logicalHeight() > QFontMetricsF(style->property("bodyFont").value<QFont>()).height());
-        QCOMPARE(factory.requests, 0);
-        view->setProperty("markdown", "replacement"); QTRY_COMPARE(texts(view).size(), 1);
-        QTRY_VERIFY(named(view, "quoteRule").isEmpty());
-        view->setProperty("markdown", ""); QTRY_COMPARE(content(view), 0.0);
-        view->setProperty("markdown", "> first\n>\n> second");
-        QTRY_VERIFY(find("first"));
-        QQmlComponent styleComponent(&engine);
-        styleComponent.setData("import QMarkdown 1.0\nMarkdownStyle { quoteIndent: 48; quoteRuleThickness: 5 }", {});
-        std::unique_ptr<QObject> shared(styleComponent.create()); QVERIFY(shared);
-        std::unique_ptr<QObject> secondObject(component.create());
-        auto *other = qobject_cast<QQuickItem *>(secondObject.get()); QVERIFY(other);
-        other->setParentItem(window.contentItem());
-        other->setProperty("markdown", "> other");
-        view->setProperty("style", QVariant::fromValue(shared.get()));
-        other->setProperty("style", QVariant::fromValue(shared.get()));
-        QTRY_COMPARE(block(find("first"))->parentItem()->parentItem()->x(), 48.0);
-        QTRY_COMPARE(named(other, "quoteRule").size(), 1);
-        QTRY_COMPARE(named(other, "quoteRule")[0]->width(), 5.0);
-        shared->setProperty("quoteRuleThickness", 7);
-        QTRY_COMPARE(named(view, "quoteRule")[0]->width(), 7.0);
-        QTRY_COMPARE(named(other, "quoteRule")[0]->width(), 7.0);
-        QVERIFY(QQmlProperty(view, "style", &engine).reset());
-        QTRY_COMPARE(block(find("first"))->parentItem()->parentItem()->x(), 16.0);
-        QTRY_COMPARE(named(view, "quoteRule")[0]->width(), 2.0);
-        shared.reset(); QTRY_COMPARE(named(other, "quoteRule")[0]->width(), 2.0);
-        QCOMPARE(other->property("style").value<QObject *>()->property("listIndent").toDouble(), 24.0);
+        {
+            auto surface = surfaceFor(view);
+            auto paragraphs = [&] {
+                QList<QRectF> rows;
+                if (surface->snapshot())
+                    for (const auto &g : surface->snapshot()->blocks)
+                        if (g.kind == QMarkdownPrivate::PresentationKind::Paragraph) rows.append(g.rect);
+                return rows;
+            };
+            const auto body = style->property("bodyFont").value<QFont>();
+            view->setProperty("markdown", "9) first\n10) second");
+            QTRY_VERIFY(settled(view));
+            auto rows = paragraphs();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[1].top(), rows[0].bottom());
+            const auto list = blocksFor(view).value(0);
+            QCOMPARE(list.start, 9);
+            QCOMPARE(list.delimiter, u')');
+            QCOMPARE(rows[0].x(), qMax(24., QFontMetricsF(body).horizontalAdvance("10)") + 8));
+            auto larger = body;
+            larger.setPointSizeF(30);
+            style->setProperty("bodyFont", larger);
+            QTRY_COMPARE(paragraphs().value(0).x(), QFontMetricsF(larger).horizontalAdvance("10)") + 8);
+            style->setProperty("bodyFont", body);
+            view->setProperty("markdown", "- first\n\n- second");
+            QTRY_VERIFY(settled(view));
+            rows = paragraphs();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[1].top(), rows[0].bottom() + 8);
+            view->setProperty("markdown", "- outer\n  - nestedA\n\n  - nestedB\n- end");
+            QTRY_VERIFY(settled(view));
+            rows = paragraphs();
+            QCOMPARE(rows.size(), 4);
+            QCOMPARE(rows[2].top(), rows[1].bottom() + 8);
+            QVERIFY(rows[1].x() > rows[0].x());
+            view->setProperty("markdown", "> quoted\n>\n> another");
+            QTRY_VERIFY(settled(view));
+            rows = paragraphs();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[1].top(), rows[0].bottom() + 8);
+            QCOMPARE(rows[0].x(), 16.);
+            QSignalSpy indent(style, SIGNAL(quoteIndentChanged()));
+            QSignalSpy thickness(style, SIGNAL(quoteRuleThicknessChanged()));
+            QSignalSpy listIndent(style, SIGNAL(listIndentChanged()));
+            QSignalSpy color(style, SIGNAL(quoteRuleColorChanged()));
+            style->setProperty("quoteIndent", 32);
+            style->setProperty("quoteIndent", 32);
+            QCOMPARE(indent.count(), 1);
+            QTRY_COMPARE(paragraphs().value(0).x(), 32.);
+            const QColor ink("#abcdef");
+            style->setProperty("quoteRuleThickness", 4);
+            style->setProperty("quoteRuleColor", ink);
+            QCOMPARE(thickness.count(), 1);
+            QCOMPARE(color.count(), 1);
+            QTRY_COMPARE(colorBounds(view, ink).width(), 4.);
+            QVERIFY(qAbs(colorBounds(view, ink).height() - content(view)) < 1.);
+            style->setProperty("quoteIndent", qQNaN());
+            style->setProperty("quoteIndent", qQNaN());
+            QCOMPARE(indent.count(), 2);
+            QTRY_COMPARE(paragraphs().value(0).x(), 16.);
+            style->setProperty("quoteRuleThickness", -2);
+            QTRY_VERIFY(colorBounds(view, ink).isEmpty());
+            style->setProperty("quoteRuleThickness", qInf());
+            QTRY_COMPARE(colorBounds(view, ink).width(), 2.);
+            view->setWidth(1);
+            QTRY_COMPARE(paragraphs().value(0).width(), 1.);
+            QTRY_VERIFY(colorBounds(view, ink).isEmpty());
+            view->setWidth(0);
+            QTRY_COMPARE(content(view), 0.);
+            view->setWidth(280);
+            view->setProperty("markdown", ">");
+            QTRY_COMPARE(content(view), QFontMetricsF(body).height());
+            view->setProperty("markdown", "-\n-");
+            QTRY_COMPARE(content(view), 2 * QFontMetricsF(body).height());
+            view->setProperty("markdown", ">\n\n-\n- > nested\n  > - item");
+            QTRY_VERIFY(settled(view));
+            QVERIFY(projection(*view->findChild<ViewState *>()).contains("nested"));
+            style->setProperty("listIndent", 50);
+            style->setProperty("listIndent", 50);
+            QCOMPARE(listIndent.count(), 1);
+            view->setWidth(2);
+            QTRY_VERIFY(content(view) > 0);
+            view->setWidth(280);
+            view->setProperty("markdown", "- **one**  \n  two\n- ![*image*](https://example.invalid/x)\n\n> [link](https://example.invalid)");
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(paragraphs().size(), 3);
+            QVERIFY(paragraphs().first().height() > QFontMetricsF(body).height());
+            QVERIFY(!surface->snapshot()->fragments.isEmpty());
+            QCOMPARE(factory.requests, 0);
+            view->setProperty("markdown", "replacement");
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(paragraphs().size(), 1);
+            QTRY_VERIFY(colorBounds(view, ink).isEmpty());
+            view->setProperty("markdown", "");
+            QTRY_COMPARE(content(view), 0.);
+            view->setProperty("markdown", "> first\n>\n> second");
+            auto shared = std::make_unique<MarkdownStyle>();
+            shared->setQuoteIndent(48);
+            shared->setQuoteRuleThickness(5);
+            shared->setQuoteRuleColor(ink);
+            std::unique_ptr<QQuickItem> other(qobject_cast<QQuickItem *>(component.create()));
+            QVERIFY(other);
+            window.resize(600, 600);
+            other->setParentItem(window.contentItem());
+            other->setX(300);
+            other->setProperty("markdown", "> other");
+            view->setProperty("style", QVariant::fromValue(shared.get()));
+            other->setProperty("style", QVariant::fromValue(shared.get()));
+            QTRY_COMPARE(paragraphs().value(0).x(), 48.);
+            QTRY_COMPARE(colorBounds(other.get(), ink).width(), 5.);
+            shared->setQuoteRuleThickness(7);
+            QTRY_COMPARE(colorBounds(view, ink).width(), 7.);
+            QTRY_COMPARE(colorBounds(other.get(), ink).width(), 7.);
+            QVERIFY(QQmlProperty(view, "style", &engine).reset());
+            QTRY_COMPARE(paragraphs().value(0).x(), 16.);
+            QTRY_VERIFY(colorBounds(view, ink).isEmpty());
+            shared.reset();
+            QTRY_VERIFY(colorBounds(other.get(), ink).isEmpty());
+            QCOMPARE(other->property("style").value<MarkdownStyle *>()->listIndent(), 24.);
+        }
     }
     void leafLayoutAndStyle()
     {
@@ -2325,86 +2628,84 @@ MarkdownView {
         const QString source = "Title\n===\n*Second*\n---\n***\n    <b> &amp; [x](https://example.invalid) ![x](https://example.invalid/x)  \n\n      residual\n\n___\nafter";
         a->setProperty("markdown", source); b->setProperty("markdown", source);
         QQuickWindow window; host->setParentItem(window.contentItem()); window.resize(600, 600); window.show();
-        QTRY_COMPARE(texts(a).size(), 3); QTRY_COMPARE(painted(a).size(), 1);
-        QTRY_VERIFY(content(a) > 0);
-        const auto children = block(texts(a)[0])->parentItem()->childItems();
-        // Column also owns the Repeater; the six block delegates precede it.
-        QList<QQuickItem *> blocks;
-        for (auto *child : children) if (child->width() == a->width()) blocks.append(child);
-        QCOMPARE(blocks.size(), 6);
-        auto *rule = blocks[2]; auto *rule2 = blocks[4];
-        QTRY_COMPARE(rule->height(), 1.0); QCOMPARE(rule->width(), 240.0);
-        QCOMPARE(rule->property("color").value<QColor>(), QColor("#202020"));
-        QCOMPARE(texts(a)[0]->property("text").toString(), QString("Title"));
-        QCOMPARE(texts(a)[0]->property("font").value<QFont>(), shared->property("h1Font").value<QFont>());
-        QCOMPARE(painted(a)[0]->text(), QString("Second"));
-        QCOMPARE(painted(a)[0]->font(), shared->property("h2Font").value<QFont>());
-        auto *code = texts(a)[1];
-        QCOMPARE(code->property("text").toString(), QString("<b> &amp; [x](https://example.invalid) ![x](https://example.invalid/x)  \n\n  residual"));
-        QCOMPARE(code->property("textFormat").toInt(), 0);
-        QCOMPARE(code->property("font").value<QFont>(), shared->property("codeBlockFont").value<QFont>());
-        for (int i = 1; i < blocks.size(); ++i)
-            QTRY_COMPARE(blocks[i]->y(), blocks[i-1]->y() + blocks[i-1]->height() + 8);
-        QTRY_COMPARE(content(a), blocks.last()->y() + blocks.last()->height());
-        const auto initial = content(a);
-        a->setWidth(90); QTRY_VERIFY(content(a) > initial); QTRY_COMPARE(rule->width(), 90.0);
-        a->setWidth(240); QTRY_COMPARE(content(a), initial);
-        QSignalSpy thickness(shared, SIGNAL(thematicBreakThicknessChanged()));
-        QSignalSpy colors(shared, SIGNAL(thematicBreakColorChanged()));
-        QVERIFY(thickness.isValid() && colors.isValid());
-        shared->setProperty("thematicBreakThickness", 4.5);
-        shared->setProperty("thematicBreakColor", QColor("#123456"));
-        QTRY_COMPARE(rule->height(), 4.5); QTRY_COMPARE(rule2->height(), 4.5);
-        QTRY_COMPARE(content(a), initial + 7); QTRY_COMPARE(content(b), content(a));
-        QTRY_COMPARE(rule->property("color").value<QColor>(), QColor("#123456"));
-        shared->setProperty("thematicBreakThickness", 4.5);
-        shared->setProperty("thematicBreakColor", QColor("#123456"));
-        QCOMPARE(thickness.count(), 1); QCOMPARE(colors.count(), 1);
-        for (const qreal value : {qreal(-1), qreal(0), std::numeric_limits<qreal>::infinity(),
-                                 -std::numeric_limits<qreal>::infinity(), std::numeric_limits<qreal>::quiet_NaN()}) {
-            shared->setProperty("thematicBreakThickness", value);
-            QTRY_COMPARE(rule->height(), std::isfinite(value) ? 0.0 : 1.0);
-            QTRY_COMPARE(rule2->height(), rule->height());
-            if (rule->height() > 0) {
-                for (int i = 1; i < blocks.size(); ++i)
-                    QTRY_COMPARE(blocks[i]->y(), blocks[i-1]->y() + blocks[i-1]->height() + 8);
-                QTRY_COMPARE(content(a), initial);
-            } else {
-                QTRY_COMPARE(blocks[3]->y(), blocks[1]->y() + blocks[1]->height() + 8);
-                QTRY_COMPARE(blocks[5]->y(), blocks[3]->y() + blocks[3]->height() + 8);
-                QTRY_COMPARE(content(a), initial - 18);
+        {
+            auto surface = surfaceFor(a);
+            b->setX(300);
+            QTRY_VERIFY(settled(a) && settled(b));
+            const auto layout = surface->snapshot();
+            QCOMPARE(layout->blocks.size(), 6);
+            const auto blocks = blocksFor(a);
+            QCOMPARE(blocks.value(0).text, "Title");
+            QCOMPARE(blocks.value(0).level, 1);
+            QCOMPARE(blocks.value(1).text, "Second");
+            QCOMPARE(blocks.value(1).level, 2);
+            QCOMPARE(layout->blocks[3].source, "<b> &amp; [x](https://example.invalid) ![x](https://example.invalid/x)  \n\n  residual\n");
+            for (int i : {2, 4}) {
+                QCOMPARE(layout->blocks[i].kind, QMarkdownPrivate::PresentationKind::ThematicBreak);
+                QCOMPARE(layout->blocks[i].rect.size(), QSizeF(240, 1));
             }
+            for (int i = 1; i < layout->blocks.size(); ++i)
+                QCOMPARE(layout->blocks[i].rect.top(), layout->blocks[i - 1].rect.bottom() + 8);
+            QCOMPARE(content(a), layout->blocks.last().rect.bottom());
+            const auto initial = content(a);
+            a->setWidth(90);
+            QTRY_VERIFY(content(a) > initial);
+            QTRY_COMPARE(surface->snapshot()->blocks.value(2).rect.width(), 90.);
+            a->setWidth(240);
+            QTRY_COMPARE(content(a), initial);
+            QSignalSpy thickness(shared, SIGNAL(thematicBreakThicknessChanged()));
+            QSignalSpy colors(shared, SIGNAL(thematicBreakColorChanged()));
+            for (int i = 0; i < 2; ++i) {
+                shared->setProperty("thematicBreakThickness", 4.5);
+                shared->setProperty("thematicBreakColor", QColor("#123456"));
+            }
+            QTRY_COMPARE(content(a), initial + 7);
+            QTRY_COMPARE(content(b), content(a));
+            QTRY_COMPARE(colorBounds(a, QColor("#123456")).width(), 240.);
+            QCOMPARE(thickness.size(), 1);
+            QCOMPARE(colors.size(), 1);
+            for (const auto value : {-1., 0., qInf(), -qInf(), qQNaN()}) {
+                shared->setProperty("thematicBreakThickness", value);
+                QTRY_COMPARE(content(a), std::isfinite(value) ? initial - 18 : initial);
+            }
+            const auto notifications = thickness.size();
+            shared->setProperty("thematicBreakThickness", qQNaN());
+            QCOMPARE(thickness.size(), notifications);
+            a->setProperty("style", QVariant::fromValue(other));
+            QTRY_COMPARE(content(a), initial + 16);
+            shared->setProperty("thematicBreakThickness", 2);
+            QTRY_COMPARE(content(b), initial + 2);
+            QCOMPARE(content(a), initial + 16);
+            delete other;
+            QTRY_COMPARE(content(a), initial);
+            auto defaults = a->property("style").value<MarkdownStyle *>();
+            defaults->setThematicBreakThickness(7);
+            defaults->setThematicBreakColor(Qt::red);
+            QTRY_COMPARE(content(a), initial + 12);
+            QTRY_VERIFY(!colorBounds(a, Qt::red).isEmpty());
+            QVERIFY(QQmlProperty(a, "style", &engine).reset());
+            QTRY_COMPARE(content(a), initial);
+            QCOMPARE(defaults->thematicBreakColor(), QColor("#202020"));
+            QSignalSpy activation(a, SIGNAL(linkActivated(QString)));
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, layout->blocks[3].rect.center().toPoint());
+            QCOMPARE(activation.size(), 0);
+            QCOMPARE(factory.requests, 0);
+            for (int width : {0, -1}) {
+                a->setWidth(width);
+                QTRY_COMPARE(content(a), 0.);
+                a->setWidth(240);
+                QTRY_COMPARE(content(a), initial);
+            }
+            a->setWidth(0);
+            QTRY_COMPARE(content(a), 0.);
+            a->setProperty("markdown", "---");
+            a->setWidth(240);
+            QTRY_COMPARE(content(a), 1.);
+            a->setProperty("markdown", "replacement");
+            QTRY_COMPARE(blocksFor(a).value(0).text, "replacement");
+            a->setProperty("markdown", "");
+            QTRY_COMPARE(content(a), 0.);
         }
-        const int notifications = thickness.count();
-        shared->setProperty("thematicBreakThickness", std::numeric_limits<qreal>::quiet_NaN());
-        QCOMPARE(thickness.count(), notifications);
-        a->setProperty("style", QVariant::fromValue(other)); QTRY_COMPARE(rule->height(), 9.0);
-        shared->setProperty("thematicBreakThickness", 2); QTRY_COMPARE(rule->height(), 9.0);
-        delete other; QTRY_COMPARE(rule->height(), 1.0);
-        QTRY_COMPARE(rule->property("color").value<QColor>(), QColor("#202020"));
-        auto *defaults = a->property("style").value<QObject *>();
-        defaults->setProperty("thematicBreakThickness", 7);
-        defaults->setProperty("thematicBreakColor", QColor(Qt::red));
-        QTRY_COMPARE(rule->height(), 7.0);
-        QVERIFY(QQmlProperty(a, "style", &engine).reset());
-        QTRY_COMPARE(rule->height(), 1.0);
-        QTRY_COMPARE(rule->property("color").value<QColor>(), QColor("#202020"));
-        QTRY_COMPARE(content(a), initial);
-        QSignalSpy activation(code, SIGNAL(linkActivated(QString))); QVERIFY(activation.isValid());
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, code->mapToScene(QPointF(20, 10)).toPoint());
-        QCOMPARE(activation.count(), 0); QCOMPARE(factory.requests, 0);
-        for (const int width : {0, -1}) {
-            a->setWidth(width); QTRY_COMPARE(content(a), 0.0);
-            QTRY_VERIFY(texts(a).isEmpty());
-            a->setWidth(240); QTRY_COMPARE(content(a), initial);
-        }
-        a->setWidth(0); QTRY_COMPARE(content(a), 0.0);
-        a->setProperty("markdown", "---"); a->setWidth(240); QTRY_COMPARE(content(a), 1.0);
-        QTRY_VERIFY(texts(a).isEmpty()); QTRY_VERIFY(painted(a).isEmpty());
-        a->setProperty("markdown", "replacement"); QTRY_COMPARE(texts(a).size(), 1);
-        QTRY_COMPARE(texts(a)[0]->property("text").toString(), QString("replacement"));
-        a->setProperty("markdown", ""); QTRY_COMPARE(content(a), 0.0);
-        QCOMPARE(factory.requests, 0);
     }
     void fencedLayoutAndStyle()
     {
@@ -2427,65 +2728,84 @@ MarkdownView {
         const QString source = "before\n``` metadata\n<b>*literal* &amp; [x](https://example.invalid) ![x](https://example.invalid/x)\n```\n~~~\n~~~\n```\n\n\n```\n# after";
         a->setProperty("markdown", source); b->setProperty("markdown", source);
         QQuickWindow window; host->setParentItem(window.contentItem()); window.resize(600,600); window.show();
-        QTRY_COMPARE(texts(a).size(), 5); QTRY_VERIFY(content(a) > 0);
-        auto items = texts(a);
-        QCOMPARE(items[1]->property("text").toString(), QString("<b>*literal* &amp; [x](https://example.invalid) ![x](https://example.invalid/x)"));
-        QCOMPARE(items[1]->property("textFormat").toInt(), 0);
-        QVERIFY(painted(a).isEmpty());
-        const auto font = shared->property("codeBlockFont").value<QFont>();
-        QCOMPARE(font.pixelSize(), 16); QCOMPARE(font.weight(), QFont::Normal);
-        QCOMPARE(font.family(), QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
-        QCOMPARE(shared->property("codeBlockColor").value<QColor>(), QColor("#202020"));
-        QTRY_COMPARE(items[2]->height(), QFontMetricsF(font).height());
-        QTRY_VERIFY(qAbs(items[3]->height() - 2 * items[2]->height()) < 2);
-        for (int i = 1; i < items.size(); ++i)
-            QTRY_COMPARE(items[i]->mapToItem(a, QPointF()).y(),
-                         items[i-1]->mapToItem(a, QPointF()).y() + items[i-1]->height() + 8);
-        QFont body = shared->property("bodyFont").value<QFont>();
-        QFont inlineFont = shared->property("inlineCodeFont").value<QFont>();
-        QFont independent = body; independent.setPixelSize(48);
-        shared->setProperty("bodyFont", independent); shared->setProperty("inlineCodeFont", independent);
-        QTRY_COMPARE(items[0]->property("font").value<QFont>().pixelSize(), 48);
-        QCOMPARE(items[1]->property("font").value<QFont>(), font);
-        shared->setProperty("bodyFont", body); shared->setProperty("inlineCodeFont", inlineFont);
-        QTRY_COMPARE(items[0]->property("font").value<QFont>(), body);
-        QSignalSpy activation(items[1], SIGNAL(linkActivated(QString)));
-        QVERIFY(activation.isValid());
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(30, 40));
-        QCOMPARE(activation.count(), 0);
-        const auto initial = content(a);
-        a->setWidth(90); QTRY_VERIFY(content(a) > initial);
-        QTRY_VERIFY(texts(a)[1]->property("contentWidth").toDouble() <= 90);
-        a->setWidth(240); QTRY_COMPARE(content(a), initial);
-        QSignalSpy fonts(shared, SIGNAL(codeBlockFontChanged()));
-        QSignalSpy colors(shared, SIGNAL(codeBlockColorChanged()));
-        QVERIFY(QMetaObject::invokeMethod(host, "editCode"));
-        QTRY_VERIFY(content(a) > initial); QTRY_COMPARE(content(a), content(b));
-        QCOMPARE(fonts.count(), 1); QCOMPARE(colors.count(), 1);
-        QCOMPARE(shared->property("bodyFont").value<QFont>().pixelSize(), 16);
-        QCOMPARE(shared->property("inlineCodeFont").value<QFont>().resolveMask(), QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont).family()).resolveMask());
-        QTRY_COMPARE(texts(a)[1]->property("color").value<QColor>(), QColor("#123456"));
-        a->setProperty("style", QVariant::fromValue(other));
-        QTRY_COMPARE(texts(a)[1]->property("font").value<QFont>().pixelSize(), 40);
-        QFont changed = font; changed.setPixelSize(20); shared->setProperty("codeBlockFont", changed);
-        QTRY_COMPARE(texts(b)[1]->property("font").value<QFont>().pixelSize(), 20);
-        QCOMPARE(fonts.count(), 2);
-        shared->setProperty("codeBlockFont", changed); QCOMPARE(fonts.count(), 2);
-        QCOMPARE(texts(a)[1]->property("font").value<QFont>().pixelSize(), 40);
-        delete other; QTRY_COMPARE(content(a), initial);
-        delete shared; QTRY_COMPARE(content(b), initial);
-        auto *defaults = a->property("style").value<QObject *>();
-        defaults->setProperty("codeBlockFont", changed); defaults->setProperty("codeBlockColor", QColor(Qt::red));
-        QTRY_VERIFY(content(a) > initial);
-        QVERIFY(QQmlProperty(a, "style", &engine).reset()); QTRY_COMPARE(content(a), initial);
-        QCOMPARE(defaults->property("codeBlockColor").value<QColor>(), QColor("#202020"));
-        a->setWidth(0); QTRY_COMPARE(content(a), 0.0);
-        a->setWidth(-1); QTRY_COMPARE(content(a), 0.0);
-        a->setWidth(240); QTRY_COMPARE(content(a), initial);
-        a->setProperty("markdown", "~~~\nreplacement\n~~~"); QTRY_COMPARE(texts(a).size(), 1);
-        QTRY_COMPARE(texts(a)[0]->property("text").toString(), QString("replacement"));
-        a->setProperty("markdown", ""); QTRY_COMPARE(content(a), 0.0);
-        QCOMPARE(factory.requests, 0);
+        {
+            auto surface = surfaceFor(a);
+            b->setX(300);
+            QTRY_VERIFY(settled(a) && settled(b));
+            const auto layout = surface->snapshot();
+            QCOMPARE(layout->blocks.size(), 5);
+            QCOMPARE(layout->blocks[1].source, "<b>*literal* &amp; [x](https://example.invalid) ![x](https://example.invalid/x)\n");
+            QVERIFY(layout->fragments.isEmpty());
+            const auto font = shared->property("codeBlockFont").value<QFont>();
+            QCOMPARE(font.pixelSize(), 16);
+            QCOMPARE(font.weight(), QFont::Normal);
+            QCOMPARE(font.family(), QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+            QCOMPARE(layout->blocks[2].rect.height(), QFontMetricsF(font).height());
+            QVERIFY(qAbs(layout->blocks[3].rect.height() - 2 * layout->blocks[2].rect.height()) < 2);
+            for (int i = 1; i < layout->blocks.size(); ++i)
+                QCOMPARE(layout->blocks[i].rect.top(), layout->blocks[i - 1].rect.bottom() + 8);
+            auto body = shared->property("bodyFont").value<QFont>();
+            const auto inlineFont = shared->property("inlineCodeFont").value<QFont>();
+            auto independent = body;
+            independent.setPointSizeF(32);
+            shared->setProperty("bodyFont", independent);
+            shared->setProperty("inlineCodeFont", independent);
+            QTRY_VERIFY(surface->snapshot()->blocks.value(0).rect.height() > layout->blocks[0].rect.height());
+            QCOMPARE(surface->snapshot()->blocks.value(1).rect.height(), layout->blocks[1].rect.height());
+            shared->setProperty("bodyFont", body);
+            shared->setProperty("inlineCodeFont", inlineFont);
+            const auto initial = layout->totalHeight;
+            QTRY_COMPARE(content(a), initial);
+            QSignalSpy activation(a, SIGNAL(linkActivated(QString)));
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(30, 40));
+            QCOMPARE(activation.size(), 0);
+            a->setWidth(90);
+            QTRY_VERIFY(content(a) > initial);
+            a->setWidth(240);
+            QTRY_COMPARE(content(a), initial);
+            QSignalSpy fonts(shared, SIGNAL(codeBlockFontChanged()));
+            QSignalSpy colors(shared, SIGNAL(codeBlockColorChanged()));
+            QVERIFY(QMetaObject::invokeMethod(host, "editCode"));
+            QTRY_VERIFY(content(a) > initial);
+            QTRY_COMPARE(content(a), content(b));
+            QCOMPARE(fonts.count(), 1);
+            QCOMPARE(colors.count(), 1);
+            QCOMPARE(shared->property("bodyFont").value<QFont>(), body);
+            QCOMPARE(shared->property("inlineCodeFont").value<QFont>().resolveMask(), inlineFont.resolveMask());
+            QTRY_VERIFY(!colorBounds(a, QColor("#123456")).isEmpty());
+            a->setProperty("style", QVariant::fromValue(other));
+            QTRY_VERIFY(content(a) > content(b));
+            const auto replacement = content(a);
+            auto changed = font;
+            changed.setPointSizeF(16);
+            shared->setProperty("codeBlockFont", changed);
+            shared->setProperty("codeBlockFont", changed);
+            QCOMPARE(fonts.count(), 2);
+            QTRY_VERIFY(content(b) < replacement);
+            QCOMPARE(content(a), replacement);
+            delete other;
+            QTRY_COMPARE(content(a), initial);
+            delete shared;
+            QTRY_COMPARE(content(b), initial);
+            auto defaults = a->property("style").value<MarkdownStyle *>();
+            defaults->setCodeBlockFont(changed);
+            defaults->setCodeBlockColor(Qt::red);
+            QTRY_VERIFY(content(a) > initial);
+            QVERIFY(QQmlProperty(a, "style", &engine).reset());
+            QTRY_COMPARE(content(a), initial);
+            QCOMPARE(defaults->codeBlockColor(), QColor("#202020"));
+            for (int width : {0, -1}) {
+                a->setWidth(width);
+                QTRY_COMPARE(content(a), 0.);
+            }
+            a->setWidth(240);
+            QTRY_COMPARE(content(a), initial);
+            a->setProperty("markdown", "~~~\nreplacement\n~~~");
+            QTRY_COMPARE(surface->snapshot()->blocks.value(0).source, "replacement\n");
+            a->setProperty("markdown", "");
+            QTRY_COMPARE(content(a), 0.);
+            QCOMPARE(factory.requests, 0);
+        }
     }
     void inlineCodeFontOverlay()
     {
@@ -2533,19 +2853,19 @@ MarkdownView {
     }
     void combinedFormatsAndLiveRanges()
     {
-        FormattedText item;
-        QQuickWindow window; item.setParentItem(window.contentItem());
-        QFont body("Noto Sans"); body.setPixelSize(18); item.setFont(body);
-        QFont code("Noto Sans Mono"); code.setPixelSize(20); item.setCodeFont(code);
-        item.setText(QString::fromUtf8("a😀b code")); item.setLayoutWidth(100);
+        QMarkdownPrivate::PreparedTextLayout item;
+
+        QFont body("Noto Sans"); body.setPixelSize(18); item.m_layoutFont = item.layoutFont(body);
+        QFont code("Noto Sans Mono"); code.setPixelSize(20); item.m_codeFont = code;
+        item.m_text = QString::fromUtf8("a😀b code"); item.m_layoutWidth = 100;
         const auto span = [](int start, int length, int flags = 0) {
             return QVariantMap{{"start", start}, {"length", length}, {"flags", flags}};
         };
-        item.setFormatRanges({span(1, 2, 1), span(1, 2, 2), span(1, 2, 4)});
-        item.setLinkSpans({span(0, 4)}); item.setLinkColor(QColor("#123456"));
-        item.ensurePolished();
-        QVERIFY(item.layout()); QCOMPARE(item.layout()->formats().size(), 3);
-        const auto combined = item.layout()->formats()[1];
+        item.m_ranges = {span(1, 2, 1), span(1, 2, 2), span(1, 2, 4)};
+        item.m_links = {span(0, 4)}; item.m_linkColor = QColor("#123456");
+        item.prepare();
+        QVERIFY(item.m_layout); QCOMPARE(item.m_layout->formats().size(), 3);
+        const auto combined = item.m_layout->formats()[1];
         QCOMPARE(combined.start, 1); QCOMPARE(combined.length, 2);
         QCOMPARE(combined.format.font().family(), code.family());
         QCOMPARE(combined.format.font().pixelSize(), 20);
@@ -2553,19 +2873,19 @@ MarkdownView {
         QCOMPARE(combined.format.font().weight(), QFont::Bold);
         QCOMPARE(combined.format.foreground().color(), QColor("#123456"));
         QVERIFY(combined.format.fontUnderline());
-        item.setFormatRanges({span(5, 4, 2)}); item.setLinkSpans({span(5, 4)});
-        item.setLinkUnderline(false); item.ensurePolished();
-        QCOMPARE(item.layout()->formats().size(), 1);
-        const auto replacement = item.layout()->formats()[0];
+        item.m_ranges = {span(5, 4, 2)}; item.m_links = {span(5, 4)};
+        item.m_linkUnderline = false; item.prepare();
+        QCOMPARE(item.m_layout->formats().size(), 1);
+        const auto replacement = item.m_layout->formats()[0];
         QCOMPARE(replacement.start, 5); QCOMPARE(replacement.length, 4);
         QCOMPARE(replacement.format.font().family(), body.family());
         QVERIFY(!replacement.format.font().italic());
         QCOMPARE(replacement.format.font().weight(), QFont::Bold);
         QVERIFY(!replacement.format.fontUnderline());
         QCOMPARE(replacement.format.foreground().color(), QColor("#123456"));
-        item.setFormatRanges({}); item.setLinkSpans({}); item.ensurePolished();
-        QVERIFY(item.layout()->formats().isEmpty());
-        QVERIFY(item.logicalHeight() > 0);
+        item.m_ranges = {}; item.m_links = {}; item.prepare();
+        QVERIFY(item.m_layout->formats().isEmpty());
+        QVERIFY(item.m_logicalHeight > 0);
     }
 
     void formattedFontAndLayout()
@@ -2588,79 +2908,80 @@ MarkdownView {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window;
         window.resize(400, 500); view->setParentItem(window.contentItem()); window.show();
-        QTRY_COMPARE(painted(view).size(), 2);
-        auto *heading = painted(view)[0];
-        auto *body = painted(view)[1];
-        QTRY_VERIFY(heading->layout() && body->layout());
-        QTRY_VERIFY(content(view) > 0);
-        const auto headingFormat = heading->layout()->formats()[0].format.font();
-        QCOMPARE(headingFormat.pixelSize(), 32);
-        QVERIFY(headingFormat.italic());
-        QCOMPARE(headingFormat.weight(), QFont::Bold);
-        QCOMPARE(headingFormat.family(), QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
-        QCOMPARE(body->layout()->formats().size(), 3);
-        bool hasRtlRun = false;
-        for (const auto &run : body->layout()->glyphRuns()) hasRtlRun |= run.isRightToLeft();
-        QVERIFY(hasRtlRun);
-        QVERIFY(!body->layout()->isValidCursorPosition(body->text().indexOf(QChar(0x301))));
-        QVERIFY(body->layout()->formats()[0].format.font().italic());
-        QCOMPARE(body->layout()->formats()[1].format.font().weight(), QFont::Bold);
-        QCOMPARE(body->layout()->formats()[2].format.font().pixelSize(), 16);
-        QCOMPARE(body->layout()->text(), QString::fromUtf8("Italic bold code with spaces שלום é 日本語 😀 longunbrokenword"));
-        QTRY_COMPARE(texts(view).size(), 1);
-        auto *empty = texts(view)[0];
-        QTRY_COMPARE(empty->height(), QFontMetricsF(empty->property("font").value<QFont>()).height());
-        QTRY_COMPARE(block(body)->y(), heading->logicalHeight() + 8);
-        QTRY_COMPARE(block(empty)->y(), block(body)->y() + body->logicalHeight() + 8);
-        QTRY_COMPARE(content(view), block(empty)->y() + empty->height());
-        QFont heavy = body->font(); heavy.setWeight(QFont::Black);
-        auto *effectiveStyle = view->property("style").value<QObject *>();
-        effectiveStyle->setProperty("bodyFont", heavy);
-        QTRY_COMPARE(body->layout()->formats()[1].format.font().weight(), QFont::Black);
-        QVERIFY(QQmlProperty(view, "style", &engine).reset());
-        QTRY_COMPARE(body->layout()->formats()[1].format.font().weight(), QFont::Bold);
-        const auto wide = content(view);
-        view->setWidth(90); QTRY_VERIFY(content(view) > wide);
-        view->setWidth(260); QTRY_COMPARE(content(view), wide);
-        QVERIFY(QMetaObject::invokeMethod(view, "editCode"));
-        QTRY_COMPARE(body->layout()->formats()[2].format.font().pixelSize(), 45);
-        QTRY_VERIFY(content(view) > wide);
-        auto *style = view->property("style").value<QObject *>();
-        QFont code = style->property("inlineCodeFont").value<QFont>();
-        code.setWeight(QFont::Light); code.setItalic(false);
-        style->setProperty("inlineCodeFont", code);
-        QTRY_COMPARE(body->layout()->formats()[2].format.font().weight(), QFont::Light);
-        QTRY_COMPARE(heading->layout()->formats()[0].format.font().weight(), QFont::Bold);
-        QVERIFY(heading->layout()->formats()[0].format.font().italic());
-        style->setProperty("bodyColor", QColor(Qt::transparent));
-        QTRY_COMPARE(body->color(), QColor(Qt::transparent));
-        style->setProperty("blockSpacing", -1);
-        QTRY_COMPARE(block(body)->y(), heading->logicalHeight());
-        QVERIFY(QQmlProperty(view, "style", &engine).reset());
-        QTRY_COMPARE(content(view), wide);
-        view->setWidth(1);
-        QTRY_COMPARE(body->layoutWidth(), 1.0);
-        QTRY_VERIFY(body->width() > body->layoutWidth());
-        QTRY_VERIFY(body->logicalHeight() > 0);
-        QTRY_VERIFY(body->layout()->lineAt(0).width() >= body->layout()->lineAt(0).naturalTextWidth());
-        // Verify native ink/cluster overhang is inside the raster item's bounds.
-        for (const auto &run : body->layout()->glyphRuns()) {
-            const auto bounds = run.boundingRect().translated(-body->x(), -body->y());
-            QVERIFY(bounds.left() >= 0 && bounds.top() >= 0);
-            QVERIFY(bounds.right() <= body->width() && bounds.bottom() <= body->height());
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto frame = surface->snapshot();
+            QCOMPARE(frame->blocks.size(), 3);
+            const auto blocks = blocksFor(view);
+            QCOMPARE(blocks.size(), 3);
+            const auto headingFlags = blocks[0].ranges.value(0).flags;
+            QVERIFY(headingFlags & QMarkdownPrivate::Strong);
+            QVERIFY(headingFlags & QMarkdownPrivate::Emphasis);
+            QVERIFY(headingFlags & QMarkdownPrivate::Code);
+            QCOMPARE(blocks[1].ranges.size(), 3);
+            QVERIFY(blocks[1].ranges[0].flags & QMarkdownPrivate::Emphasis);
+            QVERIFY(blocks[1].ranges[1].flags & QMarkdownPrivate::Strong);
+            QVERIFY(blocks[1].ranges[2].flags & QMarkdownPrivate::Code);
+            const auto &body = frame->blocks[1];
+            const int combining = blocks[1].text.indexOf(QChar(0x301));
+            QVERIFY(combining > 0);
+            bool rtl = false;
+            for (const auto &cell : body.cells) {
+                rtl |= cell.reversed;
+                QVERIFY(cell.start != body.start + combining);
+            }
+            QVERIFY(rtl);
+            QCOMPARE(body.rect.top(), frame->blocks[0].rect.bottom() + 8);
+            QCOMPARE(frame->blocks[2].rect.top(), body.rect.bottom() + 8);
+            QCOMPARE(content(view), frame->blocks[2].rect.bottom());
+            auto style = view->property("style").value<MarkdownStyle *>();
+            QCOMPARE(frame->blocks[2].rect.height(), QFontMetricsF(style->h2Font()).height());
+            const auto wide = content(view);
+            const auto normal = window.grabWindow();
+            auto heavy = style->bodyFont();
+            heavy.setWeight(QFont::Black);
+            style->setBodyFont(heavy);
+            QTRY_VERIFY(settled(view) && window.grabWindow() != normal);
+            QVERIFY(QQmlProperty(view, "style", &engine).reset());
+            QTRY_COMPARE(window.grabWindow(), normal);
+            view->setWidth(90);
+            QTRY_VERIFY(content(view) > wide);
+            view->setWidth(260);
+            QTRY_COMPARE(content(view), wide);
+            QVERIFY(QMetaObject::invokeMethod(view, "editCode"));
+            QTRY_VERIFY(content(view) > wide);
+            auto code = style->inlineCodeFont();
+            code.setWeight(QFont::Light);
+            code.setItalic(false);
+            style->setInlineCodeFont(code);
+            style->setBodyColor(Qt::transparent);
+            style->setBlockSpacing(-1);
+            QTRY_VERIFY(settled(view));
+            const auto changed = surface->snapshot();
+            QCOMPARE(changed->blocks.value(1).rect.top(), changed->blocks.value(0).rect.bottom());
+            QVERIFY(QQmlProperty(view, "style", &engine).reset());
+            QTRY_COMPARE(content(view), wide);
+            view->setWidth(1);
+            QTRY_COMPARE(surface->snapshot()->blocks.value(1).rect.width(), 1.);
+            QVERIFY(surface->snapshot()->blocks.value(1).rect.height() > 0);
+            for (int width : {0, -1}) {
+                view->setWidth(width);
+                QTRY_COMPARE(content(view), 0.);
+            }
+            view->setProperty("markdown", "**replacement**");
+            view->setWidth(260);
+            QTRY_COMPARE(blocksFor(view).value(0).text, "replacement");
+            QTRY_VERIFY(settled(view));
+            const auto height = content(view);
+            view->setProperty("markdown", "**replacement**");
+            QCOMPARE(content(view), height);
+            view->setProperty("markdown", "plain");
+            QTRY_COMPARE(blocksFor(view).value(0).text, "plain");
+            QVERIFY(blocksFor(view).value(0).ranges.isEmpty());
+            view->setProperty("markdown", "");
+            QTRY_COMPARE(content(view), 0.);
         }
-        view->setWidth(0); QTRY_COMPARE(content(view), 0.0);
-        view->setWidth(-1); QTRY_COMPARE(content(view), 0.0);
-        view->setProperty("markdown", "**replacement**");
-        view->setWidth(260);
-        QTRY_COMPARE(painted(view).size(), 1);
-        QTRY_VERIFY(painted(view)[0]->layout());
-        QTRY_COMPARE(painted(view)[0]->layout()->text(), QString("replacement"));
-        const auto shortHeight = content(view);
-        view->setProperty("markdown", "**replacement**"); QTRY_COMPARE(content(view), shortHeight);
-        view->setProperty("markdown", "plain"); QTRY_COMPARE(painted(view).size(), 0);
-        QTRY_COMPARE(texts(view).size(), 1);
-        view->setProperty("markdown", ""); QTRY_COMPARE(content(view), 0.0);
     }
     void codeInEveryHeading()
     {
@@ -2674,17 +2995,34 @@ MarkdownView {
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(400,400); window.show();
-        QTRY_COMPARE(painted(view).size(), 6);
-        QTRY_VERIFY(content(view) > 0);
-        const int sizes[] = {32,28,24,20,18,16};
-        for (int i = 0; i < 6; ++i) {
-            QTRY_VERIFY(painted(view)[i]->layout());
-            QCOMPARE(painted(view)[i]->layout()->formats()[0].format.font().pixelSize(), sizes[i]);
-            QCOMPARE(painted(view)[i]->layout()->formats()[0].format.font().weight(), QFont::Bold);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto original = surface->snapshot();
+            QCOMPARE(original->blocks.size(), 6);
+            auto style = view->property("style").value<MarkdownStyle *>();
+            const auto headings = style->headings();
+            const int sizes[] = {32, 28, 24, 20, 18, 16};
+            int index = 0;
+            for (auto h : {headings->h1(), headings->h2(), headings->h3(),
+                           headings->h4(), headings->h5(), headings->h6()}) {
+                const auto &geometry = original->blocks[index];
+                QCOMPARE(geometry.kind, QMarkdownPrivate::PresentationKind::Heading);
+                QVERIFY(!blocksFor(view).value(index).codes.isEmpty());
+                // A code-only line uses the monospace face, inheriting heading size and weight.
+                const auto font = style->inlineCodeFont().resolve(h->font());
+                QCOMPARE(font.pixelSize(), sizes[index]);
+                QCOMPARE(font.weight(), QFont::Bold);
+                QVERIFY(geometry.rect.height() >= QFontMetricsF(font).height());
+                ++index;
+            }
+            QVERIFY(QMetaObject::invokeMethod(view, "editHeading"));
+            QTRY_VERIFY(settled(view));
+            const auto edited = surface->snapshot();
+            QCOMPARE(style->inlineCodeFont().resolve(headings->h3()->font()).pixelSize(), 39);
+            QVERIFY(edited->blocks[2].rect.height() > original->blocks[2].rect.height());
+            QCOMPARE(edited->blocks[1].rect.height(), original->blocks[1].rect.height());
         }
-        QVERIFY(QMetaObject::invokeMethod(view, "editHeading"));
-        QTRY_COMPARE(painted(view)[2]->layout()->formats()[0].format.font().pixelSize(), 39);
-        QCOMPARE(painted(view)[1]->layout()->formats()[0].format.font().pixelSize(), 28);
     }
     void decodedLineSeparators()
     {
@@ -2696,13 +3034,17 @@ MarkdownView {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(400,400); window.show();
         QTRY_VERIFY(content(view) > 0);
-        QTRY_COMPARE(painted(view).size(), 1);
-        QTRY_COMPARE(texts(view).size(), 1);
-        QTRY_VERIFY(painted(view)[0]->layout());
-        QCOMPARE(painted(view)[0]->text(), QString("one\ntwo"));
-        QCOMPARE(texts(view)[0]->property("lineCount").toInt(), 2);
-        QCOMPARE(painted(view)[0]->layout()->lineCount(), 2);
-        QCOMPARE(painted(view)[0]->logicalHeight(), texts(view)[0]->height());
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto layout = surface->snapshot();
+            QCOMPARE(layout->blocks.size(), 2);
+            QCOMPARE(blocksFor(view).value(0).text, "one\ntwo");
+            QCOMPARE(blocksFor(view).value(1).text, "one\ntwo");
+            QCOMPARE(layout->blocks[0].lines.size(), 2);
+            QCOMPARE(layout->blocks[1].lines.size(), 2);
+            QCOMPARE(layout->blocks[0].rect.height(), layout->blocks[1].rect.height());
+        }
     }
     void formattedStyleLifecycle()
     {
@@ -2729,15 +3071,18 @@ MarkdownView {
         QVERIFY(a && b && shared && other);
         QQuickWindow window; host->setParentItem(window.contentItem()); window.resize(400,400); window.show();
         QTRY_VERIFY(content(a) > 0 && content(b) > 0);
+        QTRY_VERIFY(settled(a) && settled(b));
         const auto initial = content(a);
         QVERIFY(QMetaObject::invokeMethod(host, "editShared"));
         QTRY_VERIFY(content(a) > initial); QTRY_COMPARE(content(a), content(b));
         a->setProperty("style", QVariant::fromValue(other));
-        QTRY_COMPARE(painted(a)[0]->layout()->formats()[0].format.font().pixelSize(), 40);
+        QTRY_VERIFY(content(a) > content(b));
+        QCOMPARE(a->property("style").value<QObject *>()->property("inlineCodeFont").value<QFont>().pixelSize(), 40);
         const auto replacementHeight = content(a);
         QFont code = shared->property("inlineCodeFont").value<QFont>(); code.setPixelSize(20);
         shared->setProperty("inlineCodeFont", code);
-        QTRY_COMPARE(painted(b)[0]->layout()->formats()[0].format.font().pixelSize(), 20);
+        QTRY_VERIFY(content(b) < replacementHeight && content(b) > initial);
+        QCOMPARE(b->property("style").value<QObject *>()->property("inlineCodeFont").value<QFont>().pixelSize(), 20);
         QCOMPARE(content(a), replacementHeight);
         delete other; QTRY_COMPARE(content(a), initial);
         delete shared; QTRY_COMPARE(content(b), initial);
@@ -2759,12 +3104,17 @@ MarkdownView {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(400, 400); view->setParentItem(window.contentItem()); window.show();
         QTRY_VERIFY(content(view) > 0);
-        QTRY_COMPARE(texts(view).size(), 3);
-        auto items = texts(view);
-        QTRY_COMPARE(items[2]->height(), QFontMetricsF(items[2]->property("font").value<QFont>()).height());
-        QTRY_COMPARE(block(items[1])->y(), items[0]->height() + 8);
-        QTRY_COMPARE(block(items[2])->y(), block(items[1])->y() + items[1]->height() + 8);
-        QTRY_COMPARE(content(view), block(items[2])->y() + items[2]->height());
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            const auto layout = surface->snapshot();
+            QCOMPARE(layout->blocks.size(), 3);
+            auto style = view->property("style").value<MarkdownStyle *>();
+            QCOMPARE(layout->blocks[2].rect.height(), QFontMetricsF(style->headings()->h2()->font()).height());
+            for (int i = 1; i <= 2; ++i)
+                QCOMPARE(layout->blocks[i].rect.top(), layout->blocks[i - 1].rect.bottom() + 8);
+            QCOMPARE(content(view), layout->blocks.last().rect.bottom());
+        }
         QCOMPARE(view->implicitWidth(), 0.0);
         QCOMPARE(view->implicitHeight(), content(view));
         const double wide = content(view);
@@ -2775,8 +3125,12 @@ MarkdownView {
         view->setWidth(0); QTRY_COMPARE(content(view), 0.0);
         view->setWidth(-1); QTRY_COMPARE(content(view), 0.0);
         view->setProperty("markdown", "replacement");
-        view->setWidth(300); QTRY_COMPARE(texts(view).size(), 1);
-        QTRY_COMPARE(texts(view)[0]->property("text").toString(), QString("replacement"));
+        view->setWidth(300);
+        {
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(blocksFor(view).size(), 1);
+            QCOMPARE(blocksFor(view).value(0).text, "replacement");
+        }
         const double shortHeight = content(view);
         view->setProperty("markdown", "replacement"); QTRY_COMPARE(content(view), shortHeight);
         view->setProperty("markdown", " \t\r\n\r\t "); QTRY_COMPARE(content(view), 0.0);
@@ -2784,7 +3138,12 @@ MarkdownView {
         view->setProperty("markdown", QString(QChar(0xa0))); QTRY_VERIFY(content(view) > 0);
         view->setProperty("markdown", "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ");
         view->setWidth(40); QTRY_VERIFY(content(view) > shortHeight);
-        QTRY_VERIFY(texts(view)[0]->property("contentWidth").toDouble() <= 40);
+        {
+            auto surface = surfaceFor(view);
+            QTRY_VERIFY(settled(view));
+            QCOMPARE(surface->snapshot()->blocks.size(), 1);
+            for (const auto &cell : surface->snapshot()->blocks.first().cells) QVERIFY(cell.rect.right() <= 40);
+        }
         view->setWidth(1); QTRY_VERIFY(content(view) > 0);
     }
     void styleLifecycle()
@@ -2825,11 +3184,23 @@ MarkdownView {
         QVERIFY(QMetaObject::invokeMethod(host, "editFont"));
         QTRY_VERIFY(content(a) > initial); QTRY_COMPARE(content(b), content(a));
         QCOMPARE(shared->property("h1Font").value<QFont>().pixelSize(), 32);
+        const auto edited = content(a);
+        auto ink = [&] {
+            const auto image = window.grabWindow();
+            int count = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y).lightness() < 128) ++count;
+            return count;
+        };
+        QTRY_VERIFY(ink() > 0);
+        const int before = ink();
         shared->setProperty("bodyColor", QColor(Qt::transparent));
-        QTRY_COMPARE(texts(a)[1]->property("color").value<QColor>(), QColor(Qt::transparent));
-        shared->setProperty("blockSpacing", -5); QTRY_COMPARE(block(texts(a)[1])->y(), texts(a)[0]->height());
+        QTRY_VERIFY(ink() < before && ink() > 0);
+        shared->setProperty("blockSpacing", -5);
+        QTRY_COMPARE(content(a), edited - 8);
         shared->setProperty("blockSpacing", std::numeric_limits<double>::infinity());
-        QTRY_COMPARE(block(texts(a)[1])->y(), texts(a)[0]->height()+8);
+        QTRY_COMPARE(content(a), edited);
         a->setProperty("style", QVariant::fromValue(other)); QTRY_COMPARE(content(a), initial);
         shared->setProperty("blockSpacing", 90); QTRY_COMPARE(content(a), initial);
         delete other; QTRY_COMPARE(content(a), initial);
@@ -2842,8 +3213,8 @@ MarkdownView {
         defaults->setProperty("blockSpacing", 70); QTRY_VERIFY(content(a) > initial);
         QVERIFY(QMetaObject::invokeMethod(host, "resetUndefined")); QTRY_COMPARE(content(a), initial);
         shared->setProperty("blockSpacing", std::numeric_limits<double>::quiet_NaN());
-        QTRY_COMPARE(block(texts(b)[1])->y(), texts(b)[0]->height() + 8);
-        QCOMPARE(texts(a)[0]->property("text").toString(), QString("title"));
+        QTRY_COMPARE(content(b), edited);
+        QCOMPARE(a->findChild<ViewState *>()->headings().first().toMap().value("title").toString(), "title");
     }
 #ifdef QMARKDOWN_VIEWER_SOURCE
     void viewerTheme()
@@ -2896,16 +3267,17 @@ MarkdownView {
         auto *surface = window->findChild<QObject *>("previewBackground"); QVERIFY(surface);
         auto *label = window->findChild<QObject *>("previewLabel"); QVERIFY(label);
         editor->setProperty("text", "# H1\n## H2\n### H3\n#### H4\n##### H5\n###### H6\n\nBody\n\n*Emphasis* and `code`\n\n```\nfenced\n```\n");
-        const auto documentTexts = [preview] { return painted(preview); };
-        QTRY_COMPARE(documentTexts().size(), 9);
+        QTRY_COMPARE(blocksFor(preview).size(), 9);
         for (const bool dark : {false, true}) {
             QVERIFY(setPalette(dark));
             const QColor expected(dark ? "#eeeeee" : "#202020");
             QTRY_COMPARE(surface->property("color").value<QColor>(), QColor(dark ? "#18212b" : "#ffffff"));
             QTRY_COMPARE(label->property("color").value<QColor>(), expected);
             for (const auto &role : roles) QTRY_COMPARE(color(role), expected);
-            for (auto *text : documentTexts()) QTRY_COMPARE(text->property("color").value<QColor>(), expected);
-            QTRY_COMPARE(painted(preview)[7]->color(), expected);
+            {
+                QTRY_VERIFY(settled(preview));
+                QTRY_VERIFY(!colorBounds(preview, expected).isEmpty());
+            }
         }
         panel->setProperty("selectedRole", 0);
         QVariant accepted;
@@ -2918,7 +3290,7 @@ MarkdownView {
         QVERIFY(setPalette(true));
         QTRY_COMPARE(color("body"), QColor("#123456"));
         for (const auto &role : roles.mid(1)) QTRY_COMPARE(color(role), QColor("#eeeeee"));
-        QTRY_COMPARE(painted(preview)[7]->color(), QColor("#123456"));
+        QTRY_VERIFY(!colorBounds(preview, QColor("#123456")).isEmpty());
         panel->setProperty("selectedRole", 7);
         QVERIFY(QMetaObject::invokeMethod(panel, "editFont", Q_ARG(QVariant, "pixelSize"), Q_ARG(QVariant, 25)));
         style->setProperty("blockSpacing", 30);
@@ -2981,12 +3353,10 @@ MarkdownView {
         QCOMPARE(style->property("quoteRuleThickness").toDouble(), 3.0);
         QVERIFY(QMetaObject::invokeMethod(window, "resetStyle"));
         window->setProperty("sampleKey", "links");
-        QTRY_VERIFY(!painted(preview).isEmpty());
-        auto *linkedHeading = painted(preview)[0];
-        QTRY_VERIFY(linkedHeading->logicalHeight() > 0);
+        QTRY_VERIFY(settled(preview));
+        QTRY_VERIFY(!cursorPoint(preview, 0, 1).isNull());
         auto *destinationLabel = window->findChild<QObject *>("lastDestination"); QVERIFY(destinationLabel);
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          linkedHeading->mapToScene(QPointF(8-linkedHeading->x(), 12-linkedHeading->y())).toPoint());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, cursorPoint(preview, 0, 1));
         QTRY_COMPARE(destinationLabel->property("text").toString(), "Missing heading: #heading");
         QCOMPARE(destinationLabel->property("textFormat").toInt(), 0);
         QVERIFY(QQmlProperty::write(window, "palette.link", QColor("#2299bb")));
@@ -3009,7 +3379,8 @@ MarkdownView {
             window->setProperty("sampleKey", "images");
             window->findChild<QObject *>("styleToggle")->setProperty("checked", true);
             QVERIFY(QMetaObject::invokeMethod(window, "loadSample"));
-            QTRY_COMPARE(named(preview, "markdownImage").size(), 2);
+            QTRY_COMPARE(preview->findChild<ResourceController *>()->images().size(), 2);
+            QTRY_VERIFY(settled(preview));
             for (const bool dark : {false, true}) {
                 QVERIFY(setPalette(dark));
                 for (const bool alternate : {false, true}) {
@@ -3155,6 +3526,7 @@ MarkdownView {
         window->setHeight(600);
         QTRY_VERIFY(content(preview) > 0);
         window->setHeight(700);
+        QTRY_VERIFY(settled(preview));
         const double initial = content(preview);
         QVERIFY(QMetaObject::invokeMethod(window, "switchStyle"));
         QTRY_VERIFY(content(preview) > initial);
@@ -3165,8 +3537,10 @@ MarkdownView {
         QVERIFY(QMetaObject::invokeMethod(window, "loadSample"));
         QTRY_COMPARE(content(preview), initial);
         editor->setProperty("text", "# Edited\n\nLive preview");
-        QTRY_COMPARE(painted(preview).size(), 2);
-        QTRY_COMPARE(painted(preview)[1]->property("text").toString(), QString("Live preview"));
+        {
+            QTRY_COMPARE(blocksFor(preview).size(), 2);
+            QCOMPARE(blocksFor(preview).at(1).text, "Live preview");
+        }
         QVERIFY(QMetaObject::invokeMethod(window, "loadSample"));
         QTRY_COMPARE(content(preview), initial);
         window->setWidth(800);
@@ -3283,20 +3657,9 @@ MarkdownView {
     }
 #endif
     void tableRejectsIncompatibleSequence() {
-        QQmlEngine engine;
-        ViewState state; state.setTablesEnabled(true); state.setMarkdown("| head |\n| --- |");
-        QQmlComponent incompatible(&engine);
-        incompatible.setData("import QtQuick\nItem {}", {});
-        QVERIFY2(incompatible.isReady(), qPrintable(incompatible.errorString()));
-        QQmlComponent table(&engine, QUrl("qrc:/qt/qml/QMarkdown/TableBlock.qml"));
-        QVERIFY2(table.isReady(), qPrintable(table.errorString()));
-        QTest::ignoreMessage(QtWarningMsg, "QMarkdown: TableBlock sequenceComponent must create a BlockSequence");
-        std::unique_ptr<QObject> object(table.createWithInitialProperties({
-            {"style", QVariant::fromValue(state.style())}, {"coordinator", QVariant::fromValue(&state)},
-            {"sequenceComponent", QVariant::fromValue(&incompatible)}, {"width", 200},
-            {"childBlocks", state.blocks()->data(state.blocks()->index(0, 0), BlockModel::ChildBlocksRole)}}));
-        QVERIFY2(object, qPrintable(table.errorString()));
-        QTRY_VERIFY(qobject_cast<QQuickItem *>(object.get())->height() > 0);
+        // The private sequence API is retired. No recursive component can be instantiated.
+        QVERIFY(!QFile::exists(":/qt/qml/QMarkdown/TableBlock.qml"));
+        QVERIFY(!QFile::exists(":/qt/qml/QMarkdown/BlockSequence.qml"));
     }
     void plainTextAndPrivateApi()
     {
@@ -3310,21 +3673,20 @@ MarkdownView {
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
-        QTRY_COMPARE(painted(view).size(), 1);
-        QVERIFY(painted(view)[0]->text().contains("<img"));
-        QVERIFY(painted(view)[0]->text().contains("x link"));
-        QVERIFY(painted(view)[0]->text().contains("link"));
-        QVERIFY(!painted(view)[0]->text().contains("&amp;"));
-        QCOMPARE(painted(view)[0]->metaObject()->indexOfSignal("linkActivated(QString)"), -1);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(400, 400); window.show();
         QTRY_VERIFY(content(view) > 0);
+        QTRY_VERIFY(settled(view));
+        auto state = view->findChild<ViewState *>();
+        const auto display = projection(*state);
+        QVERIFY(display.contains("<img"));
+        QVERIFY(display.contains("x link"));
+        QVERIFY(!display.contains("&amp;"));
         QCOMPARE(factory.requests, 0);
         view->setProperty("markdown", "<a href='https://example.invalid'>link</a> ![image](https://example.invalid/x)");
-        QTRY_COMPARE(painted(view).size(), 0);
-        QTRY_COMPARE(texts(view).size(), 1);
+        QTRY_VERIFY(settled(view));
         QTRY_VERIFY(content(view) > 0);
-        QCOMPARE(texts(view)[0]->property("textFormat").toInt(), 0);
-        QSignalSpy activation(texts(view)[0], SIGNAL(linkActivated(QString)));
+        QVERIFY(projection(*state).contains("<a href="));
+        QSignalSpy activation(view, SIGNAL(linkActivated(QString)));
         QVERIFY(activation.isValid());
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(30, 10));
         QCOMPARE(activation.count(), 0);

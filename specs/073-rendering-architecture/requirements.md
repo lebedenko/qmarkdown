@@ -1,5 +1,11 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M4.6 approval — 2026-12-20
+
+The [approved parity and cutover plan](m4.6.md) supersedes the experimental
+activation requirements below. It preserves the public names and package
+versions and adopts asynchronous semantic publication for both view hosts.
+
 ## M3 approval — 2026-12-19
 
 The owner approved the [detailed M3 requirements, design, tasks and acceptance checks](m3.md).

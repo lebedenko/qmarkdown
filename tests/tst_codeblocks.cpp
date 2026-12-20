@@ -1,4 +1,5 @@
-#include "private/formattedtext.h"
+
+#include "private/documentsurface.h"
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -22,11 +23,6 @@ class CodeBlocksTest : public QObject {
         for (auto *child : root->childItems()) if (auto *found = named(child, name)) return found;
         return nullptr;
     }
-    static FormattedText *native(QQuickItem *root) {
-        if (auto *text = qobject_cast<FormattedText *>(root)) return text;
-        for (auto *child : root->childItems()) if (auto *found = native(child)) return found;
-        return nullptr;
-    }
     static std::unique_ptr<QQuickItem> create(QQmlEngine &engine, bool legacy = false) {
         QQmlComponent component(&engine);
         const QByteArray header = legacy ? "" : "required property string language; required property string languageId; required property string languageName; required property string infoString; required property bool fenced;";
@@ -46,6 +42,18 @@ class CodeBlocksTest : public QObject {
         auto result = std::unique_ptr<QQuickItem>(qobject_cast<QQuickItem *>(component.create()));
         if (!result) qWarning().noquote() << component.errorString();
         return result;
+    }
+    static int sourceLines(QQuickItem *view) {
+        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+        if (!surface || !surface->complete() || !surface->exact() || surface->snapshot()->blocks.isEmpty())
+            return 0;
+        const auto &block = surface->snapshot()->blocks.first();
+        int count = 0;
+        for (const auto &line : block.lines) {
+            const int offset = line.start - block.start;
+            if (!offset || (offset < block.source.size() && block.source.at(offset - 1) == u'\n')) ++count;
+        }
+        return count;
     }
 private slots:
     void streamedViewport_data() {
@@ -146,6 +154,8 @@ private slots:
     }
     void initialLongStreamStartsAtTop() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
+        QQuickWindow window; window.resize(240, 320);
+        view->setParentItem(window.contentItem()); window.show();
         view->setProperty("streamingEnabled", true);
         view->setProperty("codeBlockHeightLimitEnabled", true);
         view->setProperty("codeBlockMinimumLines", 2);
@@ -160,6 +170,8 @@ private slots:
     }
     void defaultsAndLegacyHeader() {
         QQmlEngine engine; auto view = create(engine, true); QVERIFY(view);
+        QQuickWindow window; window.resize(240, 320);
+        view->setParentItem(window.contentItem()); window.show();
         QCOMPARE(view->property("codeBlockWrapEnabled").toBool(), true);
         QCOMPARE(view->property("codeBlockLineNumbersVisible").toBool(), false);
         QCOMPARE(view->property("codeBlockHeightLimitEnabled").toBool(), false);
@@ -182,6 +194,8 @@ private slots:
     void metadataAndCopy() {
         QFETCH(QString, token); QFETCH(QString, id); QFETCH(QString, name);
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
+        QQuickWindow window; window.resize(240, 320);
+        view->setParentItem(window.contentItem()); window.show();
         const QString source = "\t😀é  \n\nlast\n";
         view->setProperty("markdown", "```" + token + "\n" + source + "```");
         QTRY_VERIFY(named(view.get(), "header"));
@@ -202,23 +216,22 @@ private slots:
     void lineGeometry() {
         QFETCH(int, count); QFETCH(bool, wrap); QFETCH(bool, highlight);
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
-        QQuickWindow window; view->setParentItem(window.contentItem()); window.show();
+        QQuickWindow window; window.resize(240, 600); view->setParentItem(window.contentItem()); window.show();
         view->setProperty("codeBlockLineNumbersVisible", true);
         view->setProperty("codeBlockWrapEnabled", wrap);
         view->setProperty("syntaxHighlightingEnabled", highlight);
         QString source;
         for (int i = 0; i < count; ++i) source += (i % 2 ? QString() : QString(60, 'x')) + "\n";
         view->setProperty("markdown", "```cpp\n" + source + "```");
-        QTRY_VERIFY(native(view.get()));
-        auto *text = native(view.get());
-        QTRY_COMPARE(text->sourceLines().size(), count);
-        int number = 1;
-        for (const auto &entry : text->sourceLines()) {
-            const auto line = entry.toMap();
-            QCOMPARE(line.value("number").toInt(), number++);
-            auto row = text->layout()->lineForTextPosition(line.value("start").toInt());
-            QVERIFY(row.isValid());
-            QCOMPARE(line.value("baseline").toReal(), row.y() + row.ascent());
+        QTRY_COMPARE(sourceLines(view.get()), count);
+        {
+            auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+            const auto &block = surface->snapshot()->blocks.first();
+            QVERIFY(block.gutter > 0);
+            QCOMPARE(block.source, source);
+            QVERIFY(block.lines.first().top >= block.textOrigin.y());
+            for (int line = 1; line < block.lines.size(); ++line)
+                QVERIFY(block.lines[line].top > block.lines[line - 1].top);
         }
         auto *style = view->property("style").value<QObject *>();
         auto *codeStyle = style->property("codeBlock").value<QObject *>(); QVERIFY(codeStyle);
@@ -232,17 +245,18 @@ private slots:
     }
     void gutterTracksFontChanges() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
-        QQuickWindow window; view->setParentItem(window.contentItem()); window.show();
+        QQuickWindow window; window.resize(240, 600); view->setParentItem(window.contentItem()); window.show();
         view->setProperty("codeBlockLineNumbersVisible", true);
         view->setProperty("markdown", "```\n" + QString("x\n").repeated(10) + "```");
         auto *style = view->property("style").value<QObject *>(); QVERIFY(style);
         auto font = style->property("codeBlockFont").value<QFont>();
-        font.setPixelSize(12); style->setProperty("codeBlockFont", font);
-        auto *surface = named(view.get(), "codeSurface"); QVERIFY(surface);
-        QTRY_VERIFY(surface->property("gutterWidth").toReal() > 16);
-        const auto before = surface->property("gutterWidth").toReal();
-        font.setPixelSize(28); style->setProperty("codeBlockFont", font);
-        QTRY_VERIFY(surface->property("gutterWidth").toReal() > before);
+        font.setPointSizeF(9); style->setProperty("codeBlockFont", font);
+        QTRY_VERIFY(named(view.get(), "codeViewport"));
+        auto gutterEnd = [&] { return named(view.get(), "codeViewport")->mapToItem(view.get(), QPointF()).x(); };
+        QTRY_VERIFY(gutterEnd() > 16);
+        const auto before = gutterEnd();
+        font.setPointSizeF(21); style->setProperty("codeBlockFont", font);
+        QTRY_VERIFY(gutterEnd() > before);
     }
     void wheelBoundaryHandoff_data() {
         QTest::addColumn<bool>("pixel");
@@ -410,18 +424,17 @@ Flickable {
         view->setProperty("codeBlockMinimumLines", 1);
         view->setProperty("codeBlockMaximumLines", 3);
         view->setProperty("markdown", "```\n" + source + "```");
-        auto *viewport = named(view.get(), "codeViewport"); QVERIFY(viewport);
+        QTRY_VERIFY(named(view.get(), "codeViewport"));
+        auto *viewport = named(view.get(), "codeViewport");
         QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
-        QVERIFY(!native(view.get()));
         QTRY_VERIFY(viewport->height() > 0);
-        QCoreApplication::processEvents();
+        QTRY_COMPARE(sourceLines(view.get()), 20);
         viewport->setProperty("contentY", viewport->height() * 2);
-        QCoreApplication::processEvents();
+        QTRY_COMPARE(sourceLines(view.get()), 20);
         const auto before = viewport->property("contentY").toReal(); QVERIFY(before > 0);
         view->setProperty("codeBlockWrapEnabled", true);
         QTRY_VERIFY(viewport->property("contentY").toReal() > before);
         QCOMPARE(viewport->property("contentX").toReal(), 0.0);
-        QVERIFY(!native(view.get()));
         view->setProperty("codeBlockWrapEnabled", false);
         QTRY_VERIFY(qAbs(viewport->property("contentY").toReal() - before) < 1);
     }
@@ -437,7 +450,8 @@ Flickable {
         view->setProperty("markdown", "```\n" + source + "```");
         QVERIFY(QMetaObject::invokeMethod(view.get(), "useBars"));
         QTRY_VERIFY(named(view.get(), "verticalBar")); QTRY_VERIFY(named(view.get(), "horizontalBar"));
-        auto *viewport = named(view.get(), "codeViewport"); QVERIFY(viewport);
+        QTRY_VERIFY(named(view.get(), "codeViewport"));
+        auto *viewport = named(view.get(), "codeViewport");
         const auto bar = named(view.get(), "verticalBar");
         QVERIFY(bar->property("size").toReal() < 1);
         QVERIFY(QMetaObject::invokeMethod(bar, "move", Q_ARG(double, 1.0)));
@@ -449,9 +463,11 @@ Flickable {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!named(view.get(), "invalidBar"));
         view->setProperty("markdown", "```\nshort\n```");
-        QTRY_VERIFY(native(view.get())); QTRY_VERIFY(native(view.get())->logicalHeight() > 0);
+        QTRY_COMPARE(sourceLines(view.get()), 1);
+        QTRY_VERIFY(named(view.get(), "codeViewport"));
         viewport = named(view.get(), "codeViewport");
-        QCOMPARE(viewport->height(), native(view.get())->logicalHeight());
+        QTRY_VERIFY(viewport->height() > 0);
+        QTRY_COMPARE(viewport->height(), viewport->property("contentHeight").toReal());
     }
     void wrappingHeightGutterAndFind() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
@@ -464,21 +480,21 @@ Flickable {
         view->setProperty("codeBlockHeightLimitEnabled", true);
         view->setProperty("codeBlockViewportHeight", 500);
         view->setProperty("codeBlockMinimumLines", 1);
-        QTRY_VERIFY(native(view.get())); auto *text = native(view.get());
-        QTRY_VERIFY(text->logicalWidth() > 240);
-        QTRY_COMPARE(text->sourceLines().size(), 100);
-        auto *viewport = named(view.get(), "codeViewport"); QVERIFY(viewport);
+        QTRY_COMPARE(sourceLines(view.get()), 100);
+        QTRY_VERIFY(named(view.get(), "codeViewport"));
+        auto *viewport = named(view.get(), "codeViewport");
+        QTRY_VERIFY(viewport->property("contentWidth").toReal() > 240);
         QTRY_COMPARE(viewport->height(), 250.0);
         QCOMPARE(viewport->property("contentY").toReal(), 0.0);
         view->setProperty("codeBlockViewportHeight", 1);
-        const auto effectiveLineHeight = text->sourceLines()[0].toMap().value("height").toReal();
+        const auto effectiveLineHeight = viewport->property("contentHeight").toReal() / 100;
         QTRY_COMPARE(viewport->height(), effectiveLineHeight);
         view->setProperty("codeBlockViewportHeight", 500);
         QTRY_COMPARE(viewport->height(), 250.0);
-        const auto natural = text->logicalHeight();
+        const auto natural = viewport->property("contentHeight").toReal();
         view->setProperty("codeBlockWrapEnabled", true);
-        QTRY_VERIFY(text->logicalHeight() > natural);
-        QCOMPARE(text->sourceLines().size(), 100);
+        QTRY_VERIFY(viewport->property("contentHeight").toReal() > natural);
+        QTRY_COMPARE(sourceLines(view.get()), 100);
         QCOMPARE(viewport->property("contentX").toReal(), 0.0);
         view->setProperty("searchActive", true); view->setProperty("searchQuery", "needle");
         QTRY_COMPARE(view->property("searchResultCount").toInt(), 1);
@@ -489,7 +505,7 @@ Flickable {
         view->setProperty("selectionEnabled", true); QMetaObject::invokeMethod(view.get(), "selectAll");
         QCOMPARE(view->property("selectedText").toString(), source);
         view->setProperty("markdown", "```\n\n```");
-        QTRY_VERIFY(native(view.get())); QTRY_COMPARE(native(view.get())->sourceLines().size(), 1);
+        QTRY_COMPARE(sourceLines(view.get()), 1);
         QCOMPARE(named(view.get(), "codeViewport")->property("contentY").toReal(), 0.0);
     }
 };

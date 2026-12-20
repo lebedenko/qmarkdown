@@ -265,4 +265,4 @@ new provider type requires 1.17. The package is 1.18.0.
 
 ## Streaming — 1.18
 
-`streamingEnabled: bool` defaults to `false`. `appendMarkdown(chunk: string)` appends accepted source; `flushMarkdown()` synchronously publishes pending source through parsing and model updates. Resource loading and rendering remain asynchronous. See [streaming behavior and binding ownership](streaming.md).
+`streamingEnabled: bool` defaults to `false`. `appendMarkdown(chunk: string)` appends accepted source; `flushMarkdown()` requests immediate processing. Parsing, resource loading and rendering are asynchronous. Observe `document.publicationPending` and `document.revision` for the published snapshot, then `layoutPending` and `contentHeightExact` for geometry. See [streaming behavior and binding ownership](streaming.md).

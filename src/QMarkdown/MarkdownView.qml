@@ -72,7 +72,6 @@ Item {
     }
     TapHandler {
         id: linkTap
-        enabled: viewState.tiled
         acceptedDevices: root.selectionEnabled
             ? PointerDevice.TouchScreen | PointerDevice.Stylus
             : PointerDevice.AllDevices
@@ -147,7 +146,7 @@ Item {
     signal linkActivated(string destination)
     signal codeBlockCopyRequested(string text)
     property Component taskIndicator: null
-    onTaskIndicatorChanged: if (surface && viewState.tiled) surface.resetExtensions(true)
+    onTaskIndicatorChanged: if (surface) surface.resetExtensions(true)
     property bool taskIndicatorsReplaceBullets: false
     property Component codeBlockActions: null
     onCodeBlockActionsChanged: if (surface) surface.resetMeasurements()
@@ -156,7 +155,7 @@ Item {
     property alias mathEnabled: viewState.mathEnabled
     readonly property bool mathAvailable: viewState.mathAvailable
     property var fencedBlockRenderers: ({})
-    onFencedBlockRenderersChanged: if (surface && viewState.tiled) surface.resetExtensions(false)
+    onFencedBlockRenderersChanged: if (surface) surface.resetExtensions(false)
     property alias baseUrl: viewState.baseUrl
     property alias resourcePolicy: viewState.resourcePolicy
     property alias streamingEnabled: viewState.streamingEnabled
@@ -171,10 +170,10 @@ Item {
     property alias taskListsEnabled: viewState.taskListsEnabled
     property alias style: viewState.style
     property alias zoom: surface.zoom
-    readonly property bool contentHeightExact: !viewState.tiled || surface.exact
-    readonly property bool layoutPending: viewState.tiled && surface.pending
+    readonly property bool contentHeightExact: surface.exact
+    readonly property bool layoutPending: surface.pending
     signal scrollAdjustmentRequested(real deltaY)
-    readonly property real contentHeight: width > 0 ? (viewState.tiled ? surface.contentHeight : blocks.height) : 0
+    readonly property real contentHeight: width > 0 ? surface.contentHeight : 0
     implicitWidth: 0
     implicitHeight: contentHeight
 
@@ -189,15 +188,13 @@ Item {
     }
     DocumentSurface {
         id: surface
-        visible: viewState.tiled
         Accessible.role: Accessible.Document
-        Accessible.ignored: !viewState.tiled
         matchColor: root.searchHighlightColor
         currentColor: root.currentSearchHighlightColor
-        coordinator: viewState.tiled ? viewState : null
+        coordinator: viewState
         width: root.width
         height: root.contentHeight
-        registeredMath: viewState.tiled && !!root.fencedBlockRenderers
+        registeredMath: !!root.fencedBlockRenderers
             && Object.prototype.hasOwnProperty.call(root.fencedBlockRenderers, "math")
         replaceBullet: root.taskIndicatorsReplaceBullets
         // Siblings keep native action controls in the Qt Quick accessibility tree.
@@ -268,7 +265,7 @@ Item {
             for (const block of extensions()) {
                 const key = (block.task ? "task:" : "code:") + block.key
                 const item = hosts[key] || (block.task ? decoration.createObject(surface, {block: block})
-                                                      : control.createObject(root, {block: block}))
+                                                      : control.createObject(nativeControls, {block: block}))
                 if (item) item.block = block
                 if (revision !== publication) {
                     if (item) { item.visible = false; item.destroy() }
@@ -283,32 +280,14 @@ Item {
         }
         onCorrection: function(delta) { root.scrollAdjustmentRequested(delta) }
     }
-    Loader {
-        id: blocks
-        active: !viewState.tiled
-        width: Math.max(0, root.width)
-        sourceComponent: recursiveSequence
-        onLoaded: {
-            const loaded = item as BlockSequence
-            loaded.model = Qt.binding(function() { return root.width > 0 ? viewState.blocks : null })
-        }
+    Item {
+        id: nativeControls
+        anchors.fill: parent
     }
-    Component {
-        id: recursiveSequence
-        BlockSequence {
-            sequenceComponent: recursiveSequence
-            coordinator: viewState
-            style: viewState.style
-            taskIndicator: root.taskIndicator
-            taskIndicatorsReplaceBullets: root.taskIndicatorsReplaceBullets
-            codeBlockActions: root.codeBlockActions
-            fencedBlockRenderers: root.fencedBlockRenderers
-            sourceIdentity: root.markdown
-            viewportAvailable: root.width > 0
-            searchHighlightColor: root.searchHighlightColor
-            currentSearchHighlightColor: root.currentSearchHighlightColor
-            onLinkActivated: function(destination) { root.linkActivated(destination) }
-            onCodeBlockCopyRequested: function(text) { root.codeBlockCopyRequested(text) }
-        }
+    // Route reverse tab entry past virtualized controls to the last logical target.
+    Item {
+        readonly property bool documentTabBoundary: true
+        activeFocusOnTab: surface.activeFocusOnTab && nativeControls.children.length > 0
+        onActiveFocusChanged: if (activeFocus) surface.forceActiveFocus(Qt.BacktabFocusReason)
     }
 }

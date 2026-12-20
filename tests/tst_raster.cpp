@@ -11,6 +11,75 @@ class RasterTest : public QObject
 {
     Q_OBJECT
   private slots:
+    void backgroundInputs()
+    {
+        MarkdownStyle style;
+        auto key = [&] { return TilePaint::capture(style).key(false); };
+        auto previous = key();
+        style.codeBlock()->setCornerRadius(13);
+        QVERIFY(previous != key());
+        previous = key();
+        style.inlineCode()->setCornerRadius(7);
+        QVERIFY(previous != key());
+    }
+    void roundedBackgrounds()
+    {
+        MarkdownDocument doc;
+        doc.setMarkdown("text `inline` end\n\n~~~\ncode\n~~~");
+        QTRY_VERIFY(!doc.publicationPending());
+        MarkdownStyle style;
+        style.inlineCode()->setBackgroundColor(Qt::red);
+        style.codeBlock()->setBackgroundColor(Qt::blue);
+        style.codeBlock()->setBorderWidth(0);
+        style.inlineCode()->setCornerRadius(0);
+        style.codeBlock()->setCornerRadius(0);
+        DocumentLayout layout;
+        LayoutRequest request;
+        request.document = doc.snapshot();
+        request.style = LayoutStyle::capture(style);
+        request.width = request.visibleWidth = 320;
+        request.scale = 1.5;
+        auto render = [&] {
+            ++request.generation;
+            request.paint = TilePaint::capture(style);
+            layout.request(request);
+            QTRY_VERIFY(layout.snapshot() && layout.snapshot()->generation == request.generation &&
+                        layout.snapshot()->exact() && layout.snapshot()->tilesExact);
+        };
+        auto coverage = [&](QColor color) {
+            int count = 0;
+            for (const auto &tile : layout.snapshot()->tiles) {
+                if (tile.foreground) continue;
+                const auto &image = *tile.image;
+                for (int y = 0; y < image.height(); ++y)
+                    for (int x = 0; x < image.width(); ++x)
+                        if (image.pixelColor(x, y) == color) ++count;
+            }
+            return count;
+        };
+        render();
+        const auto inlineArea = coverage(Qt::red);
+        const auto blockArea = coverage(Qt::blue);
+        style.inlineCode()->setCornerRadius(6);
+        render();
+        QVERIFY(coverage(Qt::red) > 0 && coverage(Qt::red) < inlineArea);
+        QCOMPARE(coverage(Qt::blue), blockArea);
+        style.codeBlock()->setCornerRadius(8);
+        render();
+        QVERIFY(coverage(Qt::blue) > 0 && coverage(Qt::blue) < blockArea);
+        QCOMPARE(layout.snapshot()->preparations, 0);
+    }
+    void tableModes()
+    {
+        MarkdownStyle style;
+        QSet<QByteArray> keys;
+        for (auto mode : {MarkdownStyle::TableBorderGrid, MarkdownStyle::TableBorderRows,
+                          MarkdownStyle::TableBorderHeaderOnly, MarkdownStyle::TableBorderNone}) {
+            style.table()->setBorderMode(mode);
+            keys.insert(TilePaint::capture(style).key(false));
+        }
+        QCOMPARE(keys.size(), 4);
+    }
     void superseded()
     {
         MarkdownStyle style;

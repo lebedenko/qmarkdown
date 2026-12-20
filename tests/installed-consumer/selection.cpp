@@ -1,3 +1,4 @@
+#include "viewfixture.h"
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -24,6 +25,7 @@ int main(int argc, char **argv)
         || view->property("selectionViewport").value<QQuickItem *>() != viewport.get()) return 11;
     viewport.reset();
     if (view->property("selectionViewport").value<QQuickItem *>()) return 12;
+    if (!QTest::qWaitFor([&] { return published(view.get()); })) return 13;
     QSignalSpy copy(view.get(), SIGNAL(copyRequested(QString)));
     QMetaObject::invokeMethod(view.get(), "selectAll"); QMetaObject::invokeMethod(view.get(), "requestCopy");
     if (copy.size()) return 3;

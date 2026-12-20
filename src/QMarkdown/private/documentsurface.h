@@ -52,7 +52,7 @@ class DocumentSurface : public QQuickItem
     void hoverLeaveEvent(QHoverEvent *) override;
     struct Hit {
         int cursor = -1, character = -1, start = -1, length = 0;
-        bool atomic = false;
+        bool atomic = false, image = false;
     };
     Hit hitTest(QQuickItem *source, QPointF point) const;
     ViewState *coordinator() const { return view; }
@@ -101,6 +101,12 @@ class DocumentSurface : public QQuickItem
     bool hovering = false;
     QPointF pointer, screenOrigin;
     int pendingLink = -1;
+    int enteringLink = -1;
+    QMetaObject::Connection focusConnection;
+    QPointer<QQuickItem> filteredControl;
+    bool eventFilter(QObject *object, QEvent *event) override;
+    bool advanceFocus(bool reverse, bool entering = false);
+    QRectF focusedRect;
     bool validGeometry() const;
     QColor matchColor, currentColor, selectionColor;
     struct Highlight { QRectF rect; bool current, image, selected; };
@@ -113,7 +119,7 @@ class DocumentSurface : public QQuickItem
     QPointer<ViewState> view;
     DocumentLayout layout;
     std::shared_ptr<const LayoutSnapshot> frame;
-    QMetaObject::Connection tick;
+    QMetaObject::Connection tick, screenConnection, dpiConnection;
     QList<QMetaObject::Connection> watches;
     QRectF visibleRect;
     QPointF snap;

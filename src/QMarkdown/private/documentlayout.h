@@ -26,6 +26,7 @@ struct LayoutStyle {
     QFont body, code, inlineCode;
     std::array<QFont, 6> headings;
     std::array<qreal, 6> separators{};
+    qreal logicalDpi = 0;
     qreal spacing = 8, listIndent = 24, quoteIndent = 16, quoteRule = 2, rule = 1;
     qreal inlineX = 4, inlineY = 2, codeX = 0, codeY = 0;
     qreal cellX = 4, cellY = 2, edge = 0;

@@ -121,6 +121,11 @@ class LinesTest : public QObject
         host->view = named(item, "document").value(0);
         return host;
     }
+    static bool ready(QQuickItem *view)
+    {
+        return view->property("contentHeight").toReal() > 0 && view->property("contentHeightExact").toBool()
+            && !view->property("layoutPending").toBool();
+    }
     static int expected(qreal logical, qreal dpr) { return qMax(1, int(std::llround(logical * dpr))); }
 
     // Checks every line in a vertical strip and one horizontal strip for exact thickness.
@@ -130,14 +135,8 @@ class LinesTest : public QObject
         const QImage image = host.window->grabWindow();
         QVERIFY(!image.isNull());
         const qreal dpr = host.window->effectiveDevicePixelRatio();
-        // Strip through empty padding of the first cell of every row, away from text.
-        auto cells = named(host.view, "tableCell");
-        QVERIFY(cells.size() >= 3);
-        // Scan inside the right half of the third column: it holds only "x" at the left.
-        QQuickItem *probe = nullptr;
-        for (auto *cell : cells) if (cell->x() > cell->width()) { probe = cell; break; }
-        QVERIFY(probe);
-        const QPointF origin = probe->mapToScene(QPointF(probe->width() * 0.9, 0));
+        // Sample the empty right side of the final column.
+        const QPointF origin = host.view->mapToScene(QPointF(host.view->width() * 0.96, 0));
         const int x = int(origin.x() * dpr);
         const Runs column = scan(image, true, x, 0, image.height());
         QCOMPARE(column.partial, 0);
@@ -151,9 +150,10 @@ class LinesTest : public QObject
         QVERIFY(column.lengths.size() > 8);
 
         // Horizontal strip through the middle of the last (empty) row crosses vertical lines only.
-        QQuickItem *last = cells.last();
-        const QPointF rowMid = last->mapToScene(QPointF(0, last->height() / 2));
-        const int y = int(rowMid.y() * dpr);
+        int y = image.height() - 1;
+        while (y >= 0 && !isRed(image.pixel(x, y))) --y;
+        y -= tableLine + 3;
+        QVERIFY(y > 0);
         const Runs row = scan(image, false, y, 0, image.width());
         QCOMPARE(row.partial, 0);
         QCOMPARE(row.lengths.size(), 4);
@@ -161,6 +161,42 @@ class LinesTest : public QObject
     }
 
 private slots:
+    void borderModes_data()
+    {
+        QTest::addColumn<QByteArray>("mode");
+        QTest::addColumn<int>("horizontal");
+        QTest::addColumn<int>("vertical");
+        QTest::newRow("grid") << QByteArray("Grid") << 11 << 4;
+        QTest::newRow("rows") << QByteArray("Rows") << 9 << 0;
+        QTest::newRow("header") << QByteArray("HeaderOnly") << 1 << 0;
+        QTest::newRow("none") << QByteArray("None") << 0 << 0;
+    }
+    void borderModes()
+    {
+        QFETCH(QByteArray, mode);
+        QFETCH(int, horizontal);
+        QFETCH(int, vertical);
+        auto source = document(1, 1, 1, false, true);
+        source.replace("table.borderWidth:", "table.borderMode: MarkdownStyle.TableBorder" + mode +
+                       "; table.borderWidth:");
+        auto host = open(source);
+        QVERIFY(host);
+        QTRY_VERIFY(ready(host->view));
+        const auto dpr = host->window->effectiveDevicePixelRatio();
+        const auto width = host->view->width();
+        const int x = qRound(host->view->mapToScene({width * .96, 0}).x() * dpr);
+        auto count = [&] {
+            const auto frame = host->window->grabWindow();
+            return scan(frame, true, x, 0, frame.height()).lengths.size();
+        };
+        // The heading and thematic break precede the ten table rows.
+        QTRY_COMPARE(count(), horizontal + 2);
+        const auto frame = host->window->grabWindow();
+        const int y = qRound(host->view->mapToScene({0, host->view->height() - 6}).y() * dpr);
+        QVERIFY(y >= 0 && y < frame.height());
+        QCOMPARE(scan(frame, false, y, 0, frame.width()).lengths.size(), vertical);
+    }
+
     void idleLinesStopRequestingFrames_data()
     {
         QTest::addColumn<bool>("transparent");
@@ -177,7 +213,7 @@ private slots:
         if (transparent) source.replace("table.borderColor: \"red\"", "table.borderColor: \"transparent\"");
         auto host = open(source);
         QVERIFY(host);
-        QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+        QTRY_VERIFY(ready(host->view));
         QTest::qWait(100);
         QSignalSpy frames(host->window.get(), &QQuickWindow::afterAnimating);
         QTest::qWait(150);
@@ -198,20 +234,23 @@ private slots:
         source.replace("table.borderColor: \"red\"", "table.borderColor: \"#80ff0000\"");
         auto host = open(source);
         QVERIFY(host);
-        QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+        QTRY_VERIFY(ready(host->view));
         const qreal dpr = host->window->effectiveDevicePixelRatio();
         for (qreal offset : {0.0, 0.25, 0.5, 0.75, 1.0}) {
             host->viewport->setProperty("contentY", offset);
             QTest::qWait(30);
             const auto image = host->window->grabWindow();
-            const auto tops = named(host->view, "tableHorizontalLine");
-            const auto bottoms = named(host->view, "tableBottomLine");
-            const int top = qRound(tops.first()->mapToScene(QPointF()).y() * dpr);
-            const int bottom = qRound(bottoms.last()->mapToScene(QPointF()).y() * dpr)
-                + expected(thickness, dpr);
-            // Every column border crosses all row joins, including the outer corners.
-            for (auto *line : named(host->view, "tableVerticalLine")) {
-                const int x = qRound(line->mapToScene(QPointF()).x() * dpr);
+            auto tinted = [](QRgb pixel) { return qRed(pixel) > 245 && qAbs(qGreen(pixel) - 127) <= 2; };
+            const int probe = qRound(host->view->mapToScene({host->view->width() * .96, 0}).x() * dpr);
+            int top = 0, bottom = image.height();
+            while (top < bottom && !tinted(image.pixel(probe, top))) ++top;
+            while (bottom > top && !tinted(image.pixel(probe, bottom - 1))) --bottom;
+            QVERIFY(bottom - top > 100 * dpr);
+            int columns = 0;
+            const int sample = bottom - expected(thickness, dpr) - 3;
+            for (int x = 0; x < image.width(); ++x) {
+                if (!tinted(image.pixel(x, sample))) continue;
+                ++columns;
                 for (int y = top; y < bottom; ++y) {
                     const auto pixel = image.pixel(x, y);
                     QVERIFY2(qRed(pixel) >= 250 && qAbs(qGreen(pixel) - 127) <= 2
@@ -220,6 +259,7 @@ private slots:
                                  .arg(x).arg(y).arg(offset).arg(QColor(pixel).name())));
                 }
             }
+            QCOMPARE(columns, 4 * expected(thickness, dpr));
         }
     }
 
@@ -240,7 +280,7 @@ private slots:
         auto host = open(document(1, 1, 1, aligned, fractionalOrigin));
         QVERIFY(host);
         const qreal dpr = host->window->effectiveDevicePixelRatio();
-        QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+        QTRY_VERIFY(ready(host->view));
         host->viewport->setProperty("contentY", contentY);
         verifyThickness(*host, expected(1, dpr), expected(1, dpr), expected(1, dpr));
     }
@@ -250,7 +290,7 @@ private slots:
         auto host = open(document(1, 1, 1, false, true));
         QVERIFY(host);
         const qreal dpr = host->window->effectiveDevicePixelRatio();
-        QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+        QTRY_VERIFY(ready(host->view));
         for (qreal y = 0; y < 12; y += 0.37) {
             host->viewport->setProperty("contentY", y);
             verifyThickness(*host, expected(1, dpr), expected(1, dpr), expected(1, dpr));
@@ -262,7 +302,7 @@ private slots:
         auto host = open(document(2, 3, 1, false, true));
         QVERIFY(host);
         const qreal dpr = host->window->effectiveDevicePixelRatio();
-        QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+        QTRY_VERIFY(ready(host->view));
         host->viewport->setProperty("contentY", 0.5);
         verifyThickness(*host, expected(2, dpr), expected(3, dpr), expected(1, dpr));
     }
@@ -272,7 +312,7 @@ private slots:
         {
             auto host = open(document(0, 0, 0, false, true));
             QVERIFY(host);
-            QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+            QTRY_VERIFY(ready(host->view));
             QTest::qWait(30);
             const QImage image = host->window->grabWindow();
             for (int y = 0; y < image.height(); ++y)
@@ -283,7 +323,7 @@ private slots:
             // A positive thickness never vanishes: 0.2 logical px still paints one device pixel.
             auto host = open(document(0.2, 0.2, 0.2, false, true));
             QVERIFY(host);
-            QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
+            QTRY_VERIFY(ready(host->view));
             verifyThickness(*host, 1, 1, 1);
         }
     }
@@ -292,10 +332,13 @@ private slots:
     {
         auto host = open(document(1, 1, 1, false, true));
         QVERIFY(host);
-        QTRY_VERIFY(named(host->view, "tableHorizontalLine").size() > 8);
-        for (auto *line : named(host->view, "tableHorizontalLine")) {
-            QCOMPARE(line->height() == 0 || line->height() == 1.0, true);
-            QCOMPARE(line->boundingRect().size(), QSizeF(line->width(), line->height()));
+        QTRY_VERIFY(ready(host->view));
+        const auto size = host->view->size();
+        for (qreal offset : {0., .25, .5, .75, 1.}) {
+            host->viewport->setProperty("contentY", offset);
+            QTest::qWait(30);
+            QCOMPARE(host->view->size(), size);
+            QCOMPARE(host->view->property("contentHeight").toReal(), size.height());
         }
     }
 };

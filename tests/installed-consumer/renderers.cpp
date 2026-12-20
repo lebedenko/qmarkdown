@@ -1,3 +1,4 @@
+#include "viewfixture.h"
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -43,20 +44,29 @@ MarkdownView {
 )QML", {});
     std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
     if (!view) { qWarning() << component.errorString(); return 1; }
+    QQuickWindow window;
+    window.resize(400, 500);
+    view->setParentItem(window.contentItem());
+    window.show();
+    if (!QTest::qWaitFor([&] { return ready(view.get()); })) return 90;
+    if (!QTest::qWaitFor([&] { return renderer(view.get()) != nullptr; })) return 2;
     auto *item = renderer(view.get());
     if (!item || item->property("codeText").toString() != "  source\n"
         || item->property("infoString").toString() != "preview &"
         || item->property("language").toString() != "preview"
         || item->property("markdownStyle").value<QObject *>() != view->property("style").value<QObject *>()) return 2;
     view->setWidth(100);
-    if (item->width() > 100 || item->height() != item->width() / 2) return 3;
+    if (!QTest::qWaitFor([&] {
+        auto current = renderer(view.get());
+        return current && current->width() <= 100 && current->height() == current->width() / 2;
+    })) return 3;
     view->setProperty("selectionEnabled", true);
-    if (renderer(view.get())) return 4;
+    if (!QTest::qWaitFor([&] { return !renderer(view.get()); })) return 4;
     QMetaObject::invokeMethod(view.get(), "selectAll");
     QSignalSpy copy(view.get(), SIGNAL(copyRequested(QString)));
     QMetaObject::invokeMethod(view.get(), "requestCopy");
     if (copy.size() != 1 || copy[0][0].toString() != "  source\n") return 5;
     view->setProperty("selectionEnabled", false);
-    if (!renderer(view.get())) return 6;
+    if (!QTest::qWaitFor([&] { return renderer(view.get()) != nullptr; })) return 6;
     return 0;
 }

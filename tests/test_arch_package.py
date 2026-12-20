@@ -48,7 +48,7 @@ class ArchRecipeTest(unittest.TestCase):
                 '/usr/lib/qt6/qml/QMarkdown/MarkdownView.qml',
                 '/usr/lib/qt6/qml/QMarkdown/Private/qmldir',
                 '/usr/lib/qt6/qml/QMarkdown/Private/private.qmltypes',
-                '/usr/lib/qt6/qml/QMarkdown/private/Layout.js',
+                '/usr/lib/qt6/qml/QMarkdown/TileControls.qml',
                 '/usr/lib/cmake/QMarkdown/QMarkdownConfig.cmake',
                 '/usr/share/licenses/qmarkdown/cmark/COPYING'):
             self.assertTrue(verify_arch.allowed_payload(Path(name)), name)

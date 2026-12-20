@@ -1,5 +1,5 @@
 #include "private/document.h"
-#include "private/formattedtext.h"
+#include "private/documentsurface.h"
 #include "private/resourcecontroller.h"
 #include "private/presentation.h"
 #include "private/viewstate.h"
@@ -24,19 +24,35 @@ Q_IMPORT_QML_PLUGIN(QMarkdownPlugin)
 class SelectionTest : public QObject
 {
     Q_OBJECT
-    static QList<FormattedText *> leaves(QQuickItem *item) {
-        QList<FormattedText *> result;
-        for (auto *child : item->childItems()) {
-            if (auto *text = qobject_cast<FormattedText *>(child)) result.append(text);
-            result.append(leaves(child));
-        }
-        return result;
+    static bool ready(QQuickItem *view)
+    {
+        const auto document = view->property("document").value<MarkdownDocument *>();
+        if (document && document->publicationPending()) return false;
+        if (auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>())
+            if (surface->coordinator() && (!surface->complete() || !surface->exact())) return false;
+        return view->property("contentHeight").toReal() > 0 && !view->property("layoutPending").toBool()
+            && view->property("contentHeightExact").toBool();
     }
-    static QPoint position(FormattedText *text, int offset, QQuickItem *root) {
-        const auto line = text->layout()->lineForTextPosition(offset);
-        // Cancel the renderer's raster overhang, preserving logical cursor geometry.
-        return text->mapToItem(root, QPointF(line.cursorToX(offset) - text->x() + .5,
-            line.y() + line.height() / 2 - text->y())).toPoint();
+    static QPoint cursorPoint(QQuickItem *view, int index, int offset)
+    {
+        auto root = view->window()->contentItem();
+        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+        if (auto frame = surface->snapshot()) {
+            for (const auto &block : frame->blocks) {
+                if (block.lines.isEmpty() || index-- != 0) continue;
+                const auto target = block.start + offset;
+                for (const auto &cell : block.cells) {
+                    if (cell.start != target) continue;
+                    const auto x = cell.reversed ? cell.rect.right() - 1 : cell.rect.left() + 1;
+                    return surface->mapToItem(root, {x, cell.rect.center().y()}).toPoint();
+                }
+                for (const auto &line : block.lines)
+                    if (line.start == target)
+                        return surface->mapToItem(root, {block.textOrigin.x() + 1, (line.top + line.bottom) / 2}).toPoint();
+            }
+        }
+        QTest::qFail("Missing cursor geometry", __FILE__, __LINE__);
+        return {};
     }
     static QList<QQuickItem *> named(QQuickItem *item, const QString &name) {
         QList<QQuickItem *> result;
@@ -51,99 +67,104 @@ private slots:
         ViewState first, second;
         first.setMarkdown("abcdef"); first.setSelectionEnabled(true);
         second.setMarkdown("abcdef"); second.setSelectionEnabled(true);
-        QQuickItem view;
-        auto image = std::make_unique<QQuickItem>(&view);
-        image->setWidth(100); image->setHeight(30);
-        auto registration = std::make_unique<SelectionRegistration>();
-        registration->setCoordinator(&first); registration->setItem(image.get());
-        registration->setKind(ViewState::ImageSelection);
-        registration->setOffset(1); registration->setLength(3);
-        registration->setImageLink("first"); registration->setImageLinked(true);
-        QVERIFY(!first.selectionLink(&view, {10, 10}).isValid());
-        registration->componentComplete();
-        QCOMPARE(first.selectionLink(&view, {10, 10}).toString(), "first");
-        QVERIFY(first.beginSelection(&view, {0, 10}, false));
-        first.extendSelection(&view, {99, 10});
-        QCOMPARE(first.selectedText(), "bcd");
-        registration->setOffset(2); registration->setLength(2);
-        registration->setImageLink("updated");
-        QVERIFY(first.beginSelection(&view, {0, 10}, false));
-        first.extendSelection(&view, {99, 10});
-        QCOMPARE(first.selectedText(), "cd");
-        QCOMPARE(first.selectionLink(&view, {10, 10}).toString(), "updated");
-        registration->setImageLinked(false);
-        QVERIFY(!first.selectionLink(&view, {10, 10}).isValid());
-        registration->setImageLinked(true);
-        registration->setCoordinator(&second);
-        QVERIFY(!first.selectionLink(&view, {10, 10}).isValid());
-        QCOMPARE(second.selectionLink(&view, {10, 10}).toString(), "updated");
-        QQuickItem replacement(&view); replacement.setX(200);
-        replacement.setWidth(100); replacement.setHeight(30);
-        registration->setItem(&replacement);
-        QVERIFY(!second.selectionLink(&view, {10, 10}).isValid());
-        QCOMPARE(second.selectionLink(&view, {210, 10}).toString(), "updated");
-        registration.reset();
-        QVERIFY(!second.selectionLink(&view, {210, 10}).isValid());
-        SelectionRegistration lifetime;
-        lifetime.setCoordinator(&first); lifetime.setItem(image.get());
-        lifetime.componentComplete(); image.reset();
-        QVERIFY(!lifetime.item());
-        auto temporary = std::make_unique<ViewState>();
-        lifetime.setCoordinator(temporary.get()); lifetime.setItem(&replacement);
-        temporary.reset(); QVERIFY(!lifetime.coordinator());
+        QTRY_VERIFY(!first.document() || (!first.document()->publicationPending() && !second.document()->publicationPending()));
+        {
+            // A tiled link is attached to the surface, independent of a delegate lifetime.
+            QQuickWindow window;
+            window.resize(240, 160);
+            QMarkdownPrivate::DocumentSurface surface;
+            surface.setParentItem(window.contentItem());
+            surface.setSize({240, 160});
+            first.setMarkdown("a[bcd](first)ef");
+            second.setMarkdown("ab[cd](updated)ef");
+            surface.setCoordinator(&first);
+            window.show();
+            auto settled = [&] {
+                return surface.complete() && surface.exact() && !surface.snapshot()->fragments.value(0).isEmpty();
+            };
+            QTRY_VERIFY(settled());
+            auto rect = surface.snapshot()->fragments.value(0).first();
+            auto point = rect.center();
+            QCOMPARE(first.selectionLink(&surface, point).toInt(), 0);
+            QCOMPARE(first.linkController()->catalog.value(0).destination, "first");
+            QVERIFY(first.beginSelection(&surface, {rect.left() + 1, point.y()}, false));
+            first.extendSelection(&surface, {rect.right() - 1, point.y()});
+            QCOMPARE(first.selectedText(), "bcd");
+            surface.setCoordinator(&second);
+            QTRY_VERIFY(settled());
+            QVERIFY(!first.selectionLink(&surface, point).isValid());
+            rect = surface.snapshot()->fragments.value(0).first();
+            point = rect.center();
+            QVERIFY(second.selectionLink(&surface, point).isValid());
+            QCOMPARE(second.linkController()->catalog.value(0).destination, "updated");
+            QVERIFY(second.beginSelection(&surface, {rect.left() + 1, point.y()}, false));
+            second.extendSelection(&surface, {rect.right() - 1, point.y()});
+            QCOMPARE(second.selectedText(), "cd");
+            surface.setCoordinator(nullptr);
+            QVERIFY(!second.selectionLink(&surface, point).isValid());
+        }
     }
     void atomicMathGeometry() {
         ViewState state;
         state.setMathEnabled(true);
         state.setMarkdown("$$\nx+y\nz+1\n$$");
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
         state.setSelectionEnabled(true);
-        QQuickItem view, formula(&view);
-        formula.setWidth(100); formula.setHeight(40);
-        SelectionRegistration registration;
-        registration.setCoordinator(&state); registration.setItem(&formula);
-        registration.setKind(ViewState::MathSelection);
-        registration.setOffset(0); registration.setLength(8);
-        registration.componentComplete();
-        QVERIFY(!state.selectionLink(&view, {10, 10}).isValid());
-        QVERIFY(state.beginSelection(&view, {10, 10}, false));
-        QCOMPARE(state.selectionStart(), 0); QCOMPARE(state.selectionEnd(), 0);
-        state.extendSelection(&view, {90, 10});
-        QCOMPARE(state.selectedText(), QString("x+y\nz+1\n"));
-        state.clearSelection(); state.cancelSelectionGesture();
-        // A fresh coordinate starts a click series; both repeated granularities
-        // must include all lines and the retained terminal newline.
-        for (int click = 0; click < 3; ++click) {
-            QVERIFY(state.beginSelection(&view, {30, 30}, false));
-            if (click > 0) QCOMPARE(state.selectedText(), QString("x+y\nz+1\n"));
+        {
+            QQuickWindow window;
+            window.resize(240, 160);
+            QMarkdownPrivate::DocumentSurface surface;
+            surface.setParentItem(window.contentItem());
+            surface.setSize({240, 160});
+            surface.setCoordinator(&state);
+            window.show();
+            QTRY_VERIFY(surface.complete() && surface.exact() && !surface.snapshot()->blocks.isEmpty());
+            if (!state.mathAvailable()) {
+                QVERIFY(!surface.snapshot()->blocks.first().lines.isEmpty());
+                state.selectAll();
+                QCOMPARE(state.selectedText(), "x+y\nz+1\n");
+                return;
+            }
+            const auto rect = surface.snapshot()->blocks.first().selectable;
+            QTRY_VERIFY(surface.hitTest(&surface, rect.center()).atomic);
+            QVERIFY(!state.selectionLink(&surface, rect.center()).isValid());
+            QVERIFY(state.beginSelection(&surface, {rect.left() + 1, rect.center().y()}, false));
+            QCOMPARE(state.selectionStart(), 0);
+            state.extendSelection(&surface, {rect.right() - 1, rect.center().y()});
+            QCOMPARE(state.selectedText(), "x+y\nz+1\n");
+            state.cancelSelectionGesture();
+            state.clearSelection();
+            for (int click = 0; click < 3; ++click) {
+                QVERIFY(state.beginSelection(&surface, rect.center(), false));
+                if (click > 0) QCOMPARE(state.selectedText(), "x+y\nz+1\n");
+            }
         }
-        state.cancelSelectionGesture();
-        QVERIFY(state.beginSelection(&view, {90, 10}, false));
-        state.extendSelection(&view, {10, 10});
-        QCOMPARE(state.selectedText(), QString("x+y\nz+1\n"));
     }
 
     void exclusionRegistrations() {
         ViewState state; state.setSelectionEnabled(true); state.setMarkdown("abcdef");
-        QQuickItem view, cell(&view), image(&view), action(&view);
-        cell.setWidth(100); cell.setHeight(30);
-        image.setX(100); image.setWidth(100); image.setHeight(30);
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
+        QQuickWindow window;
+        window.resize(220, 80);
+        QMarkdownPrivate::DocumentSurface surface;
+        QQuickItem view, action(&view);
         action.setWidth(20); action.setHeight(20);
-        SelectionRegistration cellRegistration, imageRegistration, actionRegistration;
-        cellRegistration.setCoordinator(&state); cellRegistration.setItem(&cell);
-        cellRegistration.setKind(ViewState::TableCellSelection); cellRegistration.componentComplete();
-        imageRegistration.setCoordinator(&state); imageRegistration.setItem(&image);
-        imageRegistration.setKind(ViewState::ImageSelection);
-        imageRegistration.setOffset(2); imageRegistration.setLength(3); imageRegistration.componentComplete();
+        SelectionRegistration actionRegistration;
         actionRegistration.setCoordinator(&state); actionRegistration.setItem(&action);
         actionRegistration.setKind(ViewState::ActionSelection); actionRegistration.componentComplete();
-        QVERIFY(!state.beginSelection(&view, {10, 10}, false));
-        QVERIFY(state.beginSelection(&view, {50, 10}, false));
-        QCOMPARE(state.selectionStart(), 0); // Empty cell cannot select a neighboring cell's text.
-        actionRegistration.setItem(nullptr);
-        QVERIFY(state.beginSelection(&view, {10, 10}, false));
-        cellRegistration.setItem(nullptr);
-        QVERIFY(state.beginSelection(&view, {150, 10}, false));
-        QCOMPARE(state.selectionStart(), 5);
+        {
+            view.setParentItem(window.contentItem());
+            view.setSize({220, 80});
+            surface.setParentItem(&view);
+            surface.setSize(view.size());
+            surface.setCoordinator(&state);
+            window.show();
+            QTRY_VERIFY(surface.complete() && surface.exact());
+            QVERIFY(!state.beginSelection(&view, {10, 10}, false));
+            QVERIFY(state.beginSelection(&view, {50, 10}, false));
+            actionRegistration.setItem(nullptr);
+            QVERIFY(state.beginSelection(&view, {10, 10}, false));
+        }
     }
 
     void repeatedSelection_data() {
@@ -175,9 +196,8 @@ private slots:
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         view->setProperty("markdown", source);
         QQuickWindow window; window.resize(200, 500); view->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(leaves(view).size() > leaf);
-        auto *text = leaves(view)[leaf]; QTRY_VERIFY(text->layout());
-        const auto point = position(text, offset, window.contentItem());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
+        const auto point = cursorPoint(view, leaf, offset);
         for (int i = 0; i < clicks; ++i) QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
         QCOMPARE(view->property("selectedText").toString(), expected);
     }
@@ -187,10 +207,9 @@ private slots:
         std::unique_ptr<QObject> object(component.create()); QVERIFY2(object, qPrintable(component.errorString()));
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(300, 140); view->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_COMPARE(leaves(view).size(), 1);
-        QTRY_VERIFY(leaves(view)[0]->layout());
-        const auto first = position(leaves(view)[0], 2, window.contentItem());
-        const auto distant = position(leaves(view)[0], 12, window.contentItem());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
+        const auto first = cursorPoint(view, 0, 2);
+        const auto distant = cursorPoint(view, 0, 12);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, first);
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 30);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, first);
@@ -206,23 +225,22 @@ private slots:
         std::unique_ptr<QObject> object(component.create()); QVERIFY2(object, qPrintable(component.errorString()));
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(300, 200); view->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_COMPARE(leaves(view).size(), 2);
-        auto text = leaves(view); QTRY_VERIFY(text[0]->layout() && text[1]->layout());
-        const auto start = position(text[0], 5, window.contentItem());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
+        const auto start = cursorPoint(view, 0, 5);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, start);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
         QCOMPARE(view->property("selectedText").toString(), "two");
-        QTest::mouseMove(&window, position(text[0], 11, window.contentItem()));
+        QTest::mouseMove(&window, cursorPoint(view, 0, 11));
         QTRY_COMPARE(view->property("selectedText").toString(), "two three");
-        QTest::mouseMove(&window, position(text[0], 1, window.contentItem()));
+        QTest::mouseMove(&window, cursorPoint(view, 0, 1));
         QTRY_COMPARE(view->property("selectedText").toString(), "one two");
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, position(text[0], 1, window.contentItem()));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, cursorPoint(view, 0, 1));
         QVERIFY(QMetaObject::invokeMethod(view, "clearSelection"));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, start);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, start);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
         QCOMPARE(view->property("selectedText").toString(), "one two three");
-        const auto end = position(text[1], 2, window.contentItem());
+        const auto end = cursorPoint(view, 1, 2);
         QTest::mouseMove(&window, end);
         QTRY_COMPARE(view->property("selectedText").toString(), "one two three\n\nfour five");
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
@@ -251,7 +269,7 @@ Item {
         auto *viewport = qobject_cast<QQuickItem *>(object.get()); QVERIFY(viewport);
         auto *view = viewport->property("document").value<QQuickItem *>(); QVERIFY(view);
         QQuickWindow window; window.resize(240, 160); viewport->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(!leaves(view).isEmpty());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
         QSignalSpy requests(view, SIGNAL(selectionScrollRequested(double)));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(40, 80));
         QElapsedTimer elapsed; elapsed.start();
@@ -294,11 +312,12 @@ MarkdownView {
         view->setProperty("markdown", "Before prose\n\n```cpp\n" + source + "```\n\nAfter prose");
         QQuickWindow window; window.resize(540, 900); view->setParentItem(window.contentItem()); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_COMPARE(leaves(view).size(), 3);
-        auto *text = leaves(view)[1]; QTRY_VERIFY(text->layout());
-        QCOMPARE(text->text(), source.chopped(1));
-        if (view->property("syntaxHighlightingAvailable").toBool())
-            QTRY_VERIFY(!text->foregroundRanges().isEmpty());
+        QTRY_VERIFY(ready(view));
+        {
+            auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+            QVERIFY(surface);
+            QCOMPARE(surface->snapshot()->blocks.at(1).source, source);
+        }
         auto *viewport = named(view, "codeViewport").value(0); QVERIFY(viewport);
         QVERIFY(!window.grabWindow().isNull());
         QSignalSpy copies(view, SIGNAL(copyRequested(QString)));
@@ -318,14 +337,20 @@ MarkdownView {
                 // Separate gestures so repeated-click granularity cannot affect the test.
                 QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 1);
                 if (scrolled) {
-                    viewport->setProperty("contentY", text->layout()->lineAt(2).y());
+                    const auto y =  view->findChild<QMarkdownPrivate::DocumentSurface *>()->snapshot()->blocks.at(1).lineHeight * 2;
+                    viewport->setProperty("contentY", y);
                     if (!wrap) viewport->setProperty("contentX", 12.0);
                     QCoreApplication::processEvents();
                     QVERIFY(viewport->property("contentY").toDouble() > 0);
                     if (!wrap) QVERIFY(viewport->property("contentX").toDouble() > 0);
+                    {
+                        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+                        QTRY_VERIFY(surface->complete() && surface->snapshot()->blocks.at(1).position.offset.y() > 0);
+                    }
                 }
-                const auto a = position(text, reverse ? end : start, window.contentItem());
-                const auto b = position(text, reverse ? start : end, window.contentItem());
+                QTRY_VERIFY(ready(view));
+                const auto a = cursorPoint(view, 1, reverse ? end : start);
+                const auto b = cursorPoint(view, 1, reverse ? start : end);
                 QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, a);
                 QTest::mouseMove(&window, b);
                 QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, b);
@@ -367,7 +392,7 @@ Item {
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QTRY_COMPARE(named(view, "codeViewport").size(), 1);
         auto *viewport = named(view, "codeViewport")[0];
-        QTRY_VERIFY(viewport->height() > 0); QTRY_VERIFY(leaves(view)[0]->layout());
+        QTRY_VERIFY(viewport->height() > 0 && !view->property("layoutPending").toBool());
         const auto center = viewport->mapToScene({80, viewport->height() / 2}).toPoint();
         const auto bottom = viewport->mapToScene({viewport->width() - 1, viewport->height() - 1}).toPoint();
         QSignalSpy requests(view, SIGNAL(selectionScrollRequested(double)));
@@ -425,10 +450,9 @@ Flickable {
         auto *host = qobject_cast<QQuickItem *>(object.get()); QVERIFY(host);
         auto *view = host->property("document").value<QQuickItem *>(); QVERIFY(view);
         QQuickWindow window; window.resize(240, 160); host->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(leaves(view).size() == 40);
-        QTRY_VERIFY(leaves(view)[0]->layout());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
         QSignalSpy requests(view, SIGNAL(selectionScrollRequested(double)));
-        const QPoint start = position(leaves(view)[0], 1, window.contentItem());
+        const QPoint start = cursorPoint(view, 0, 1);
         const QPoint bottom(100, 159);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
         QTest::mouseMove(&window, bottom);
@@ -441,6 +465,7 @@ Flickable {
         const int stopped = requests.size(); QTest::qWait(70); QCOMPARE(requests.size(), stopped);
         // A stationary pointer above the top edge scrolls upward, then clamps at zero.
         host->setProperty("contentY", 120);
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(100, 80));
         QTest::mouseMove(&window, QPoint(100, -10));
         QTRY_VERIFY(host->property("contentY").toDouble() < 80);
@@ -451,6 +476,7 @@ Flickable {
         // Requests at the lower document boundary leave the host clamped.
         const qreal maximum = host->property("contentHeight").toDouble() - host->height();
         host->setProperty("contentY", maximum - 5);
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(100, 80));
         QTest::mouseMove(&window, bottom);
         QTRY_COMPARE(host->property("contentY").toDouble(), maximum);
@@ -460,22 +486,25 @@ Flickable {
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, bottom);
         host->setProperty("contentY", 0);
         // Source reset and disabling selection stop an existing drag immediately.
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTRY_VERIFY(!requests.isEmpty());
         view->setProperty("markdown", "replacement");
         const int resetCount = requests.size(); QTest::qWait(70); QCOMPARE(requests.size(), resetCount);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, bottom);
         view->setProperty("markdown", QString("paragraph words\n\n").repeated(40));
-        host->setProperty("contentY", 0); QTRY_VERIFY(leaves(view)[0]->layout());
+        host->setProperty("contentY", 0); QTRY_VERIFY(ready(view));
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTRY_VERIFY(requests.size() > resetCount);
         view->setProperty("selectionEnabled", false);
         const int disabledCount = requests.size(); QTest::qWait(70); QCOMPARE(requests.size(), disabledCount);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, bottom);
         view->setProperty("selectionEnabled", true); host->setProperty("contentY", 0);
-        QTRY_VERIFY(leaves(view)[0]->layout());
+        QTRY_VERIFY(ready(view));
         auto viewport = std::make_unique<QQuickItem>(window.contentItem()); viewport->setSize({240, 160});
         view->setProperty("selectionViewport", QVariant::fromValue(viewport.get()));
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTRY_VERIFY(requests.size() > disabledCount);
         viewport.reset();
@@ -485,23 +514,27 @@ Flickable {
         // Explicit viewport removal stops requests during the current drag.
         host->setProperty("contentY", 0);
         view->setProperty("selectionViewport", QVariant::fromValue(host));
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTRY_VERIFY(requests.size() > destroyedCount);
         view->setProperty("selectionViewport", QVariant::fromValue<QQuickItem *>(nullptr));
         const int removedCount = requests.size(); QTest::qWait(70); QCOMPARE(requests.size(), removedCount);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, bottom);
         // Null viewport permits selection without requesting scrolling.
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTest::qWait(70); QCOMPARE(requests.size(), removedCount);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, bottom);
         view->setProperty("selectionViewport", QVariant::fromValue(host));
         host->setProperty("contentY", 0);
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTRY_VERIFY(requests.size() > removedCount);
         view->forceActiveFocus(); QTest::keyClick(&window, Qt::Key_Escape);
         const int escapedCount = requests.size(); QTest::qWait(70); QCOMPARE(requests.size(), escapedCount);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, bottom);
         host->setProperty("contentY", 0);
+        QVERIFY(!window.grabWindow().isNull()); QTRY_VERIFY(ready(view));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start); QTest::mouseMove(&window, bottom);
         QTRY_VERIFY(requests.size() > escapedCount);
         QQuickWindow other; other.resize(100, 100); other.show(); other.requestActivate();
@@ -517,9 +550,8 @@ Flickable {
         std::unique_ptr<QObject> object(component.create()); QVERIFY2(object, qPrintable(component.errorString()));
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(200, 120); view->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_COMPARE(leaves(view).size(), 1);
-        QTRY_VERIFY(leaves(view)[0]->layout());
-        const auto point = position(leaves(view)[0], 2, window.contentItem());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
+        const auto point = cursorPoint(view, 0, 2);
         QSignalSpy links(view, SIGNAL(linkActivated(QString)));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
         QCOMPARE(links.size(), 0); QTRY_COMPARE(links.size(), 1);
@@ -533,12 +565,12 @@ Flickable {
         view->setProperty("markdown", "replacement");
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 30);
         QCOMPARE(links.size(), 1);
-        view->setProperty("markdown", "[label](host:x)"); QTRY_VERIFY(leaves(view)[0]->layout());
+        view->setProperty("markdown", "[label](host:x)"); QTRY_VERIFY(ready(view));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
         view->setProperty("selectionEnabled", false);
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 30);
         QCOMPARE(links.size(), 1);
-        view->setProperty("selectionEnabled", true); QTRY_VERIFY(leaves(view)[0]->layout());
+        view->setProperty("selectionEnabled", true); QTRY_VERIFY(ready(view));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
         QQuickWindow other; other.resize(100, 100); other.show(); other.requestActivate();
         QTRY_VERIFY(!window.isActive());
@@ -587,6 +619,7 @@ Flickable {
     }
     void stateLifecycle() {
         ViewState state; state.setMarkdown("one\n\ntwo");
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
         QSignalSpy copy(&state, &ViewState::copyRequested);
         state.selectAll(); state.requestCopy(); QCOMPARE(copy.size(), 0);
         QVERIFY(state.selectedText().isEmpty());
@@ -596,15 +629,16 @@ Flickable {
         state.setBaseUrl(QUrl("file:///tmp/"));
         state.resourcePolicy()->setAllowQrc(true);
         QCOMPARE(state.selectedText(), "one\n\ntwo");
-        state.setGfmEnabled(true); QVERIFY(state.selectedText().isEmpty());
+        state.setGfmEnabled(true); QTRY_VERIFY(state.selectedText().isEmpty());
         state.selectAll(); state.setTablesEnabled(true); QCOMPARE(state.selectedText(), "one\n\ntwo");
         state.setSelectionEnabled(false); QVERIFY(state.selectedText().isEmpty());
         state.requestCopy(); QCOMPARE(copy.size(), 0);
         state.setSelectionEnabled(true); state.selectAll(); state.setMarkdown("new");
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
         QVERIFY(state.selectedText().isEmpty());
         state.requestCopy(); QCOMPARE(copy.size(), 0);
         state.selectAll(); state.clearSelection(); QCOMPARE(state.selectionStart(), state.selectionEnd());
-        state.setMarkdown(""); state.selectAll(); state.requestCopy(); QCOMPARE(copy.size(), 0);
+        state.setMarkdown(""); QTRY_VERIFY(!state.document() || !state.document()->publicationPending()); state.selectAll(); state.requestCopy(); QCOMPARE(copy.size(), 0);
     }
     void geometry_data() {
         QTest::addColumn<QString>("text"); QTest::addColumn<bool>("padded"); QTest::addColumn<int>("alignment");
@@ -614,60 +648,56 @@ Flickable {
     }
     void geometry() {
         QFETCH(QString, text); QFETCH(bool, padded); QFETCH(int, alignment);
-        FormattedText item;
-        QFont font; font.setPixelSize(18); item.setFont(font); item.setCodeFont(font);
-        item.setText(text); item.setLayoutWidth(100); item.setHorizontalAlignment(alignment);
+        QMarkdownPrivate::PreparedTextLayout item;
+        QFont font; font.setPixelSize(18); item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font;
+        item.m_text = text; item.m_layoutWidth = 100; item.m_alignment = alignment;
         if (padded) {
-            item.setFormatRanges({QVariantMap{{"start", 0}, {"length", text.size()}, {"flags", 4}}});
-            item.setCodeSpans({QVariantMap{{"start", 0}, {"length", text.size()}}});
+            item.m_ranges = {QVariantMap{{"start", 0}, {"length", text.size()}, {"flags", 4}}};
+            item.m_codes = {QVariantMap{{"start", 0}, {"length", text.size()}}};
         }
-        item.ensurePolished(); QVERIFY(item.layout());
-        const auto height = item.logicalHeight();
-        item.setSelectionStart(0); item.setSelectionEnd(text.size());
-        const auto rects = item.selectionRectangles(); QVERIFY(!rects.isEmpty());
-        QCOMPARE(item.logicalHeight(), height);
+        item.prepare(); QVERIFY(item.m_layout);
+        const auto height = item.m_logicalHeight;
+        const auto rects = item.rangeRectangles(0, text.size()); QVERIFY(!rects.isEmpty());
+        QCOMPARE(item.m_logicalHeight, height);
         QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme, text);
         for (int y = 1; y < height; y += 3) for (int x = -5; x < 110; x += 3) {
             const int cursor = item.cursorAt(x, y);
             boundaries.setPosition(cursor); QVERIFY2(boundaries.isAtBoundary(), qPrintable(QString::number(cursor)));
         }
         for (const auto &rect : rects) { QVERIFY(rect.width() > 0); QVERIFY(rect.height() > 0); }
-        item.setSelectionEnd(0); QVERIFY(item.selectionRectangles().isEmpty());
+        QVERIFY(item.rangeRectangles(0, 0).isEmpty());
     }
 
     void emptyLinesAndPaddedHits() {
-        FormattedText item; QFont font; font.setPixelSize(18); item.setFont(font); item.setCodeFont(font);
-        item.setText("a\n\nb"); item.setLayoutWidth(200); item.ensurePolished();
-        const auto empty = item.layout()->lineAt(1);
+        QMarkdownPrivate::PreparedTextLayout item; QFont font; font.setPixelSize(18); item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font;
+        item.m_text = "a\n\nb"; item.m_layoutWidth = 200; item.prepare();
+        const auto empty = item.m_layout->lineAt(1);
         QCOMPARE(item.cursorAt(20, empty.y() + empty.height() / 2 + 1), 2);
-        item.setText("before code after");
-        item.setFormatRanges({QVariantMap{{"start", 7}, {"length", 4}, {"flags", 4}}});
-        item.setCodeSpans({QVariantMap{{"start", 7}, {"length", 4}}}); item.ensurePolished();
-        QCOMPARE(item.codeRectangles().size(), 1);
-        const auto code = item.codeRectangles()[0];
+        item.m_text = "before code after";
+        item.m_ranges = {QVariantMap{{"start", 7}, {"length", 4}, {"flags", 4}}};
+        item.m_codes = {QVariantMap{{"start", 7}, {"length", 4}}}; item.prepare();
+        QCOMPARE(item.m_codeRects.size(), 1);
+        const auto code = item.m_codeRects[0];
         QCOMPARE(item.cursorAt(code.left() + 1.1, code.center().y() + 1), 7);
         QCOMPARE(item.cursorAt(code.right() + .9, code.center().y() + 1), 11);
-        item.setSelectionStart(7); item.setSelectionEnd(11);
-        QCOMPARE(item.selectionRectangles().size(), 1);
-        QCOMPARE(item.selectionRectangles()[0], code);
-        item.setSelectionStart(8); item.setSelectionEnd(9);
-        QVERIFY(item.selectionRectangles()[0].width() < code.width());
+        const auto selected = item.rangeRectangles(7, 11);
+        QCOMPARE(selected.size(), 1);
+        QCOMPARE(selected[0], code);
+        QVERIFY(item.rangeRectangles(8, 9)[0].width() < code.width());
     }
 
     void indivisibleGlyphAtNarrowWidth() {
         for (int alignment : {int(Qt::AlignLeft), int(Qt::AlignHCenter), int(Qt::AlignRight)}) {
-            FormattedText item; QFont font; font.setPixelSize(18); item.setFont(font);
-            item.setText("W"); item.setLayoutWidth(1); item.setHorizontalAlignment(alignment); item.ensurePolished();
-            const qreal width = item.layout()->lineAt(0).width();
-            item.setSelectionStart(0); item.setSelectionEnd(1);
-            const auto cells = item.selectionRectangles(); QCOMPARE(cells.size(), 1);
+            QMarkdownPrivate::PreparedTextLayout item; QFont font; font.setPixelSize(18); item.m_layoutFont = item.layoutFont(font);
+            item.m_text = "W"; item.m_layoutWidth = 1; item.m_alignment = alignment; item.prepare();
+            const qreal width = item.m_layout->lineAt(0).width();
+            const auto cells = item.rangeRectangles(0, 1); QCOMPARE(cells.size(), 1);
             QVERIFY(cells[0].width() > 10);
-            QCOMPARE(item.layout()->lineAt(0).width(), width);
-            const QPointF origin = item.position();
-            QCOMPARE(item.cursorAt(cells[0].left() - origin.x() + 1,
-                cells[0].center().y() - origin.y()), 0);
-            QCOMPARE(item.cursorAt(cells[0].right() - origin.x() - 1,
-                cells[0].center().y() - origin.y()), 1);
+            QCOMPARE(item.m_layout->lineAt(0).width(), width);
+            QCOMPARE(item.cursorAt(cells[0].left() + 1,
+                cells[0].center().y()), 0);
+            QCOMPARE(item.cursorAt(cells[0].right() - 1,
+                cells[0].center().y()), 1);
         }
     }
     void enabledRenderingParity() {
@@ -677,8 +707,9 @@ Flickable {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(200, 400); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(view->property("contentHeight").toDouble() > 100);
+        QTRY_VERIFY(ready(view));
         const auto height = view->property("contentHeight").toDouble();
-        view->setProperty("selectionEnabled", true); QTRY_COMPARE(leaves(view).size(), 4);
+        view->setProperty("selectionEnabled", true); QTRY_VERIFY(ready(view));
         QTRY_COMPARE(view->property("contentHeight").toDouble(), height);
     }
     void style() {
@@ -698,13 +729,12 @@ Flickable {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(300, 250); view->setParentItem(window.contentItem()); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_COMPARE(named(view, "tableCell").size(), 4);
-        const auto cells = named(view, "tableCell");
-        // Right header padding must hit the right cell's end, not a nearby left glyph.
-        const QPoint end = cells[1]->mapToScene({cells[1]->width() - 1, cells[1]->height() / 2}).toPoint();
+        QTRY_VERIFY(ready(view));
+        // Each of the two rows has one line and the two columns are equally wide.
+        const QPoint end = view->mapToScene({view->width() - 1, view->height() / 4}).toPoint();
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, end);
         QCOMPARE(view->property("selectionStart").toInt(), 10);
-        const QPoint empty = cells[3]->mapToScene({cells[3]->width() / 2, cells[3]->height() / 2}).toPoint();
+        const QPoint empty = view->mapToScene({view->width() * .75, view->height() * .75}).toPoint();
         QTest::mouseClick(&window, Qt::LeftButton, Qt::ShiftModifier, empty);
         QCOMPARE(view->property("selectedText").toString(), "\nbody\t");
         QVERIFY(QMetaObject::invokeMethod(view, "selectAll"));
@@ -728,38 +758,60 @@ Flickable {
         QVERIFY(image.save(dir.filePath("shape.png")));
         view->setProperty("baseUrl", QUrl::fromLocalFile(dir.path() + "/"));
         view->setProperty("markdown", "before ![alt](shape.png) after");
+        QTRY_VERIFY(ready(view));
         QVERIFY(QMetaObject::invokeMethod(view, "selectAll"));
         auto *policy = view->property("resourcePolicy").value<MarkdownResourcePolicy *>(); QVERIFY(policy);
         policy->setAllowedFileRoots({QUrl::fromLocalFile(dir.path() + "/")});
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
+        auto picture = [&](bool selected) {
+            const auto frame = window.grabWindow();
+            // Only scan the document. A fractional window grab can include a
+            // partially painted final device row outside the content.
+            const auto dpr = window.effectiveDevicePixelRatio();
+            const int height = qMin(frame.height(), qCeil(view->height() * dpr));
+            const int width = qMin(frame.width(), qCeil(view->width() * dpr));
+            QRect bounds;
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x) {
+                    const auto color = frame.pixelColor(x, y);
+                    if (color.red() > color.green() + 50 && (color != QColor(Qt::red)) == selected)
+                        bounds |= QRect(x, y, 1, 1);
+                }
+            return QRectF(QPointF(bounds.topLeft()) / dpr, QSizeF(bounds.size()) / dpr);
+        };
+        QTRY_VERIFY(picture(true).width() >= 39);
+        QTRY_VERIFY(picture(true).top() > 0 && picture(true).height() >= 29);
         QCOMPARE(view->property("selectedText").toString(), "before alt after");
-        auto *paint = named(view, "markdownImage")[0];
-        QVERIFY(!paint->childItems().isEmpty()); QVERIFY(paint->childItems()[0]->isVisible());
-        // Resource completion creates the item before the containing Row/Column
-        // has polished its position. Hit-test coordinates need a completed frame.
+        // The containing layout may still be positioning the image on the first frame.
+        QTRY_VERIFY(ready(view));
         QVERIFY(!window.grabWindow().isNull());
-        const auto center = paint->mapToScene({paint->width() / 2, paint->height() / 2}).toPoint();
+        const auto paint = picture(true);
+        const auto center = paint.center().toPoint();
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
         QCOMPARE(view->property("selectedText").toString(), "alt");
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
         QCOMPARE(view->property("selectedText").toString(), "before alt after");
         QVERIFY(QMetaObject::invokeMethod(view, "clearSelection"));
-        const auto left = paint->mapToScene({1, paint->height() / 2}).toPoint();
-        const auto right = paint->mapToScene({paint->width() - 1, paint->height() / 2}).toPoint();
+        const auto left = QPointF(paint.left() + 1, paint.center().y()).toPoint();
+        const auto right = QPointF(paint.right() - 1, paint.center().y()).toPoint();
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, left);
         QTest::mouseMove(&window, right); QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, right);
         QCOMPARE(view->property("selectedText").toString(), "alt");
-        policy->setAllowedFileRoots({}); QTRY_VERIFY(named(view, "markdownImage").isEmpty());
+        policy->setAllowedFileRoots({}); QTRY_VERIFY(picture(true).isEmpty() && picture(false).isEmpty());
         QCOMPARE(view->property("selectedText").toString(), "alt");
-        QTRY_COMPARE(leaves(view).size(), 1); QTRY_VERIFY(leaves(view)[0]->layout());
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, position(leaves(view)[0], 8, window.contentItem()));
+        QTRY_VERIFY(ready(view));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, cursorPoint(view, 0, 8));
         QCOMPARE(view->property("selectionStart").toInt(), 8);
         QCOMPARE(view->property("selectionEnd").toInt(), 8);
         policy->setAllowedFileRoots({QUrl::fromLocalFile(dir.path() + "/")});
-        QTRY_COMPARE(named(view, "markdownImage").size(), 1);
+        QTRY_VERIFY(picture(false).width() >= 39);
         QVERIFY(view->property("selectedText").toString().isEmpty());
-        QVERIFY(!named(view, "markdownImage")[0]->childItems()[0]->isVisible());
+        // Fractional scaling can blend the image perimeter with the page.
+        const auto interior = picture(false).adjusted(2, 2, -2, -2);
+        const auto frame = window.grabWindow();
+        for (int y = qCeil(interior.top()); y < interior.bottom(); ++y)
+            for (int x = qCeil(interior.left()); x < interior.right(); ++x)
+                QCOMPARE(frame.pixelColor(QPoint(x, y) * window.effectiveDevicePixelRatio()), QColor(Qt::red));
     }
     void actionsAndScrolling() {
         QQmlEngine engine; QQmlComponent component(&engine);
@@ -789,7 +841,7 @@ Flickable {
         auto *scroll = qobject_cast<QQuickItem *>(object.get()); QVERIFY(scroll);
         auto *view = scroll->property("document").value<QQuickItem *>(); QVERIFY(view);
         QQuickWindow window; window.resize(260, 160); scroll->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(!leaves(view).isEmpty());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
         QTRY_VERIFY(scroll->property("contentHeight").toDouble() > 300);
         QSignalSpy codeCopy(view, SIGNAL(codeBlockCopyRequested(QString)));
         QMetaObject::invokeMethod(view, "selectAll"); const auto all = view->property("selectedText").toString();
@@ -804,8 +856,8 @@ Flickable {
         scroll->setProperty("contentY", 0);
         QTRY_VERIFY(!scroll->property("moving").toBool());
         QTRY_COMPARE(scroll->property("contentY").toDouble(), 0.0);
-        auto text = leaves(view); QTRY_VERIFY(text[1]->layout() && text[2]->layout());
-        const auto from = position(text[1], 0, window.contentItem()), to = position(text[2], 14, window.contentItem());
+        QTRY_VERIFY(ready(view));
+        const auto from = cursorPoint(view, 1, 0), to = cursorPoint(view, 2, 14);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, from);
         QTest::mouseMove(&window, to);
         QTRY_COMPARE(view->property("selectedText").toString(), "paragraph words\n\nparagraph word");
@@ -836,9 +888,8 @@ Flickable {
         std::unique_ptr<QObject> object(component.create()); QVERIFY2(object, qPrintable(component.errorString()));
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(200, 120); view->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_COMPARE(leaves(view).size(), 1);
-        QTRY_VERIFY(leaves(view)[0]->layout());
-        const auto point = position(leaves(view)[0], 2, window.contentItem());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
+        const auto point = cursorPoint(view, 0, 2);
         QSignalSpy link(view, SIGNAL(linkActivated(QString)));
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point);
         auto *policy = view->property("resourcePolicy").value<MarkdownResourcePolicy *>(); QVERIFY(policy);
@@ -846,7 +897,9 @@ Flickable {
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point);
         QCOMPARE(link.size(), 0); QCOMPARE(view->property("selectionStart").toInt(), 2);
         QCOMPARE(view->property("selectionEnd").toInt(), 2);
-        QTRY_VERIFY(leaves(view)[0]->layout());
+        QTRY_VERIFY(ready(view));
+        QVERIFY(!window.grabWindow().isNull());
+        QTRY_VERIFY(view->findChild<ViewState *>()->selectionLink(view, point).isValid());
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point); QTRY_COMPARE(link.size(), 1);
     }
     void emptyDestinationLink() {
@@ -855,10 +908,10 @@ Flickable {
         std::unique_ptr<QObject> object(component.create()); QVERIFY2(object, qPrintable(component.errorString()));
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(200, 120); view->setParentItem(window.contentItem()); window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_COMPARE(leaves(view).size(), 1);
-        auto *text = leaves(view)[0]; QTRY_VERIFY(text->layout());
+        QVERIFY(QTest::qWaitForWindowExposed(&window)); QTRY_VERIFY(ready(view));
+
         QSignalSpy link(view, SIGNAL(linkActivated(QString)));
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, position(text, 2, window.contentItem()));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, cursorPoint(view, 0, 2));
         QTRY_COMPARE(link.size(), 1); QCOMPARE(link[0][0].toString(), QString());
     }
     void mouseAndKeyboard() {
@@ -868,17 +921,16 @@ Flickable {
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; window.resize(300, 220); view->setParentItem(window.contentItem()); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_COMPARE(leaves(view).size(), 2);
-        auto text = leaves(view); QTRY_VERIFY(text[0]->layout() && text[1]->layout());
+        QTRY_VERIFY(ready(view));
         QSignalSpy link(view, SIGNAL(linkActivated(QString))); QSignalSpy copy(view, SIGNAL(copyRequested(QString)));
-        const auto a = position(text[0], 1, window.contentItem()), b = position(text[1], 6, window.contentItem());
+        const auto a = cursorPoint(view, 0, 1), b = cursorPoint(view, 1, 6);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, a); QTRY_COMPARE(link.size(), 1);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, a);
         QTest::mouseMove(&window, b); QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, b);
         QTRY_COMPARE(link.size(), 1); QCOMPARE(view->property("selectedText").toString(), "irst block\n\nsecond");
         QTest::keyClick(&window, Qt::Key_C, Qt::ControlModifier);
         QCOMPARE(copy.size(), 1); QCOMPARE(copy[0][0].toString(), view->property("selectedText").toString());
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::ShiftModifier, position(text[0], 4, window.contentItem()));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::ShiftModifier, cursorPoint(view, 0, 4));
         QCOMPARE(view->property("selectedText").toString(), "irs"); QTRY_COMPARE(link.size(), 1);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, b);
         QTest::mouseMove(&window, a); QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, a);
@@ -888,9 +940,10 @@ Flickable {
         QQuickItem hostCopy(window.contentItem()); hostCopy.setFlag(QQuickItem::ItemIsFocusScope); hostCopy.forceActiveFocus();
         QCOMPARE(view->property("selectedText").toString(), "first block\n\nsecond block");
         QVERIFY(QMetaObject::invokeMethod(view, "requestCopy")); QCOMPARE(copy.size(), 2);
-        view->setWidth(20); QTRY_VERIFY(text[0]->layout()->lineCount() > 1);
+        const auto initial = view->height();
+        view->setWidth(20); QTRY_VERIFY(view->height() > initial);
         QCOMPARE(view->property("selectedText").toString(), "first block\n\nsecond block");
-        view->setWidth(0); QTRY_VERIFY(leaves(view).isEmpty()); view->setWidth(300); QTRY_COMPARE(leaves(view).size(), 2);
+        view->setWidth(0); QTRY_VERIFY(view->property("contentHeight").toReal() == 0); view->setWidth(300); QTRY_VERIFY(ready(view));
         QCOMPARE(view->property("selectedText").toString(), "first block\n\nsecond block");
         view->forceActiveFocus(); QTest::keyClick(&window, Qt::Key_Escape); QVERIFY(view->property("selectedText").toString().isEmpty());
     }

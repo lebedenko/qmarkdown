@@ -1,7 +1,7 @@
 #include "markdowndocument.h"
 #include "markdownstyle.h"
 #include "private/documentlayout.h"
-#include "private/formattedtext.h"
+#include "private/preparedtextlayout.h"
 #include "private/layoutscheduler.h"
 #include <QFontMetricsF>
 #include <QtTest>
@@ -185,11 +185,11 @@ class LayoutTest : public QObject
             reversed |= c.reversed;
         }
         QVERIFY(reversed);
-        FormattedText reference;
-        reference.setFont(r.style.body);
-        reference.setCodeFont(r.style.inlineCode);
-        reference.setText(b.text);
-        reference.setLayoutWidth(r.width);
+        QMarkdownPrivate::PreparedTextLayout reference;
+        reference.m_layoutFont = reference.layoutFont(r.style.body);
+        reference.m_codeFont = r.style.inlineCode;
+        reference.m_text = b.text;
+        reference.m_layoutWidth = r.width;
         QVariantList ranges, codes, links;
         for (auto span : b.ranges)
             ranges.append(QVariantMap{{"start", span.start}, {"length", span.length}, {"flags", span.flags}});
@@ -197,12 +197,12 @@ class LayoutTest : public QObject
             codes.append(QVariantMap{{"start", span.start}, {"length", span.length}});
         for (auto span : b.links)
             links.append(QVariantMap{{"start", span.start}, {"length", span.length}});
-        reference.setFormatRanges(ranges);
-        reference.setCodeSpans(codes);
-        reference.setLinkSpans(links);
-        reference.ensurePolished();
-        QCOMPARE(g.rect.height(), reference.logicalHeight());
-        QCOMPARE(g.natural.width(), reference.logicalWidth());
+        reference.m_ranges = ranges;
+        reference.m_codes = codes;
+        reference.m_links = links;
+        reference.prepare();
+        QCOMPARE(g.rect.height(), reference.m_logicalHeight);
+        QCOMPARE(g.natural.width(), reference.m_logicalWidth);
         r.style.separators[0] = 8;
         QCOMPARE(finish(layout, r).totalHeight, a.totalHeight + 8);
         r.zoom = 1.5;

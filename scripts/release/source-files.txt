@@ -11,17 +11,9 @@ src/QMarkdown/markdownresourcepolicy.h
 src/QMarkdown/markdownstyle.cpp
 src/QMarkdown/markdownstyle.h
 src/QMarkdown/moduleanchor.h
-src/QMarkdown/private/BlockSequence.qml
 src/QMarkdown/private/CodeActionHost.qml
-src/QMarkdown/private/CodeSurface.qml
-src/QMarkdown/private/HeadingSeparator.qml
-src/QMarkdown/private/ImageBlock.qml
-src/QMarkdown/private/Layout.js
-src/QMarkdown/private/ListBlock.qml
-src/QMarkdown/private/SelectableText.qml
-src/QMarkdown/private/TableBlock.qml
 src/QMarkdown/private/TaskIndicatorHost.qml
-src/QMarkdown/private/TextBlock.qml
+src/QMarkdown/private/TileControls.qml
 src/QMarkdown/private/decodescheduler.cpp
 src/QMarkdown/private/decodescheduler.h
 src/QMarkdown/private/document.cpp
@@ -32,9 +24,6 @@ src/QMarkdown/private/documentsurface.cpp
 src/QMarkdown/private/documentsurface.h
 src/QMarkdown/private/formatintervals.cpp
 src/QMarkdown/private/formatintervals.h
-src/QMarkdown/private/formattedtext.cpp
-src/QMarkdown/private/formattedtext.h
-src/QMarkdown/private/imageitem.h
 src/QMarkdown/private/inline.cpp
 src/QMarkdown/private/inline.h
 src/QMarkdown/private/inlineadapter.h
@@ -44,8 +33,6 @@ src/QMarkdown/private/linkcontroller.cpp
 src/QMarkdown/private/linkcontroller.h
 src/QMarkdown/private/mathitem.cpp
 src/QMarkdown/private/mathitem.h
-src/QMarkdown/private/pixellineitem.cpp
-src/QMarkdown/private/pixellineitem.h
 src/QMarkdown/private/preparedtextlayout.cpp
 src/QMarkdown/private/preparedtextlayout.h
 src/QMarkdown/private/presentation.cpp
@@ -56,6 +43,8 @@ src/QMarkdown/private/resourcecontroller.cpp
 src/QMarkdown/private/resourcecontroller.h
 src/QMarkdown/private/selectionregistration.cpp
 src/QMarkdown/private/selectionregistration.h
+src/QMarkdown/private/sourcewheelarea.h
+src/QMarkdown/private/surfaceaccessibility.cpp
 src/QMarkdown/private/syntaxbackend.cpp
 src/QMarkdown/private/syntaxhighlighter.cpp
 src/QMarkdown/private/syntaxhighlighter.h
@@ -64,7 +53,6 @@ src/QMarkdown/private/taskindicatoritem.h
 src/QMarkdown/private/tiles.cpp
 src/QMarkdown/private/tiles.h
 src/QMarkdown/private/viewstate.cpp
-src/QMarkdown/private/sourcewheelarea.h
 src/QMarkdown/private/viewstate.h
 src/QMarkdown/syntaxhighlightingprovider.cpp
 src/QMarkdown/syntaxhighlightingprovider.h

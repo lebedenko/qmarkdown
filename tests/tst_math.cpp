@@ -1,6 +1,6 @@
 #include "private/document.h"
+#include "private/documentsurface.h"
 #include "private/mathitem.h"
-#include "private/formattedtext.h"
 #include <QPainter>
 #include <QQuickPaintedItem>
 #include "markdownstyle.h"
@@ -23,55 +23,89 @@ Q_IMPORT_QML_PLUGIN(QMarkdownPlugin)
 static void removeMathResources() { Q_CLEANUP_RESOURCE(math_resources); }
 #endif
 using namespace QMarkdownPrivate;
-class InlineText : public FormattedText {
+class InlineText : public QObject, public PreparedTextLayout {
 public:
-    void layoutNow() { updatePolish(); }
+    void setFormulaSpans(const QVariantList &spans) { formulas = spans; restart(); }
+    void setMathRenderingEnabled(bool value) { enabled = value; restart(); }
+    void setMathScale(qreal value) { scale = value; restart(); }
+private:
+    void restart()
+    {
+        ++generation;
+        for (auto &request : m_mathRequests)
+            if (request.cancellation) request.cancellation->store(true);
+        m_mathRequests.clear();
+        if (!enabled) return;
+        for (const auto &span : formulas) {
+            auto fields = span.toMap();
+            const int start = fields.value("start").toInt();
+            const int length = fields.value("length").toInt();
+            const auto index = m_mathRequests.size();
+            auto handle = requestMath(this, m_text.mid(start, length), QFontInfo(m_layoutFont).pixelSize() * scale,
+                                      Qt::black, MathMode::Text, [this, index, id = generation](auto recording) {
+                if (id == generation) m_mathRequests[index].recording = recording;
+            });
+            m_mathRequests.append({start, length, handle, {}});
+        }
+    }
+    QVariantList formulas;
+    bool enabled = false;
+    int generation = 0;
+    qreal scale = 1;
 };
 class MathTest : public QObject {
     Q_OBJECT
-    static QList<MathItem *> formulas(QQuickItem *root) {
-        QList<MathItem *> found;
-        for (auto child : root->childItems()) {
-            if (auto formula = qobject_cast<MathItem *>(child)) found.append(formula);
-            found.append(formulas(child));
+    static DocumentSurface *tiles(QQuickItem *view)
+    {
+        auto surface = view->findChild<DocumentSurface *>();
+        return surface && surface->coordinator() ? surface : nullptr;
+    }
+    static int displayCount(DocumentSurface *surface)
+    {
+        if (!surface->complete() || !surface->exact() || surface->coordinator()->document()->publicationPending())
+            return -1;
+        int count = 0;
+        for (const auto &block : surface->snapshot()->blocks)
+            if (block.kind == PresentationKind::CodeBlock && !block.custom && block.lines.isEmpty()
+                && !block.natural.isEmpty()) ++count;
+        return count;
+    }
+    static QQuickItem *viewportFor(QQuickItem *view)
+    {
+        for (auto item : view->childItems()) {
+            if (item->objectName() == "codeViewport" && item->isVisible()) return item;
+            if (auto viewport = viewportFor(item)) return viewport;
         }
-        return found;
+        return nullptr;
     }
 private slots:
     void hybridBackendTransitions() {
         InlineText item;
-        item.setLayoutWidth(400);
+        item.m_layoutWidth = 400;
         const QString source = R"(\frac{793}{577})";
-        item.setText(source);
+        item.m_text = source;
         item.setFormulaSpans({QVariantMap{{"start", 0}, {"length", source.size()}}});
-        const auto raster = [&] {
-            for (auto *child : item.childItems())
-                if (qobject_cast<QQuickPaintedItem *>(child)) return true;
-            return false;
-        };
-        item.setMathRenderingEnabled(true); item.layoutNow();
+        const auto raster = [&] { return !item.m_paintedAtoms.isEmpty(); };
+        item.setMathRenderingEnabled(true); item.prepare();
         // This uncached request cannot deliver its queued result until events run.
-        QCOMPARE(item.layout()->text(), source); QVERIFY(!raster());
-        QCOMPARE(item.childItems().size(), 1);
+        QCOMPARE(item.m_layout->text(), source); QVERIFY(!raster());
         if (!mathAvailable()) return;
-        QTRY_VERIFY((item.layoutNow(), raster()));
-        QCOMPARE(item.childItems().size(), 1);
-        const auto origin = item.position();
+        QTRY_VERIFY((item.prepare(), raster()));
+        const auto origin = item.m_paintedAtoms.first().origin;
         for (int cycle = 0; cycle < 4; ++cycle) {
-            item.setMathRenderingEnabled(false); item.layoutNow();
-            QVERIFY(!raster()); QCOMPARE(item.layout()->text(), source);
+            item.setMathRenderingEnabled(false); item.prepare();
+            QVERIFY(!raster()); QCOMPARE(item.m_layout->text(), source);
             item.setMathRenderingEnabled(true);
-            QTRY_VERIFY((item.layoutNow(), raster()));
-            QCOMPARE(item.position(), origin); QCOMPARE(item.childItems().size(), 1);
+            QTRY_VERIFY((item.prepare(), raster()));
+            QCOMPARE(item.m_paintedAtoms.first().origin, origin);
         }
-        item.setLayoutWidth(1); item.layoutNow(); QVERIFY(!raster());
-        item.setLayoutWidth(400); item.layoutNow(); QVERIFY(raster());
+        item.m_layoutWidth = 1; item.prepare(); QVERIFY(!raster());
+        item.m_layoutWidth = 400; item.prepare(); QVERIFY(raster());
         const QString invalid = R"(\unknown{invalid})";
-        item.setText(invalid);
+        item.m_text = invalid;
         item.setFormulaSpans({QVariantMap{{"start", 0}, {"length", invalid.size()}}});
-        item.layoutNow(); QTest::qWait(100); item.layoutNow();
-        QVERIFY(!raster()); QCOMPARE(item.layout()->text(), invalid);
-        QCOMPARE(item.childItems().size(), 1);
+        item.prepare(); QTest::qWait(100); item.prepare();
+        QVERIFY(!raster()); QCOMPARE(item.m_layout->text(), invalid);
     }
     void inlineLayout_data();
     void inlineLayout();
@@ -95,6 +129,7 @@ private slots:
         while (blocks.size() == 1 && !blocks[0].children.isEmpty()) blocks = blocks[0].children;
         QCOMPARE(blocks.size(), 1); QCOMPARE(blocks[0].kind, BlockKind::MathBlock); QCOMPARE(blocks[0].text, body);
         ViewState view; view.setMathEnabled(true); view.setMarkdown(source);
+        QTRY_VERIFY(!view.document() || !view.document()->publicationPending());
         view.setSearchActive(true); view.setSearchQuery(body.trimmed());
         QVERIFY(view.searchResultCount() > 0);
     }
@@ -176,11 +211,12 @@ private slots:
             QVERIFY(blocks[0].inlines.isEmpty());
         }
         ViewState state; state.setMathEnabled(true); state.setMarkdown("$$\nx^2\n$$\n\n```math\ny_1\n```\n");
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
         state.setSelectionEnabled(true); state.selectAll();
         QCOMPARE(state.selectedText(), "x^2\n\ny_1\n");
         state.setSearchActive(true); state.setSearchQuery("$$"); QCOMPARE(state.searchResultCount(), 0);
         state.setSearchQuery("x^2"); QCOMPARE(state.searchResultCount(), 1);
-        state.setMathEnabled(false); state.setSearchQuery("$$"); QCOMPARE(state.searchResultCount(), 2);
+        state.setMathEnabled(false); state.setSearchQuery("$$"); QTRY_COMPARE(state.searchResultCount(), 2);
     }
     void customPrecedenceAndOverflow() {
         QQmlEngine engine; QQmlComponent component(&engine);
@@ -200,23 +236,27 @@ MarkdownView {
 )", QUrl());
         std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
         QVERIFY2(view, qPrintable(component.errorString()));
-        QTRY_COMPARE(formulas(view.get()).size(), 1);
-        QVERIFY(!formulas(view.get())[0]->mathEnabled());
+        QQuickWindow window; window.resize(240, 320); view->setParentItem(window.contentItem()); window.show();
+        auto surface = tiles(view.get());
+        auto suppressed = [&] {
+            return displayCount(surface) == 0 && !surface->snapshot()->blocks.isEmpty();
+        };
+        QTRY_VERIFY(suppressed());
         view->setProperty("selectionEnabled", true);
-        QVERIFY(!formulas(view.get())[0]->mathEnabled());
+        QTRY_VERIFY(suppressed());
         view->setProperty("searchActive", true);
-        QVERIFY(!formulas(view.get())[0]->mathEnabled());
+        QTRY_VERIFY(suppressed());
         view->setProperty("searchActive", false);
-        QVERIFY(!formulas(view.get())[0]->mathEnabled());
+        QTRY_VERIFY(suppressed());
         view->setProperty("selectionEnabled", false);
         view->setProperty("fencedBlockRenderers", engine.evaluate("({math: undefined})").toVariant());
-        QVERIFY(!formulas(view.get())[0]->mathEnabled());
+        QTRY_VERIFY(suppressed());
         view->setProperty("fencedBlockRenderers", QVariantMap{});
         if (!mathAvailable()) return;
-        auto item = formulas(view.get())[0]; QTRY_VERIFY(item->ready());
-        QVERIFY(item->implicitWidth() > view->width());
-        auto viewport = item->parentItem()->parentItem();
-        QVERIFY(viewport->property("contentWidth").toReal() > viewport->width());
+        QTRY_COMPARE(displayCount(surface), 1);
+        QTRY_VERIFY(viewportFor(view.get()));
+        auto viewport = viewportFor(view.get());
+        QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
         QVERIFY(viewport->setProperty("contentX", 20)); QCOMPARE(viewport->property("contentX").toReal(), 20);
     }
     void capture() {
@@ -235,8 +275,10 @@ MarkdownView {
         std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
         QVERIFY2(view, qPrintable(component.errorString())); view->setParentItem(window.contentItem());
         window.show(); QTest::qWait(50);
-        QTRY_COMPARE(formulas(view.get()).size(), 4);
-        for (auto f : formulas(view.get())) QTRY_VERIFY(f->ready());
+        {
+            auto surface = tiles(view.get());
+            QTRY_COMPARE(displayCount(surface), 4);
+        }
         QTest::qWait(50);
         const auto image = window.grabWindow(); QVERIFY(!image.isNull());
         int ink = 0;
@@ -246,7 +288,6 @@ MarkdownView {
         // replay lost entire glyphs and produced fewer than 1000 ink pixels at 1x.
         const auto scale = window.devicePixelRatio();
         QVERIFY(ink > 1500 * scale * scale);
-        for (auto f : formulas(view.get())) { QVERIFY(f->antialiasing()); QVERIFY(!f->smooth()); }
         const auto destination = qEnvironmentVariable("QMARKDOWN_MATH_CAPTURE");
         if (!destination.isEmpty()) QVERIFY(image.save(destination));
     }
@@ -270,9 +311,12 @@ Flickable {
         QVERIFY2(outer, qPrintable(component.errorString()));
         QQuickWindow window; window.resize(120,300); outer->setParentItem(window.contentItem()); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_COMPARE(formulas(outer.get()).size(), 1);
-        auto formula = formulas(outer.get())[0]; QTRY_VERIFY(formula->ready());
-        auto viewport = formula->parentItem()->parentItem();
+        {
+            auto surface = tiles(outer.get());
+            QTRY_COMPARE(displayCount(surface), 1);
+        }
+        QTRY_VERIFY(viewportFor(outer.get()));
+        auto viewport = viewportFor(outer.get());
         QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
         const auto point = viewport->mapToScene(QPointF(20, viewport->height()/2));
         QPointingDevice trackpad("math touchpad", 42, QInputDevice::DeviceType::TouchPad,
@@ -347,15 +391,15 @@ MarkdownView { width: 300; mathEnabled: true; selectionEnabled: true; searchActi
         view->setProperty("markdown", markdown);
         window.show(); QTest::qWait(30);
         auto *state = view->findChild<ViewState *>(); QVERIFY(state);
-        auto findText = [](auto &&self, QQuickItem *item) -> FormattedText * {
-            if (auto *text = qobject_cast<FormattedText *>(item)) return text;
-            for (auto *child : item->childItems()) if (auto *text = self(self, child)) return text;
-            return nullptr;
-        };
-        auto *text = findText(findText, view.get()); QVERIFY(text);
-        // Retain a partial source selection as Find closes and native work completes.
-        const auto start = text->mapToItem(view.get(), text->sourceRectangleAt(1).center());
-        const auto end = text->mapToItem(view.get(), text->sourceRectangleAt(3).center());
+        QPointF start, end;
+        auto surface = tiles(view.get());
+        {
+            QTRY_VERIFY(displayCount(surface) == 0 && !surface->snapshot()->blocks.isEmpty()
+                        && surface->snapshot()->blocks.last().cells.size() >= 4);
+            auto cells = surface->snapshot()->blocks.last().cells;
+            start = cells[1].rect.topLeft() + QPointF(1, 2);
+            end = cells[2].rect.topRight() + QPointF(-1, 2);
+        }
         QVERIFY(state->beginSelection(view.get(), start, false));
         state->extendSelection(view.get(), end);
         const int first = state->selectionStart(), last = state->selectionEnd();
@@ -363,18 +407,26 @@ MarkdownView { width: 300; mathEnabled: true; selectionEnabled: true; searchActi
         const auto payload = state->selectedText();
         QCOMPARE(payload, QString("+y"));
         view->setProperty("searchActive", false);
-        QTRY_COMPARE(formulas(view.get()).size(), 1);
-        auto *formula = formulas(view.get()).first(); QTRY_VERIFY(formula->ready());
+        {
+            QTRY_COMPARE(displayCount(surface), 1);
+            const auto block = surface->snapshot()->blocks.last();
+            QVERIFY(surface->hitTest(view.get(), block.selectable.center()).atomic);
+            QCOMPARE(block.selectable.center().x(), block.rect.center().x());
+            state->style()->setSelectionBackgroundColor(Qt::magenta);
+            const auto overlayPainted = [&] {
+                const auto image = window.grabWindow();
+                const auto rect = block.selectable.adjusted(2, 2, -2, -2);
+                return image.pixelColor((rect.topLeft() * image.devicePixelRatio()).toPoint()) == Qt::magenta
+                    && image.pixelColor((rect.bottomRight() * image.devicePixelRatio()).toPoint()) == Qt::magenta;
+            };
+            QTRY_VERIFY(overlayPainted());
+        }
         QCOMPARE(state->selectionStart(), first); QCOMPARE(state->selectionEnd(), last);
         QCOMPARE(state->selectedText(), payload);
-        auto *overlay = formula->findChild<QQuickItem *>("mathSelectionHighlight");
-        QVERIFY(overlay); QVERIFY(overlay->isVisible());
-        QCOMPARE(overlay->size(), formula->size());
-        QVERIFY(formula->parentItem()->parentItem()->clip());
         QSignalSpy copied(state, &ViewState::copyRequested);
         state->requestCopy(); QCOMPARE(copied.last().first().toString(), payload);
-        auto *viewport = formula->parentItem()->parentItem();
-        QCOMPARE(formula->x(), qMax(qreal(0), (viewport->width() - formula->width()) / 2));
+        QTRY_VERIFY(viewportFor(view.get()));
+        auto viewport = viewportFor(view.get());
         const auto destination = qEnvironmentVariable("QMARKDOWN_MATH_SELECTION_CAPTURE");
         if (!destination.isEmpty()) {
             QTest::qWait(50);
@@ -383,19 +435,18 @@ MarkdownView { width: 300; mathEnabled: true; selectionEnabled: true; searchActi
         view->setWidth(80);
         auto *style = qvariant_cast<MarkdownStyle *>(view->property("style")); QVERIFY(style);
         style->math()->setScale(2);
-        QTRY_VERIFY(formula->ready());
+        QTRY_COMPARE(displayCount(surface), 1);
         QCOMPARE(state->selectedText(), payload);
         state->selectAll();
         QCOMPARE(state->selectedText(), markdown.startsWith(">")
             ? QString("• x+y\nz+1\n") : QString("x+y\nz+1\n"));
-        QVERIFY(viewport->property("contentWidth").toReal() > viewport->width());
+        QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
         QVERIFY(viewport->setProperty("contentX", 10));
-        QCOMPARE(overlay->size(), formula->size());
         if (!destination.isEmpty()) {
             QTest::qWait(50);
             QVERIFY(window.grabWindow().save(destination + "-" + QTest::currentDataTag() + ".png"));
         }
-        state->clearSelection(); QVERIFY(!overlay->isVisible());
+        state->clearSelection();
         view->setProperty("markdown", "replacement");
         QCOMPARE(state->selectedText(), QString());
     }
@@ -409,17 +460,20 @@ MarkdownView { width: 120; markdown: "```math\n\\frac{1}{2}\n```\n\n$$\nx^2\n$$"
         std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create())); QVERIFY2(view, qPrintable(component.errorString()));
         QCOMPARE(view->property("mathEnabled").toBool(), false); QCOMPARE(view->property("mathAvailable").toBool(), mathAvailable());
         view->setProperty("mathEnabled", true);
-        QTRY_COMPARE(formulas(view.get()).size(), 2);
-        auto items = formulas(view.get());
-        if (mathAvailable()) for (auto f : items) QTRY_VERIFY(f->ready());
-        view->setProperty("selectionEnabled", true);
-        if (mathAvailable()) for (auto f : formulas(view.get())) QTRY_VERIFY(f->ready());
-        view->setProperty("selectionEnabled", false);
-        if (mathAvailable()) for (auto f : formulas(view.get())) QTRY_VERIFY(f->ready());
-        view->setProperty("searchActive", true);
-        for (auto f : formulas(view.get())) QVERIFY(!f->ready());
-        view->setProperty("searchActive", false);
-        if (mathAvailable()) for (auto f : formulas(view.get())) QTRY_VERIFY(f->ready());
+        QQuickWindow window; window.resize(240, 400); view->setParentItem(window.contentItem()); window.show();
+        {
+            auto surface = tiles(view.get());
+            const int expected = mathAvailable() ? 2 : 0;
+            QTRY_VERIFY(displayCount(surface) == expected && surface->snapshot()->blocks.size() == 2);
+            view->setProperty("selectionEnabled", true);
+            QTRY_COMPARE(displayCount(surface), expected);
+            view->setProperty("selectionEnabled", false);
+            QTRY_COMPARE(displayCount(surface), expected);
+            view->setProperty("searchActive", true);
+            QTRY_COMPARE(displayCount(surface), 0);
+            view->setProperty("searchActive", false);
+            QTRY_COMPARE(displayCount(surface), expected);
+        }
     }
 };
 void MathTest::inlineLayout_data() {
@@ -431,85 +485,86 @@ void MathTest::inlineLayout_data() {
 void MathTest::inlineLayout() {
         QFETCH(QString, prefix); QFETCH(QString, suffix);
         InlineText item;
-        QFont font; font.setPixelSize(20); item.setFont(font);
+        QFont font; font.setPixelSize(20); item.m_layoutFont = font;
         const QString body = R"(\frac{a}{b}+x_2)";
         const QString source = prefix + body + suffix;
-        item.setText(source); item.setLayoutWidth(400);
+        item.m_text = source; item.m_layoutWidth = 400;
         item.setFormulaSpans({QVariantMap{{"start", prefix.size()}, {"length", body.size()}}});
-        item.setLinkSpans({QVariantMap{{"start", prefix.size()}, {"length", body.size()}, {"destination", "target"}}});
-        item.setMathRenderingEnabled(true); item.layoutNow();
+        item.m_links = {QVariantMap{{"start", prefix.size()}, {"length", body.size()}, {"destination", "target"}}};
+        item.setMathRenderingEnabled(true); item.prepare();
         const auto rendered = [&] {
-            item.layoutNow();
-            return item.layout()->text().contains(QChar::ObjectReplacementCharacter);
+            item.prepare();
+            return item.m_layout->text().contains(QChar::ObjectReplacementCharacter);
         };
-        if (!mathAvailable()) { QVERIFY(!rendered()); QCOMPARE(item.layout()->text(), source); return; }
+        if (!mathAvailable()) { QVERIFY(!rendered()); QCOMPARE(item.m_layout->text(), source); return; }
         QTRY_VERIFY(rendered());
-        QCOMPARE(item.text(), source);
-        QCOMPARE(item.layout()->text().size(), prefix.size() + 1 + suffix.size());
+        QCOMPARE(item.m_text, source);
+        QCOMPARE(item.m_layout->text().size(), prefix.size() + 1 + suffix.size());
         const auto rects = item.rangeRectangles(prefix.size() + 1, prefix.size() + 2);
         QCOMPARE(rects.size(), 1); const auto rect = rects[0];
         QVERIFY(rect.width() > 0); QVERIFY(rect.height() >= QFontMetricsF(font).height());
-        const auto center = rect.center() + item.paintOffset();
-        QCOMPARE(item.atomAt(center.x(), center.y()), qMakePair(int(prefix.size()), int(prefix.size() + body.size())));
+        const auto center = rect.center();
+        QCOMPARE(item.m_paintedAtoms.first().start, prefix.size());
+        QCOMPARE(item.m_paintedAtoms.first().end, prefix.size() + body.size());
         QCOMPARE(item.linkAt(center.x(), center.y()), 0);
-        const auto left = rect.topLeft() + QPointF(.01, rect.height() / 2) + item.paintOffset();
-        const auto right = rect.topRight() + QPointF(-.01, rect.height() / 2) + item.paintOffset();
+        const auto left = rect.topLeft() + QPointF(.01, rect.height() / 2);
+        const auto right = rect.topRight() + QPointF(-.01, rect.height() / 2);
         const auto a = item.cursorAt(left.x(), left.y()), b = item.cursorAt(right.x(), right.y());
         QVERIFY(a == prefix.size() || a == prefix.size() + body.size());
         QVERIFY(b == prefix.size() || b == prefix.size() + body.size()); QVERIFY(a != b);
-        item.setSelectionStart(prefix.size() + 1); item.setSelectionEnd(prefix.size() + 2);
-        QCOMPARE(item.selectionRectangles(), rects);
-        const auto beforeHeight = item.logicalHeight();
+        const int selection = prefix.size() + 1;
+        QCOMPARE(item.rangeRectangles(selection, selection + 1), rects);
+        const auto beforeHeight = item.m_logicalHeight;
         QImage image(450, 100, QImage::Format_ARGB32_Premultiplied); image.fill(Qt::white);
-        QPainter painter(&image); item.paint(&painter); painter.end();
+        QPainter painter(&image); item.paintForeground(&painter); painter.end();
         int ink = 0;
         for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x)
             if (image.pixelColor(x, y).lightness() < 200) ++ink;
         QVERIFY(ink > 100);
         // Source mode keeps partial selection offsets and restores the same atom.
-        item.setMathRenderingEnabled(false); item.layoutNow();
-        QCOMPARE(item.layout()->text(), source); QCOMPARE(item.selectionStart(), int(prefix.size()) + 1);
+        item.setMathRenderingEnabled(false); item.prepare();
+        QCOMPARE(item.m_layout->text(), source);
         item.setMathRenderingEnabled(true); QTRY_VERIFY(rendered());
-        QCOMPARE(item.logicalHeight(), beforeHeight);
+        QCOMPARE(item.m_logicalHeight, beforeHeight);
         // A formula wider than the complete line falls back to wrappable source.
-        item.setLayoutWidth(5); item.layoutNow();
-        QVERIFY(!item.layout()->text().contains(QChar::ObjectReplacementCharacter));
-        QVERIFY(item.layout()->lineCount() > 1); QCOMPARE(item.text(), source);
-        item.setLayoutWidth(400); item.layoutNow(); QVERIFY(rendered());
+        item.m_layoutWidth = 5; item.prepare();
+        QVERIFY(!item.m_layout->text().contains(QChar::ObjectReplacementCharacter));
+        QVERIFY(item.m_layout->lineCount() > 1); QCOMPARE(item.m_text, source);
+        item.m_layoutWidth = 400; item.prepare(); QVERIFY(rendered());
     }
 void MathTest::inlineBaselineAndWrapping() {
         if (!mathAvailable()) QSKIP("math backend disabled");
-        InlineText item; QFont font; font.setPixelSize(20); item.setFont(font);
+        InlineText item; QFont font; font.setPixelSize(20); item.m_layoutFont = font;
         const QString body = R"(\frac{1}{2})";
-        item.setText("Text " + body + " end"); item.setLayoutWidth(500);
+        item.m_text = "Text " + body + " end"; item.m_layoutWidth = 500;
         item.setFormulaSpans({QVariantMap{{"start", 5}, {"length", body.size()}}});
         item.setMathRenderingEnabled(true);
-        QTRY_VERIFY((item.layoutNow(), item.layout()->text().size() == 10));
+        QTRY_VERIFY((item.prepare(), item.m_layout->text().size() == 10));
         const auto atom = item.rangeRectangles(5, 5 + body.size())[0];
         const qreal width = atom.width();
-        item.setLayoutWidth(width + 3); item.layoutNow();
-        QVERIFY(item.layout()->text().contains(QChar::ObjectReplacementCharacter));
+        item.m_layoutWidth = width + 3; item.prepare();
+        QVERIFY(item.m_layout->text().contains(QChar::ObjectReplacementCharacter));
         QCOMPARE(item.rangeRectangles(5, 5 + body.size()).size(), 1);
-        QVERIFY(item.logicalHeight() > font.pixelSize() * 2);
+        QVERIFY(item.m_logicalHeight > font.pixelSize() * 2);
         // Effective size changes must request new metrics, with stale work ignored.
-        item.setMathScale(2); item.layoutNow();
-        item.setText("new"); item.setFormulaSpans({}); item.layoutNow();
-        QTest::qWait(50); item.layoutNow(); QCOMPARE(item.text(), "new"); QCOMPARE(item.layout()->text(), "new");
+        item.setMathScale(2); item.prepare();
+        item.m_text = "new"; item.setFormulaSpans({}); item.prepare();
+        QTest::qWait(50); item.prepare(); QCOMPARE(item.m_text, "new"); QCOMPARE(item.m_layout->text(), "new");
     }
 void MathTest::adjacentInlineAtoms() {
     if (!mathAvailable()) QSKIP("math backend disabled");
-    InlineText item; QFont font; font.setPixelSize(20); item.setFont(font);
-    item.setText("x^2x^2x^2"); item.setLayoutWidth(500);
+    InlineText item; QFont font; font.setPixelSize(20); item.m_layoutFont = font;
+    item.m_text = "x^2x^2x^2"; item.m_layoutWidth = 500;
     item.setFormulaSpans({QVariantMap{{"start", 0}, {"length", 3}},
         QVariantMap{{"start", 3}, {"length", 3}}, QVariantMap{{"start", 6}, {"length", 3}}});
     item.setMathRenderingEnabled(true);
-    QTRY_COMPARE((item.layoutNow(), item.layout()->text().size()), 3);
+    QTRY_COMPARE((item.prepare(), item.m_layout->text().size()), 3);
     const qreal atomWidth = item.rangeRectangles(0, 3)[0].width();
-    item.setLayoutWidth(atomWidth + 1); item.layoutNow();
-    QCOMPARE(item.layout()->lineCount(), 3);
+    item.m_layoutWidth = atomWidth + 1; item.prepare();
+    QCOMPARE(item.m_layout->lineCount(), 3);
     for (int start : {0, 3, 6}) {
         const auto rectangles = item.rangeRectangles(start, start + 3);
-        QCOMPARE(rectangles.size(), 1); QVERIFY(rectangles[0].right() <= item.layoutWidth() + .01);
+        QCOMPARE(rectangles.size(), 1); QVERIFY(rectangles[0].right() <= item.m_layoutWidth + .01);
     }
 }
 void MathTest::inlineViewProjectionAndFind() {
@@ -526,18 +581,17 @@ MarkdownView {
         std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
         QVERIFY2(view, qPrintable(component.errorString()));
         view->setParentItem(window.contentItem()); window.show();
-        auto texts = [](auto &&self, QQuickItem *root) -> QList<FormattedText *> {
-            QList<FormattedText *> result;
-            if (auto text = qobject_cast<FormattedText *>(root)) result.append(text);
-            for (auto child : root->childItems()) result.append(self(self, child));
-            return result;
-        };
         const auto atomCount = [&] {
             int count = 0;
-            for (auto text : texts(texts, view.get()))
-                if (text->layout()) count += text->layout()->text().count(QChar::ObjectReplacementCharacter);
-            return count;
+            {
+                auto surface = tiles(view.get());
+                if (!surface->complete() || !surface->exact()) return -1;
+                for (const auto &block : surface->snapshot()->blocks) count += block.atoms.size();
+                return count;
+            }
         };
+        if (auto surface = tiles(view.get()))
+            QTRY_VERIFY(surface->complete() && surface->exact() && !surface->coordinator()->document()->publicationPending());
         if (mathAvailable()) QTRY_COMPARE(atomCount(), 4);
         const auto capture = qEnvironmentVariable("QMARKDOWN_INLINE_MATH_CAPTURE");
         if (!capture.isEmpty()) { QTest::qWait(30); QVERIFY(window.grabWindow().save(capture)); }

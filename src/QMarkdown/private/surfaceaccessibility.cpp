@@ -194,10 +194,12 @@ void DocumentSurface::rebuildAccessibility(const QVector<PresentationBlock> &blo
             }
             for (const auto &link : block.logicalLinks)
             {
-                if (!view->linkController()->catalog.contains(link.logicalId)) continue;
+                const auto &catalog = view->linkController()->catalog;
+                const auto entry = catalog.constFind(link.logicalId);
+                if (entry == catalog.cend()) continue;
                 linkRows.insert(link.logicalId, semantics.size());
-                semantics.append({QAccessible::Link, link.label.isEmpty() ? link.destination : link.label,
-                                  link.destination, link.logicalId});
+                semantics.append({QAccessible::Link, entry->label.isEmpty() ? entry->destination : entry->label,
+                                  entry->destination, link.logicalId});
             }
             self(self, block.children);
         }

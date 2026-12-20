@@ -18,7 +18,6 @@ using namespace QMarkdownPrivate;
 
 int main(int argc, char **argv)
 {
-    qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
     QGuiApplication app(argc, argv);
     QFont body("DejaVu Sans"), code("DejaVu Sans Mono");
     // Match fixed raster sizes in the independent layout benchmark.

@@ -1,4 +1,4 @@
-#include "private/formattedtext.h"
+#include "private/documentsurface.h"
 #include "private/viewstate.h"
 #include "markdownresourcepolicy.h"
 #include <QTemporaryDir>
@@ -30,7 +30,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QMarkdown
 MarkdownView {
-    width: 300
+    width: 300; height: 600
     function nextResult(): bool { return searchNext() }
     function previousResult(): bool { return searchPrevious() }
     function heading(index: int): bool { return navigateToHeading(index) }
@@ -54,6 +54,10 @@ MarkdownView {
         if (!view) qWarning() << component.errorString();
         return view;
     }
+    static bool published(QQuickItem *view) {
+        auto document = view->property("document").value<MarkdownDocument *>();
+        return !document || !document->publicationPending();
+    }
     static bool action(QObject *view, const char *name) {
         bool result = false;
         QMetaObject::invokeMethod(view, name, Q_RETURN_ARG(bool, result));
@@ -73,11 +77,25 @@ private slots:
     void plainTextSearchModeTransitions() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
         view->setProperty("markdown", "plain needle\n\n<div>needle</div>\n");
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("searchQuery", "needle");
+        QQuickWindow window;
+        window.resize(320, 600);
+        view->setParentItem(window.contentItem());
+        view->setProperty("searchHighlightColor", QColor(Qt::red));
+        view->setProperty("currentSearchHighlightColor", QColor(Qt::red));
+        window.show();
         auto highlights = [&] {
+            const auto image = window.grabWindow();
             int count = 0;
-            for (auto *item : items(view.get()))
-                if (auto *text = qobject_cast<FormattedText *>(item); text && !text->searchRanges().isEmpty()) ++count;
+            bool previous = false;
+            for (int y = 0; y < image.height(); ++y) {
+                bool red = false;
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == QColor(Qt::red)) { red = true; break; }
+                if (red && !previous) ++count;
+                previous = red;
+            }
             return count;
         };
         QCOMPARE(highlights(), 0);
@@ -94,6 +112,7 @@ private slots:
     void boundedSearchRanges() {
         ViewState state;
         state.setMarkdown(QString::fromUtf8("😀needle needle\n\nlast"));
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
         state.setSearchQuery("needle"); state.setSearchActive(true);
         auto range = [](int start, int length, bool current) {
             return QVariant(QVariantMap{{"start", start}, {"length", length}, {"current", current}});
@@ -115,6 +134,7 @@ private slots:
         QCOMPARE(state.searchRangesFor(9, 6), QVariantList{range(0, 6, true)});
         QCOMPARE(state.searchRangesFor(17, 4), QVariantList{range(0, 4, true)});
         state.setMarkdown("![needle](missing.png)");
+        QTRY_VERIFY(!state.document() || !state.document()->publicationPending());
         state.setSearchQuery("eed");
         QCOMPARE(state.searchRangesFor(0, 6), QVariantList{range(1, 3, true)});
         state.setSearchActive(false);
@@ -123,7 +143,9 @@ private slots:
     void literalSearchAndSelection() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
         view->setProperty("markdown", QString::fromUtf8("# CAFÉ\n\nCafé **café** `café`\n\n```\ncafé\n```\n\n![café](missing.png)\n\n| café |\n| --- |\n| café |"));
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("tablesEnabled", true);
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("searchQuery", QString::fromUtf8("café"));
         QCOMPARE(view->property("searchResultCount").toInt(), 0);
         QVERIFY(!action(view.get(), "nextResult"));
@@ -148,6 +170,7 @@ private slots:
         view->setProperty("searchQuery", "");
         QCOMPARE(view->property("searchResultCount").toInt(), 0);
         view->setProperty("markdown", QString::fromUtf8("aaaa 😀😀"));
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("searchQuery", "aa");
         QCOMPARE(view->property("searchResultCount").toInt(), 2);
         view->setProperty("searchQuery", QString::fromUtf8("😀"));
@@ -159,6 +182,7 @@ private slots:
     void outlineAndFragments() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
         view->setProperty("markdown", QString::fromUtf8("# Foo\n\n> ## Foo\n\n- ### Foo 1\n\n#### !!!\n\n##### !!!\n\n###### Élan &amp; `Code` 😀\n\n# 100%25\n\n# +\n\n# Foo-1"));
+        QTRY_VERIFY(published(view.get()));
         QString json;
         QVERIFY(QMetaObject::invokeMethod(view.get(), "outline", Q_RETURN_ARG(QString, json)));
         const auto entries = QJsonDocument::fromJson(json.toUtf8()).array();
@@ -185,6 +209,7 @@ private slots:
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
         QQuickWindow window; window.resize(320, 600); view->setParentItem(window.contentItem()); window.show();
         view->setProperty("markdown", "# Start\n\nFirst paragraph.\n\n## Target heading\n\nA **needle** and `needle` then needle.\n\n~~~preview\nneedle\n~~~");
+        QTRY_VERIFY(published(view.get()));
         QSignalSpy navigation(view.get(), SIGNAL(navigationRequested(QRectF)));
         QVERIFY(fragment(view.get(), "#target-heading"));
         QTRY_VERIFY(!navigation.isEmpty());
@@ -192,24 +217,20 @@ private slots:
         const qreal viewY = view->y();
         view->setProperty("searchQuery", "needle"); view->setProperty("searchActive", true);
         QTRY_COMPARE(view->property("searchResultCount").toInt(), 4);
-        auto leaves = [&] {
-            QList<FormattedText *> found;
-            for (auto *item : items(view.get())) if (auto *text = qobject_cast<FormattedText *>(item)) found.append(text);
-            return found;
-        };
-        QTRY_VERIFY(!leaves().isEmpty());
         QTRY_VERIFY(navigation.last()[0].toRectF().y() > target.y());
         QCOMPARE(view->y(), viewY);
-        bool painted = false;
-        for (auto *text : leaves()) if (text->text().contains("needle")) {
-            QTRY_VERIFY(text->layout());
-            QVERIFY(!text->searchRanges().isEmpty());
-            const auto before = text->logicalHeight();
-            const auto range = text->rangeRectangles(2, 8); QVERIFY(!range.isEmpty());
-            text->setSearchHighlightColor(Qt::red);
-            QCOMPARE(text->logicalHeight(), before); painted = true;
-        }
-        QVERIFY(painted);
+        QTRY_VERIFY(!view->property("layoutPending").toBool());
+        const auto before = view->property("contentHeight");
+        view->setProperty("searchHighlightColor", QColor(Qt::red));
+        auto painted = [&] {
+            const auto image = window.grabWindow();
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == QColor(Qt::red)) return true;
+            return false;
+        };
+        QTRY_VERIFY(painted());
+        QCOMPARE(view->property("contentHeight"), before);
         const auto count = navigation.size();
         view->setWidth(100);
         QTRY_VERIFY(navigation.size() > count);
@@ -231,6 +252,7 @@ private slots:
         QVERIFY(image.save(dir.filePath("shape.png")));
         view->setProperty("baseUrl", QUrl::fromLocalFile(dir.path() + "/"));
         view->setProperty("markdown", "![needle](shape.png)\n\n## After image");
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("searchQuery", "needle"); view->setProperty("searchActive", true);
         QSignalSpy navigation(view.get(), SIGNAL(navigationRequested(QRectF)));
         QVERIFY(fragment(view.get(), "#after-image"));
@@ -242,11 +264,13 @@ private slots:
         QCOMPARE(view->property("currentSearchResult").toInt(), 0);
         QVERIFY(action(view.get(), "nextResult"));
         QTRY_VERIFY(navigation.last()[0].toRectF().height() >= 120);
-        QQuickItem *imageItem = nullptr;
-        for (auto *item : items(view.get())) if (item->objectName() == "markdownImage") imageItem = item;
-        QVERIFY(imageItem);
-        QVERIFY(imageItem->childItems().size() >= 2);
-        QVERIFY(imageItem->childItems()[1]->isVisible());
+        view->setProperty("currentSearchHighlightColor", QColor("#8000ff00"));
+        const auto center = navigation.last()[0].toRectF().center();
+        const auto pixel = [&] {
+            auto image = window.grabWindow();
+            return image.pixelColor((center * image.devicePixelRatio()).toPoint());
+        };
+        QTRY_VERIFY(pixel().green() > 100 && pixel().blue() > 100 && pixel().red() < 10);
         view->setWidth(0); navigation.clear();
         QVERIFY(fragment(view.get(), "#after-image"));
         QCoreApplication::processEvents(); QCOMPARE(navigation.size(), 0);
@@ -254,43 +278,59 @@ private slots:
         view->setWidth(0); navigation.clear();
         QVERIFY(fragment(view.get(), "#after-image"));
         view->setProperty("markdown", "# Replacement");
+        QTRY_VERIFY(published(view.get()));
         view->setWidth(300); QCoreApplication::processEvents(); QCOMPARE(navigation.size(), 0);
     }
     void highlightPixelsAndSelectionPriority() {
-        FormattedText text;
-        QQuickWindow window; text.setParentItem(window.contentItem());
-        window.resize(250, 80); window.show();
-        QFont font; font.setPixelSize(20); text.setFont(font);
-        text.setText("one two"); text.setLayoutWidth(200);
-        text.setSearchHighlightColor(Qt::yellow); text.setCurrentSearchHighlightColor(Qt::red);
-        text.setSearchRanges({QVariantMap{{"start", 0}, {"length", 3}, {"current", false}},
-            QVariantMap{{"start", 4}, {"length", 3}, {"current", true}}});
-        QTRY_VERIFY(text.layout());
-        const auto height = text.logicalHeight();
+        QQmlEngine engine;
+        auto view = create(engine);
+        QVERIFY(view);
+        QQuickWindow window;
+        window.resize(300, 100);
+        view->setParentItem(window.contentItem());
+        window.show();
+        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+        auto state = surface->coordinator();
+        state->setMarkdown("one one");
+        state->setSelectionEnabled(true);
+        state->setSearchActive(true);
+        state->setSearchQuery("one");
+        view->setProperty("searchHighlightColor", QColor(Qt::yellow));
+        view->setProperty("currentSearchHighlightColor", QColor(Qt::red));
+        QTRY_VERIFY(state->searchResultCount() == 2 && surface->exact() && surface->complete());
+        QVERIFY(state->searchNext());
+        const auto height = surface->contentHeight();
         auto pixel = [&](int position) {
-            QImage image(250, 80, QImage::Format_ARGB32); image.fill(Qt::white);
-            QPainter painter(&image); text.paint(&painter); painter.end();
-            const auto rect = text.rangeRectangles(position, position + 1)[0].translated(text.paintOffset());
-            return image.pixelColor(qFloor(rect.center().x()), qFloor(rect.bottom() - 1));
+            const auto image = window.grabWindow();
+            const auto rect = surface->snapshot()->blocks.first().cells.at(position).rect;
+            return image.pixelColor((QPointF(rect.center().x(), rect.bottom() - 2) * image.devicePixelRatio()).toPoint());
         };
-        QCOMPARE(pixel(0), QColor(Qt::yellow)); QCOMPARE(pixel(4), QColor(Qt::red));
-        text.setSelectionColor(Qt::green); text.setSelectionStart(0); text.setSelectionEnd(7);
-        QCOMPARE(pixel(0), QColor(Qt::green)); QCOMPARE(pixel(4), QColor(Qt::green));
-        QCOMPARE(text.logicalHeight(), height);
+        QTRY_COMPARE(pixel(0), QColor(Qt::yellow));
+        QTRY_COMPARE(pixel(4), QColor(Qt::red));
+        state->style()->setSelectionBackgroundColor(Qt::green);
+        state->selectAll();
+        QTRY_COMPARE(pixel(0), QColor(Qt::green));
+        QTRY_COMPARE(pixel(4), QColor(Qt::green));
+        QCOMPARE(surface->contentHeight(), height);
     }
     void effectiveOptionsAndReset() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
         view->setProperty("markdown", "# one one\n\n~~one~~");
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("gfmEnabled", true);
+        QTRY_VERIFY(published(view.get()));
         view->setProperty("searchQuery", "one"); view->setProperty("searchActive", true);
         QVERIFY(action(view.get(), "nextResult"));
         QCOMPARE(view->property("currentSearchResult").toInt(), 1);
         view->setProperty("strikethroughEnabled", true); // Effective options unchanged.
+        QTRY_VERIFY(published(view.get()));
         QCOMPARE(view->property("currentSearchResult").toInt(), 1);
         view->setProperty("gfmEnabled", false); // Other effective extensions change.
+        QTRY_VERIFY(published(view.get()));
         QCOMPARE(view->property("currentSearchResult").toInt(), 0);
         QVERIFY(action(view.get(), "nextResult"));
         view->setProperty("markdown", "# one one one");
+        QTRY_VERIFY(published(view.get()));
         QCOMPARE(view->property("currentSearchResult").toInt(), 0);
     }
 };

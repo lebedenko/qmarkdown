@@ -73,7 +73,7 @@ private slots:
         const auto source = view->property("markdown");
         for (auto *host : hosts) {
             auto *accessible = QAccessible::queryAccessibleInterface(host);
-            if (qEnvironmentVariableIntValue("QMARKDOWN_EXPERIMENTAL_TILES")) {
+            {
                 auto *document = QAccessible::queryAccessibleInterface(host->parentItem()->parentItem());
                 QVERIFY(document);
                 QCOMPARE(document->role(), QAccessible::Document);

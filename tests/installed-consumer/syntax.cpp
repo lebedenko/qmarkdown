@@ -1,3 +1,4 @@
+#include "viewfixture.h"
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -20,7 +21,7 @@ MarkdownView {
     width: 300
     markdown: "```cpp\nconst int n = 42;\n```"
     syntaxHighlightingEnabled: true
-    syntaxTheme: SyntaxTheme { preset: SyntaxTheme.Dark; keywordColor: "#ff00ff" }
+    syntaxTheme: SyntaxTheme { preset: SyntaxTheme.Dark; keywordColor: "#ff00ff"; typeColor: "#ff00ff"; numberColor: "#ff00ff" }
     selectionEnabled: true
 }
 )", {});
@@ -30,17 +31,13 @@ MarkdownView {
 #ifdef QMARKDOWN_EXPECT_SYNTAX
     if (view->property("syntaxHighlightingAvailable").toBool() != bool(QMARKDOWN_EXPECT_SYNTAX)) return 5;
 #endif
-    // Traverse visual delegates, which are not necessarily QObject children.
-    std::function<bool(QQuickItem *)> colored = [&](QQuickItem *item) {
-        if (!item->property("foregroundRanges").toList().isEmpty()) return true;
-        for (auto *child : item->childItems()) if (colored(child)) return true;
-        return false;
-    };
-    QElapsedTimer deadline; deadline.start();
-    if (view->property("syntaxHighlightingAvailable").toBool()) {
-        while (!colored(view.get()) && deadline.elapsed() < 5000) QCoreApplication::processEvents();
-        if (!colored(view.get())) return 3;
-    }
+    QQuickWindow window;
+    window.resize(400, 500);
+    view->setParentItem(window.contentItem());
+    window.show();
+    if (!QTest::qWaitFor([&] { return ready(view.get()); })) return 90;
+    if (view->property("syntaxHighlightingAvailable").toBool()
+        && !QTest::qWaitFor([&] { return !colorBounds(window, Qt::magenta).isEmpty(); })) return 3;
     QMetaObject::invokeMethod(view.get(), "selectAll");
     if (!view->property("selectedText").toString().contains("const int n = 42;")) return 4;
     QQmlComponent codeBlocks(&engine);
@@ -74,18 +71,10 @@ MarkdownView {
 )", {});
     std::unique_ptr<QQuickItem> codeView(qobject_cast<QQuickItem *>(codeBlocks.create()));
     if (!codeView) { qCritical() << codeBlocks.errorString(); return 6; }
-    std::function<QQuickItem *(QQuickItem *)> numbered = [&](QQuickItem *item) -> QQuickItem * {
-        if (item->property("sourceLines").toList().size() == 3) return item;
-        for (auto *child : item->childItems()) if (auto *found = numbered(child)) return found;
-        return nullptr;
-    };
-    QCoreApplication::processEvents();
-    // Source delegates can be polished without a rendered frame.
-    std::function<void(QQuickItem *)> polish = [&](QQuickItem *item) {
-        item->ensurePolished();
-        for (auto *child : item->childItems()) polish(child);
-    };
-    polish(codeView.get());
-    if (!numbered(codeView.get())) return 7;
+    view->setVisible(false);
+    codeView->setParentItem(window.contentItem());
+    if (!QTest::qWaitFor([&] { return ready(codeView.get())
+        && !colorBounds(window, QColor("#123456")).isEmpty(); })) return 7;
+    if (!projection(codeView.get()).contains("second line\nthird line")) return 8;
     return 0;
 }

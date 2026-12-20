@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QMarkdown.Private
-import "private/Layout.js" as Layout
 
 Item {
     id: actionHost
@@ -17,7 +16,7 @@ Item {
     property Item actionItem: null
     property var token: null
     property bool ready: false
-    height: actionItem ? Layout.metric(actionItem.implicitHeight) : 0
+    height: actionItem && Number.isFinite(actionItem.implicitHeight) ? Math.max(0, actionItem.implicitHeight) : 0
 
     function clearAction() {
         if (token) token.active = false

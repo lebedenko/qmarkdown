@@ -54,7 +54,7 @@ import QtQuick
 import QMarkdown 1.7
 MarkdownView {
 id: view
-width: 240
+width: 240; height: 620
 property Component renderer: Component {
     Item {
         objectName: "customCode"
@@ -142,7 +142,7 @@ void RendererTest::asynchronousDiagram()
     function useDiagram() { fencedBlockRenderers = {preview: diagram} }
     Component.onCompleted: useDiagram()
 )QML");
-    QVERIFY(view); view->setParentItem(window.contentItem()); window.show();
+    QVERIFY(view); view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", "```preview\ngraph A --> B\n```");
     QTRY_COMPARE(named(view.get(), "asyncDiagram").size(), 1);
     QPointer<QQuickItem> item = named(view.get(), "asyncDiagram")[0];
@@ -215,7 +215,7 @@ void RendererTest::matching()
 {
     QFETCH(QString, source); QFETCH(int, count);
     QQmlEngine engine; QQuickWindow window; auto view = create(engine); QVERIFY(view);
-    view->setParentItem(window.contentItem()); window.show();
+    view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", source);
     QTRY_COMPARE(named(view.get(), "customCode").size(), count);
     if (QString::fromLatin1(QTest::currentDataTag()) == "decoded-info") {
@@ -225,7 +225,7 @@ void RendererTest::matching()
         QCOMPARE(item->property("codeText").toString(), "  code\t \n\n");
     }
     if (!count) {
-        QVERIFY(!named(view.get(), "codeSurface").isEmpty());
+        QTRY_VERIFY(!named(view.get(), "codeViewport").isEmpty());
         QTRY_VERIFY(view->property("contentHeight").toDouble() > 0);
     }
 }
@@ -236,17 +236,16 @@ void RendererTest::geometryStyleActionsAndSelection()
         codeBlock.horizontalPadding: 7; codeBlock.verticalPadding: 5
         codeBlock.backgroundColor: "#112233"
     })"); QVERIFY(view);
-    view->setParentItem(window.contentItem()); window.show();
+    view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", "```preview full info\n  source\t \n\n```");
     QTRY_COMPARE(named(view.get(), "customCode").size(), 1);
     auto *item = named(view.get(), "customCode")[0];
-    auto *surface = named(view.get(), "codeSurface")[0];
     auto *action = named(view.get(), "actions")[0];
     QTRY_COMPARE(item->width(), 226.0);
-    QTRY_COMPARE(surface->height(), 19 + 113 + 10.0);
-    QCOMPARE(item->mapToItem(surface, QPointF{}).x(), 7.0); QCOMPARE(item->mapToItem(surface, QPointF{}).y(), 24.0);
-    QCOMPARE(surface->property("color").value<QColor>(), QColor("#112233"));
-    view->setWidth(100); QTRY_COMPARE(item->width(), 86.0); QTRY_COMPARE(surface->height(), 72.0);
+    QTRY_COMPARE(view->property("contentHeight").toReal(), 19 + 113 + 10.0);
+    QCOMPARE(item->mapToItem(view.get(), QPointF{}).x(), 7.0); QCOMPARE(item->mapToItem(view.get(), QPointF{}).y(), 24.0);
+    QTRY_COMPARE(window.grabWindow().pixelColor(QPoint(3, 10) * window.devicePixelRatio()), QColor("#112233"));
+    view->setWidth(100); QTRY_COMPARE(item->width(), 86.0); QTRY_COMPARE(view->property("contentHeight").toReal(), 72.0);
     auto *style = view->property("style").value<QObject *>(); QVERIFY(style);
     style->setProperty("codeBlockColor", QColor("#abcdef"));
     QTRY_COMPARE(item->property("foreground").value<QColor>(), QColor("#abcdef"));
@@ -278,7 +277,7 @@ void RendererTest::geometryStyleActionsAndSelection()
 void RendererTest::replacementAndDestruction()
 {
     QQmlEngine engine; QQuickWindow window; auto view = create(engine); QVERIFY(view);
-    view->setParentItem(window.contentItem()); window.show();
+    view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", "```preview\none\n```");
     QTRY_COMPARE(named(view.get(), "customCode").size(), 1);
     QPointer<QQuickItem> old = named(view.get(), "customCode")[0];
@@ -315,7 +314,7 @@ void RendererTest::creationReplacement()
     }
     Component.onCompleted: fencedBlockRenderers = {preview: replacing}
 )QML");
-    QVERIFY(view); view->setParentItem(window.contentItem()); window.show();
+    QVERIFY(view); view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", "```preview\none\n```");
     QTRY_COMPARE(named(view.get(), "alternativeCode").size(), 1);
     QVERIFY(named(view.get(), "obsoleteRenderer").isEmpty());
@@ -343,7 +342,7 @@ void RendererTest::creationReplacement()
 void RendererTest::erroredComponent()
 {
     QQmlEngine engine; QQuickWindow window; auto view = create(engine); QVERIFY(view);
-    view->setParentItem(window.contentItem()); window.show();
+    view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", "```preview\nsource\n```");
     QTRY_COMPARE(named(view.get(), "customCode").size(), 1);
     QPointer<QQuickItem> old = named(view.get(), "customCode")[0];
@@ -389,7 +388,7 @@ void RendererTest::fallback()
     QQmlEngine engine; QQuickWindow window;
     // Replace the normal map declaration in the helper via an override binding.
     auto view = create(engine, entry.replace("fencedBlockRenderers:", "Component.onCompleted: fencedBlockRenderers =")); QVERIFY(view);
-    view->setParentItem(window.contentItem()); window.show();
+    view->setParentItem(window.contentItem()); window.resize(480, 620); window.show();
     view->setProperty("markdown", "```preview\nsource\n```");
     QTRY_VERIFY(view->property("contentHeight").toDouble() > 19);
     QVERIFY(named(view.get(), "customCode").isEmpty());

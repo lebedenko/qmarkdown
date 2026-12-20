@@ -7,7 +7,6 @@
 #include "presentation.h"
 #include "linkcontroller.h"
 #include "resourcecontroller.h"
-#include <QAbstractListModel>
 #include <QPointer>
 #include <QQuickItem>
 #include <QElapsedTimer>
@@ -19,55 +18,10 @@ namespace QMarkdownPrivate { struct LayoutRequest; class DocumentSurface; }
 class SelectionRegistration;
 class QQmlComponent;
 
-class BlockModel : public QAbstractListModel
-{
-    Q_OBJECT
-public:
-    enum Role {
-        BlockTextRole = Qt::UserRole + 0,
-        HeadingLevelRole = Qt::UserRole + 1,
-        FormattedRole = Qt::UserRole + 2,
-        FormatRangesRole = Qt::UserRole + 3,
-        RenderKindRole = Qt::UserRole + 4,
-        ChildBlocksRole = Qt::UserRole + 5,
-        TightListRole = Qt::UserRole + 6,
-        MarkersRole = Qt::UserRole + 7,
-        LinkSpansRole = Qt::UserRole + 8,
-        ImageDataRole = Qt::UserRole + 9,
-        ImageLinkRole = Qt::UserRole + 10,
-        ImageLinkedRole = Qt::UserRole + 11,
-        TaskStateRole = Qt::UserRole + 12,
-        TableAlignmentRole = Qt::UserRole + 13,
-        CodeSpansRole = Qt::UserRole + 14,
-        SelectionOffsetRole = Qt::UserRole + 15,
-        SelectionLengthRole = Qt::UserRole + 16,
-        SelectionKindRole = Qt::UserRole + 17,
-        CodeInfoRole = Qt::UserRole + 18,
-        CodeFencedRole = Qt::UserRole + 19,
-        CodeLanguageRole = Qt::UserRole + 20,
-        ImageLinkIdRole = Qt::UserRole + 21,
-        DisplayMathRole = Qt::UserRole + 22,
-        FormulaSpansRole = Qt::UserRole + 24,
-        ReferenceSpansRole = Qt::UserRole + 25,
-        BacklinksRole = Qt::UserRole + 26,
-        OrderedListRole = Qt::UserRole + 23
-    };
-    using QAbstractListModel::QAbstractListModel;
-    int rowCount(const QModelIndex &parent = {}) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-    void replace(QVector<QMarkdownPrivate::PresentationBlock> blocks);
-    void reconcile(const QVector<QMarkdownPrivate::PresentationBlock> &blocks);
-private:
-    QVector<QMarkdownPrivate::PresentationBlock> m_blocks;
-    QVector<BlockModel *> m_children;
-};
-
 class ViewState : public QObject
 {
     Q_OBJECT
     QML_ANONYMOUS
-    Q_PROPERTY(bool tiled READ tiled CONSTANT FINAL)
     Q_PROPERTY(MarkdownDocument *document READ document WRITE setDocument NOTIFY documentChanged FINAL)
     Q_PROPERTY(bool codeBlockWrapEnabled READ codeBlockWrapEnabled WRITE setCodeBlockWrapEnabled NOTIFY codeBlockSettingsChanged FINAL)
     Q_PROPERTY(bool codeBlockLineNumbersVisible READ codeBlockLineNumbersVisible WRITE setCodeBlockLineNumbersVisible NOTIFY codeBlockSettingsChanged FINAL)
@@ -110,7 +64,6 @@ class ViewState : public QObject
     Q_PROPERTY(MarkdownStyle *style READ style WRITE setStyle RESET resetStyle NOTIFY styleChanged FINAL)
     Q_PROPERTY(QUrl baseUrl READ baseUrl WRITE setBaseUrl NOTIFY baseUrlChanged FINAL)
     Q_PROPERTY(MarkdownResourcePolicy *resourcePolicy READ resourcePolicy WRITE setResourcePolicy RESET resetResourcePolicy NOTIFY resourcePolicyChanged FINAL)
-    Q_PROPERTY(QAbstractItemModel *blocks READ blocks CONSTANT FINAL)
 public:
     bool codeBlockWrapEnabled() const { return m_codeBlockWrapEnabled; }
     void setCodeBlockWrapEnabled(bool value) { if (m_codeBlockWrapEnabled == value) return; m_codeBlockWrapEnabled = value; emit codeBlockSettingsChanged(); }
@@ -136,17 +89,16 @@ public:
     }
     QPair<int, int> navigationRange() const { return {m_targetStart, m_targetLength}; }
     void deliverNavigation(const QRectF &target);
-    bool tiled() const { return m_local != nullptr; }
     void addPictures(QMarkdownPrivate::LayoutRequest &request) const;
     MarkdownDocument *document() const { return m_document; }
     void setDocument(MarkdownDocument *document);
-    bool footnotesEnabled() const { return m_documentSnapshot ? m_documentSnapshot->options.footnotes : m_footnotesEnabled; }
-    void setFootnotesEnabled(bool value) { if (m_footnotesEnabled == value) return; m_footnotesEnabled = value; reparse(); emit footnotesEnabledChanged(); }
-    bool inlineMathEnabled() const { return m_documentSnapshot ? m_documentSnapshot->options.inlineMath : m_inlineMathEnabled; }
-    void setInlineMathEnabled(bool value) { if (m_inlineMathEnabled == value) return; m_inlineMathEnabled = value; reparse(); emit inlineMathEnabledChanged(); }
-    bool mathEnabled() const { return m_documentSnapshot ? m_documentSnapshot->options.math : m_mathEnabled; }
+    bool footnotesEnabled() const { return m_footnotesEnabled; }
+    void setFootnotesEnabled(bool value);
+    bool inlineMathEnabled() const { return m_inlineMathEnabled; }
+    void setInlineMathEnabled(bool value);
+    bool mathEnabled() const { return m_mathEnabled; }
     bool mathAvailable() const { return QMarkdownPrivate::mathAvailable(); }
-    void setMathEnabled(bool value) { if (m_mathEnabled == value) return; m_mathEnabled = value; reparse(); emit mathEnabledChanged(); }
+    void setMathEnabled(bool value);
     bool syntaxHighlightingEnabled() const { return m_syntaxEnabled; }
     void setSyntaxHighlightingEnabled(bool value) {
         if (m_syntaxEnabled == value) return;
@@ -191,9 +143,7 @@ public:
     Q_INVOKABLE bool navigateToHeading(int index);
     Q_INVOKABLE bool navigateToFragment(const QString &fragment);
     Q_INVOKABLE void refreshNavigation();
-    enum RenderKind { PlainText = 0, FormattedText = 1, CodeBlock = 2, ThematicBreak = 3, List = 4, Quote = 5, ListItem = 6, HtmlBlock = 7, Image = 8, Segments = 9, Table = 10, SelectedText = 11, SelectedCode = 12, SelectedHtml = 13, Backlinks = 14 };
-    Q_ENUM(RenderKind)
-    enum SelectionItemKind { TextSelection = 0, ImageSelection = 1, TableCellSelection = 2, ActionSelection = 3, MathSelection = 4, DecorativeLinkSelection = 5 };
+    enum SelectionItemKind { TextSelection, ActionSelection };
     Q_ENUM(SelectionItemKind)
     explicit ViewState(QObject *parent = nullptr);
     QQuickItem *selectionViewport() const { return m_selectionViewport; }
@@ -208,7 +158,6 @@ public:
     int selectionEnd() const { return qMax(m_anchor, m_active); }
     QString selectedText() const { return m_projection.mid(selectionStart(), selectionEnd() - selectionStart()); }
     Q_INVOKABLE void registerSourceViewport(QQuickItem *item);
-    Q_INVOKABLE QVariantMap plainCodeGeometry(const QVariantMap &input);
     Q_INVOKABLE QObject *createHostComponent(QQmlComponent *component, QQuickItem *parent, const QVariantMap &properties) const;
     Q_INVOKABLE QVariantMap codeLanguageMetadata(const QString &language) const;
     Q_INVOKABLE bool validCodeScrollBar(QObject *object) const;
@@ -238,7 +187,7 @@ public:
     void setStreamingEnabled(bool value);
     Q_INVOKABLE void appendMarkdown(const QString &chunk);
     Q_INVOKABLE void flushMarkdown();
-    QString markdown() const { return tiled() && m_document ? m_document->markdown() : m_markdown; }
+    QString markdown() const { return m_document ? m_document->markdown() : m_markdown; }
     void setMarkdown(const QString &value);
     bool extendedAutolinksEnabled() const { return m_extendedAutolinksEnabled; }
     void setExtendedAutolinksEnabled(bool value);
@@ -249,7 +198,6 @@ public:
     MarkdownStyle *style() const { return m_style; }
     void setStyle(MarkdownStyle *value);
     void resetStyle();
-    QAbstractItemModel *blocks() { return &m_blocks; }
 signals:
     void documentChanged();
     void codeBlockSettingsChanged();
@@ -291,6 +239,11 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
     void syncDocument();
+    void invalidateInput();
+    bool m_obsoleteInput = false;
+    void syncInputs();
+    bool rejectSharedWrite(const char *name) const;
+    void bindPolicy(MarkdownResourcePolicy *value);
     MarkdownDocument *m_local = nullptr;
     QPointer<MarkdownDocument> m_document;
     std::shared_ptr<const QMarkdownPrivate::DocumentSnapshot> m_documentSnapshot;
@@ -302,8 +255,6 @@ private:
     int m_codeBlockMinimumLines = 8;
     int m_codeBlockMaximumLines = 30;
     QPointer<QQmlComponent> m_codeBlockScrollBar = nullptr;
-    QVariantMap m_plainCodeInput;
-    std::unique_ptr<QTextLayout> m_plainCodeLayout;
     QMetaObject::Connection m_codeScrollBarDestroyed;
     bool m_revealSource = false;
     bool m_mathEnabled = false;
@@ -321,6 +272,7 @@ private:
     void rebuildHeadings();
     void rebuildFootnoteFragments();
     QHash<QString, QPair<int, int>> m_footnoteFragments;
+    QHash<int, QString> m_footnoteDestinations;
     bool advanceSearch(int direction);
     void emitNavigation();
     struct ReaderRange { int start, length; };
@@ -354,11 +306,8 @@ private:
     struct SelectionItem {
         SelectionRegistration *registration;
         QPointer<QQuickItem> item;
-        int kind, offset, length;
-        QString imageLink;
-        bool imageLinked;
+        int kind;
     };
-    const SelectionItem *selectionMetadata(QQuickItem *item) const;
     QVector<SelectionItem> m_selectionItems;
     QQuickItem *selectionItemAt(QQuickItem *view, QPointF point) const;
     int selectionPosition(QQuickItem *view, QPointF point) const;
@@ -369,17 +318,14 @@ private:
     int m_anchor = 0, m_active = 0;
     QMarkdownPrivate::ParseOptions m_parsedOptions;
     void reloadResources();
-    void reparse();
     void publishDocument();
     QUrl m_baseUrl;
     QVector<QMarkdownPrivate::Block> m_sourceBlocks;
     QVector<QMarkdownPrivate::PresentationBlock> m_presentationBlocks;
-    MarkdownResourcePolicy m_defaultPolicy;
     QPointer<MarkdownResourcePolicy> m_policy;
-    QMetaObject::Connection m_policyDestroyed, m_policyChanged;
+    QMetaObject::Connection m_policyChanged;
     ResourceController m_resources;
     QString m_markdown;
-    QTimer m_publishTimer;
     bool m_streamingEnabled = false;
     bool m_pendingPublication = false;
     bool m_publishing = false;
@@ -392,7 +338,6 @@ private:
     bool m_taskListsEnabled = false;
     bool m_strikethroughEnabled = false;
     bool m_extendedAutolinksEnabled = false;
-    BlockModel m_blocks;
     MarkdownStyle m_default;
     QPointer<MarkdownStyle> m_style;
     QMetaObject::Connection m_destroyed;

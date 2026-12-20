@@ -28,6 +28,7 @@ class ResourceController : public QObject
 public:
     explicit ResourceController(QObject *parent = nullptr);
     ~ResourceController() override;
+    void cancel();
     void restart(const QVector<QMarkdownPrivate::Block> &blocks, const QUrl &base, const MarkdownResourcePolicy &policy);
     void reconcile(const QVector<QMarkdownPrivate::Block> &blocks, const QUrl &base);
     bool idle() const { return m_next == m_loads.size() && !m_decoding; }
@@ -50,7 +51,6 @@ private:
         int redirects = 0;
         bool started = false, done = false, local = false, removed = false;
     };
-    void cancel();
     void pump();
     void request(qsizetype index);
     void finish(qsizetype index);

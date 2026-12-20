@@ -5,6 +5,7 @@ import QMarkdown.Private
 Item {
     id: surface
     required property var block
+    readonly property int documentOffset: block.start
     required property ViewState coordinator
     required property DocumentSurface owner
     x: block.rect.x

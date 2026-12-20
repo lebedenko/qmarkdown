@@ -1,4 +1,5 @@
-#include "private/formattedtext.h"
+#include "syntaxfixture.h"
+#include "private/documentsurface.h"
 #include "markdownstyle.h"
 #include "syntaxhighlightingprovider.h"
 #include <QQmlProperty>
@@ -7,7 +8,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
-#include <QPainter>
 #include <QElapsedTimer>
 #include <QtTest/QTest>
 #include <QtQml/QQmlExtensionPlugin>
@@ -28,25 +28,27 @@ class SyntaxViewTest : public QObject {
         }
         return nullptr;
     }
-    static FormattedText *text(QQuickItem *root) {
-        for (auto *child : root->childItems()) {
-            if (auto *formatted = qobject_cast<FormattedText *>(child)) return formatted;
-            if (auto *found = text(child)) return found;
-        }
-        return nullptr;
+    static bool settled(QQuickItem *view)
+    {
+        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+        if (!surface || !surface->coordinator()) return false;
+        return !surface->coordinator()->document()->publicationPending() && surface->exact() && surface->complete();
     }
-    static QList<FormattedText *> painted(QQuickItem *root) {
-        QList<FormattedText *> result;
-        for (auto *child : root->childItems()) {
-            if (auto *formatted = qobject_cast<FormattedText *>(child)) result.append(formatted);
-            result.append(painted(child));
-        }
-        return result;
+    static int magentaPixels(QQuickWindow *window)
+    {
+        const auto image = window->grabWindow();
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const auto pixel = image.pixelColor(x, y);
+                if (pixel.red() > 180 && pixel.blue() > 180 && pixel.green() < 120) ++count;
+            }
+        return count;
     }
 private slots:
     void streamedItemIdentity() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
-        QQuickWindow window; view->setParentItem(window.contentItem()); window.show();
+        QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300, 300); window.show();
         SyntaxHighlightingProvider provider;
         QList<QPointer<SyntaxHighlightingRequest>> pending;
         connect(&provider, &SyntaxHighlightingProvider::highlightRequested, &provider,
@@ -54,28 +56,31 @@ private slots:
         view->setProperty("syntaxHighlightingProvider", QVariant::fromValue(&provider));
         view->setProperty("streamingEnabled", true);
         view->setProperty("markdown", "```host\nfirst\n");
-        QTRY_VERIFY(text(view.get()));
-        QPointer<FormattedText> original = text(view.get());
+        QTRY_COMPARE(syntaxRequests(view.get()).size(), 1);
+        QPointer<QMarkdownPrivate::SyntaxRequest> original = syntaxRequests(view.get()).first();
         QTRY_COMPARE(pending.size(), 1);
         pending[0]->complete(engine.evaluate("[{start:0,length:5,role:0}]"));
-        QTRY_VERIFY(!original->foregroundRanges().isEmpty());
-        const auto ranges = original->foregroundRanges();
+        QTRY_VERIFY(!syntaxColors(view.get()).isEmpty());
+        const auto ranges = syntaxColors(view.get());
         for (int i = 0; i < 3; ++i) {
             QVERIFY(QMetaObject::invokeMethod(view.get(), "appendMarkdown", Q_ARG(QString, QString("next\n"))));
             QVERIFY(QMetaObject::invokeMethod(view.get(), "flushMarkdown"));
             QTRY_COMPARE(pending.size(), i + 2);
-            QCOMPARE(text(view.get()), original.data());
-            QCOMPARE(original->foregroundRanges(), ranges);
+            QVERIFY(original);
+            QCOMPARE(syntaxRequests(view.get()).value(0), original.data());
+            QCOMPARE(syntaxColors(view.get()), ranges);
         }
         pending.last()->complete(engine.evaluate("[]"));
-        QTRY_VERIFY(original->foregroundRanges().isEmpty());
-        QCOMPARE(text(view.get()), original.data());
+        QTRY_VERIFY(syntaxColors(view.get()).isEmpty());
+        QVERIFY(original);
+        QCOMPARE(syntaxRequests(view.get()).value(0), original.data());
         QVERIFY(QMetaObject::invokeMethod(view.get(), "appendMarkdown", Q_ARG(QString, QString("last\n"))));
         QVERIFY(QMetaObject::invokeMethod(view.get(), "flushMarkdown"));
         QTRY_COMPARE(pending.size(), 5);
         pending.last()->decline();
         QTest::qWait(30);
-        QCOMPARE(text(view.get()), original.data());
+        QVERIFY(original);
+        QCOMPARE(syntaxRequests(view.get()).value(0), original.data());
     }
 #ifdef QMARKDOWN_VIEWER_SOURCE
     void initTestCase() { qml_register_types_QMarkdownViewer_Tools(); }
@@ -104,12 +109,7 @@ private slots:
         QVERIFY(dark->property("checked").toBool());
         dark->setProperty("checked", false);
         toggle->setProperty("checked", true);
-        auto colors = [&]() {
-            QVariantList result;
-            for (auto *item : painted(preview))
-                result.append(item->foregroundRanges());
-            return result;
-        };
+        auto colors = [&] { return syntaxColors(preview); };
         if (available) {
             QTRY_VERIFY(!colors().isEmpty());
             const auto light = colors();
@@ -118,22 +118,7 @@ private slots:
             QTRY_VERIFY(!window->grabWindow().isNull());
             auto *theme = preview->property("syntaxTheme").value<QObject *>(); QVERIFY(theme);
             theme->setProperty("keywordColor", QColor(Qt::magenta));
-            auto magentaPixels = [&]() {
-                int count = 0;
-                for (auto *item : painted(preview)) {
-                    if (item->foregroundRanges().isEmpty()) continue;
-                    QImage image(800, 200, QImage::Format_ARGB32_Premultiplied);
-                    image.fill(Qt::white);
-                    QPainter painter(&image); item->paint(&painter); painter.end();
-                    for (int y = 0; y < image.height(); ++y)
-                        for (int x = 0; x < image.width(); ++x) {
-                            const auto pixel = image.pixelColor(x, y);
-                            if (pixel.red() > 180 && pixel.blue() > 180 && pixel.green() < 120) ++count;
-                        }
-                }
-                return count;
-            };
-            QTRY_VERIFY(magentaPixels() > 5);
+            QTRY_VERIFY(magentaPixels(window) > 5);
         } else {
             QVERIFY(colors().isEmpty());
         }
@@ -159,31 +144,18 @@ private slots:
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(240, 240); window.show();
         const bool available = view->property("syntaxHighlightingAvailable").toBool();
         if (!available) {
-            QTRY_VERIFY(text(view.get()));
-            QVERIFY(text(view.get())->foregroundRanges().isEmpty());
+            QTRY_VERIFY(!syntaxRequests(view.get()).isEmpty());
+            QVERIFY(syntaxColors(view.get()).isEmpty());
             return;
         }
-        QTRY_VERIFY(text(view.get()));
-        auto *formatted = text(view.get());
-        QTRY_VERIFY(formatted->logicalHeight() > 0);
-        QCOMPARE(formatted->text(), "const int count = 42;");
-        QTRY_VERIFY(!formatted->foregroundRanges().isEmpty());
-        auto magentaPixels = [&] {
-            QImage image(200, 80, QImage::Format_ARGB32_Premultiplied); image.fill(Qt::white);
-            QPainter painter(&image); formatted->paint(&painter); painter.end();
-            int magenta = 0;
-            for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) {
-                auto c = image.pixelColor(x, y);
-                if (c.red() > 180 && c.blue() > 180 && c.green() < 120) ++magenta;
-            }
-            return magenta;
-        };
-        // The stable text item can finish its first layout before ranges arrive.
-        QTRY_VERIFY(magentaPixels() > 5);
+        QTRY_VERIFY(!syntaxColors(view.get()).isEmpty());
+        QTRY_VERIFY(settled(view.get()));
+        QCOMPARE(syntaxRequests(view.get()).first()->source(), "const int count = 42;\n");
+        QTRY_VERIFY(magentaPixels(&window) > 5);
         QVERIFY(QMetaObject::invokeMethod(view.get(), "magentaTheme"));
-        QTRY_VERIFY(formatted->foregroundRanges().last().toMap().value("color").value<QColor>() == QColor(Qt::magenta));
+        QTRY_VERIFY(syntaxColors(view.get()).constLast().toMap().value("color").value<QColor>() == QColor(Qt::magenta));
         QVERIFY(QMetaObject::invokeMethod(view.get(), "resetTheme"));
-        QTRY_VERIFY(formatted->foregroundRanges().first().toMap().value("color").value<QColor>() != QColor(Qt::magenta));
+        QTRY_VERIFY(syntaxColors(view.get()).constFirst().toMap().value("color").value<QColor>() != QColor(Qt::magenta));
         QObject *fallback = view->property("syntaxTheme").value<QObject *>();
         QVERIFY(QMetaObject::invokeMethod(view.get(), "temporaryTheme"));
         QTRY_COMPARE(view->property("syntaxTheme").value<QObject *>(), fallback);
@@ -191,9 +163,9 @@ private slots:
         QVERIFY(view->property("selectedText").toString().contains("const int count = 42;"));
         view->setProperty("searchActive", true); view->setProperty("searchQuery", "count");
         QTRY_COMPARE(view->property("searchResultCount").toInt(), 1);
-        QTRY_VERIFY(text(view.get()) && !text(view.get())->foregroundRanges().isEmpty());
+        QTRY_VERIFY(settled(view.get()) && !syntaxColors(view.get()).isEmpty());
         view->setProperty("markdown", "```unknown\nconst int other = 7;\n```");
-        QTRY_VERIFY(text(view.get()) && text(view.get())->foregroundRanges().isEmpty());
+        QTRY_VERIFY(settled(view.get()) && syntaxColors(view.get()).isEmpty());
     }
     void layoutFallbacksAndExactCopy() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
@@ -201,16 +173,14 @@ private slots:
         const QString code = "\tconst char *s = \"😀é\";  \n\n";
         view->setProperty("markdown", "> ```cpp extra\n> " + QString(code).replace("\n", "\n> ") + "```\n");
         if (view->property("syntaxHighlightingAvailable").toBool()) {
-            QTRY_VERIFY(text(view.get()) && !text(view.get())->foregroundRanges().isEmpty());
-            auto *formatted = text(view.get());
-            QTRY_VERIFY(formatted->logicalHeight() > 0);
+            QTRY_VERIFY(settled(view.get()) && !syntaxColors(view.get()).isEmpty());
             const auto height = view->property("contentHeight").toReal();
-            formatted->setHorizontalAlignment(Qt::AlignRight);
-            QTRY_VERIFY(formatted->logicalHeight() > 0);
+            QVERIFY(height > 0);
             view->setProperty("syntaxHighlightingEnabled", false);
-            QTRY_VERIFY(!text(view.get()));
+            QTRY_VERIFY(settled(view.get()) && syntaxColors(view.get()).isEmpty());
             QCOMPARE(view->property("contentHeight").toReal(), height);
         }
+        QTRY_VERIFY(!syntaxRequests(view.get()).isEmpty());
         view->setProperty("selectionEnabled", true);
         QMetaObject::invokeMethod(view.get(), "selectAll");
         QVERIFY(view->property("selectedText").toString().contains(code));
@@ -221,7 +191,7 @@ private slots:
         QTRY_VERIFY(view->property("contentHeight").toReal() > 0);
         view->setProperty("markdown", "```\nint n = 42;\n```\n");
         QCoreApplication::processEvents();
-        if (text(view.get())) QVERIFY(text(view.get())->foregroundRanges().isEmpty());
+        QTRY_VERIFY(settled(view.get()) && syntaxColors(view.get()).isEmpty());
     }
     void advisoryPerformance() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
@@ -231,16 +201,16 @@ private slots:
         for (int i = 0; i < 40; ++i) document += QString("```cpp\nconst int value%1 = %1;\n```\n\n").arg(i);
         QElapsedTimer timer; timer.start();
         view->setProperty("markdown", document);
-        QTRY_VERIFY(text(view.get()) && !text(view.get())->foregroundRanges().isEmpty());
+        QTRY_VERIFY(settled(view.get()) && !syntaxColors(view.get()).isEmpty());
         const auto dozens = timer.elapsed();
         timer.restart();
         view->setProperty("markdown", "```cpp\n" + QString("int n = 42;\n").repeated(4000) + "```\n");
-        // Source must be present immediately, irrespective of resource fallback.
+        QTRY_VERIFY(settled(view.get()));
         QTRY_VERIFY(view->property("contentHeight").toReal() > 0);
         const auto large = timer.elapsed();
         timer.restart();
         for (int i = 0; i < 100; ++i) view->setProperty("markdown", QString("```js\nconst n = %1;\n```\n").arg(i));
-        QTRY_VERIFY(text(view.get()) && !text(view.get())->foregroundRanges().isEmpty());
+        QTRY_VERIFY(settled(view.get()) && !syntaxColors(view.get()).isEmpty());
         const auto replacements = timer.elapsed();
         timer.restart();
         for (int i = 0; i < 100; ++i) view->property("syntaxTheme").value<QObject *>()->setProperty("preset", i % 2);
@@ -249,17 +219,18 @@ private slots:
     }
     void customPrecedenceAndFallback() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
+        QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(300, 300); window.show();
         QVERIFY(QMetaObject::invokeMethod(view.get(), "useCustom"));
         QTRY_VERIFY(named(view.get(), "customVisual"));
-        QVERIFY(!text(view.get()));
+        QTRY_VERIFY(syntaxColors(view.get()).isEmpty());
         view->setProperty("searchActive", true);
-        if (view->property("syntaxHighlightingAvailable").toBool()) QTRY_VERIFY(text(view.get()) && !text(view.get())->foregroundRanges().isEmpty());
+        if (view->property("syntaxHighlightingAvailable").toBool()) QTRY_VERIFY(settled(view.get()) && !syntaxColors(view.get()).isEmpty());
         view->setProperty("searchActive", false);
         QTRY_VERIFY(named(view.get(), "customVisual"));
         QVERIFY(QMetaObject::invokeMethod(view.get(), "clearCustom"));
-        if (view->property("syntaxHighlightingAvailable").toBool()) QTRY_VERIFY(text(view.get()));
+        if (view->property("syntaxHighlightingAvailable").toBool()) QTRY_VERIFY(settled(view.get()) && !syntaxColors(view.get()).isEmpty());
         view->setProperty("markdown", "    const int count = 42;\n");
-        QTRY_VERIFY(!text(view.get()));
+        QTRY_VERIFY(settled(view.get()) && syntaxColors(view.get()).isEmpty());
     }
 };
 std::unique_ptr<QQuickItem> SyntaxViewTest::create(QQmlEngine &engine) {

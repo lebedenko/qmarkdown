@@ -1,5 +1,6 @@
+#include "private/documentsurface.h"
+#include "syntaxfixture.h"
 #include "markdownstyle.h"
-#include "private/formattedtext.h"
 #include "private/inline.h"
 #include "private/document.h"
 #include <QGuiApplication>
@@ -25,28 +26,33 @@
 Q_IMPORT_QML_PLUGIN(QMarkdownPlugin)
 #endif
 
-// Independent retained image: no text/layout access after construction.
-class RetainedImageControl final : public QQuickPaintedItem
-{
-public:
-    explicit RetainedImageControl(QQuickPaintedItem *source) : QQuickPaintedItem(source->parentItem())
-    {
-        const qreal dpr = source->window()->effectiveDevicePixelRatio();
-        image = QImage(QSize(qRound(source->width() * dpr), qRound(source->height() * dpr)),
-                       QImage::Format_ARGB32_Premultiplied);
-        image.setDevicePixelRatio(dpr); image.fill(Qt::transparent);
-        { QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing); source->paint(&painter); }
-        setPosition(source->position()); setSize(source->size());
-        setSmooth(true); setVisible(false);
-    }
-    void paint(QPainter *painter) override { painter->drawImage(QPointF(), image); }
-private:
-    QImage image;
-};
-
 class StylingTest : public QObject
 {
     Q_OBJECT
+    static QMarkdownPrivate::DocumentSurface *tiles(QQuickItem *view)
+    {
+        auto surface = view->findChild<QMarkdownPrivate::DocumentSurface *>();
+        return surface && surface->coordinator() ? surface : nullptr;
+    }
+    static bool settled(QQuickItem *view)
+    {
+        auto surface = tiles(view);
+        if (!surface) return false;
+        return surface->complete() && surface->exact() && !surface->coordinator()->document()->publicationPending();
+    }
+    static QList<int> bands(QQuickWindow &window, QColor color, int x)
+    {
+        const auto image = window.grabWindow();
+        QList<int> rows;
+        bool previous = false;
+        for (int y = 0; y < image.height(); ++y) {
+            const bool match = image.pixelColor(qRound(x * window.effectiveDevicePixelRatio()), y) == color;
+            if (match && !previous) rows.append(y);
+            previous = match;
+        }
+        return rows;
+    }
+
     static QList<QQuickItem *> named(QQuickItem *item, const QString &name)
     {
         QList<QQuickItem *> result;
@@ -60,131 +66,97 @@ class StylingTest : public QObject
         for (auto *child : item->childItems()) if (auto *found = textItem(child, text)) return found;
         return nullptr;
     }
-    static QQuickPaintedItem *rasterSurface(FormattedText &text)
+    struct DocumentFixture {
+        QQmlEngine engine;
+        QQuickWindow window;
+        std::unique_ptr<QQuickItem> reader;
+        QMarkdownPrivate::DocumentSurface *surface = nullptr;
+        QQuickItem *view = nullptr;
+        DocumentFixture(const QString &source, qreal width = 520)
+        {
+            QQmlComponent component(&engine);
+            component.setData("import QMarkdown\nMarkdownReader { height:240; view.gfmEnabled:true }", {});
+            reader.reset(qobject_cast<QQuickItem *>(component.create()));
+            if (!reader) return;
+            window.resize(640, 300);
+            reader->setParentItem(window.contentItem());
+            reader->setWidth(width);
+            reader->setPosition({24, 24});
+            surface = reader->findChild<QMarkdownPrivate::DocumentSurface *>();
+            view = surface->parentItem();
+            view->setProperty("markdown", source);
+            window.show();
+        }
+        bool ready() const
+        {
+            return view && settled(view) && !surface->snapshot()->prefetch
+                && !surface->snapshot()->tiles.isEmpty() && !surface->snapshot()->blocks.first().cells.isEmpty();
+        }
+        QRectF cursor() const { return surface->snapshot()->blocks.first().cells.first().rect; }
+        QImage capture() { return window.grabWindow(); }
+    };
+    static void compareTranslations(DocumentFixture &doc)
     {
-        for (auto *child : text.childItems())
-            if (auto *raster = qobject_cast<QQuickPaintedItem *>(child)) return raster;
-        return nullptr;
+        QTRY_VERIFY(doc.ready());
+        const auto cursor = doc.cursor();
+        const auto snapshot = doc.surface->snapshot();
+        const auto original = doc.capture();
+        QVERIFY(!original.isNull());
+        const auto dpr = doc.window.effectiveDevicePixelRatio();
+        const auto origin = doc.reader->position();
+        for (qreal shift : {.15, .49, .51, 1.25, 2.75, 0.}) {
+            doc.reader->setPosition(origin + QPointF(0, shift));
+            QTest::qWait(25);
+            const auto image = doc.capture();
+            const int delta = qRound(shift * dpr);
+            // The reader clip edge can cover one additional physical pixel.
+            const QRect area(0, qRound(origin.y() * dpr) + 1, image.width(), qRound(doc.reader->height() * dpr) - 2);
+            QCOMPARE(image.copy(area.translated(0, delta)), original.copy(area));
+            QCOMPARE(doc.cursor(), cursor);
+            QCOMPARE(doc.surface->snapshot()->generation, snapshot->generation);
+            QCOMPARE(doc.surface->snapshot()->tiles.first().image, snapshot->tiles.first().image);
+        }
+        QSignalSpy idle(&doc.window, &QQuickWindow::frameSwapped);
+        QTest::qWait(150);
+        QVERIFY(idle.size() <= 1);
     }
 private slots:
     void sceneGraphLifecycleAndStock()
     {
-        QQuickWindow first, second;
-        first.resize(640, 300); second.resize(640, 300);
-        first.setColor(Qt::white); second.setColor(Qt::white);
-        QQuickItem parent(first.contentItem()); parent.setPosition({20, 20});
-        FormattedText text(&parent);
-        QFont font("DejaVu Sans"); font.setPixelSize(20);
-        text.setFont(font); text.setLayoutWidth(560);
-        text.setText(QString::fromUtf8("office affine é العربية שלום text wraps across several lines. ").repeated(4));
-        QQmlEngine engine; QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            Text { width: 560; color: "black"; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                renderType: Text.QtRendering }
-        )", {});
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> object(component.create());
-        auto *stock = qobject_cast<QQuickItem *>(object.get()); QVERIFY(stock);
-        stock->setParentItem(&parent); stock->setProperty("font", font);
-        stock->setProperty("text", text.text()); stock->setVisible(false);
-        const auto rasterVisible = [&] {
-            for (auto *child : text.childItems())
-                if (qobject_cast<QQuickPaintedItem *>(child)) return child->isVisible();
-            return false;
-        };
-        first.show(); second.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&first));
-        QVERIFY(QTest::qWaitForWindowExposed(&second));
-        QTRY_VERIFY(text.layout() && text.logicalHeight() > 0);
-        QVERIFY(!rasterVisible());
-        QCOMPARE(text.childItems().size(), 1);
-        QSignalSpy layouts(&text, &FormattedText::layoutChanged);
-        for (int frame = 0; frame < 8; ++frame) {
-            parent.setY(20 + frame * .27); QTest::qWait(20);
-            const auto actual = first.grabWindow(); QVERIFY(!actual.isNull());
-            text.setVisible(false); stock->setVisible(true); QTest::qWait(20);
-            const auto expected = first.grabWindow(); QVERIFY(!expected.isNull());
-            QCOMPARE(actual.size(), expected.size());
-            int different = 0;
-            for (int y = 0; y < actual.height(); ++y) for (int x = 0; x < actual.width(); ++x)
-                different += std::abs(qGray(actual.pixel(x,y)) - qGray(expected.pixel(x,y))) > 20;
-            QVERIFY2(different < 100, qPrintable(QString("Stock difference %1 pixels").arg(different)));
-            stock->setVisible(false); text.setVisible(true);
-        }
-        QCOMPARE(layouts.size(), 0);
-        text.setForegroundRanges({QVariantMap{{"start", 0}, {"length", 12}, {"color", QColor(Qt::green)}}});
-        text.setLinkSpans({QVariantMap{{"start", 0}, {"length", 6}, {"logicalId", 0}, {"href", "#target"}}});
-        text.setSelectionStart(0); text.setSelectionEnd(6); text.setSelectionColor(Qt::yellow);
-        text.setFocusedLink(0); text.setFocusColor(Qt::red);
-        text.setSearchRanges({QVariantMap{{"start", 7}, {"length", 6}, {"current", true}}});
-        QTest::qWait(40); QVERIFY(!rasterVisible());
-        QCOMPARE(text.layout()->formats().last().format.foreground().color(), text.linkColor());
-        const auto point = text.sourceRectangleAt(0).center();
-        QCOMPARE(text.linkAt(point.x(), point.y()), 0);
-        QVERIFY(!text.selectionRectangles().isEmpty());
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 6}, {"flags", QMarkdownPrivate::Code}}});
-        QTRY_VERIFY(rasterVisible());
-        text.setFormatRanges({}); QTRY_VERIFY(!rasterVisible());
-        for (int cycle = 0; cycle < 20; ++cycle) {
-            const auto origin = text.position();
-            text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 6}, {"flags", QMarkdownPrivate::Code}}});
-            QTRY_VERIFY(rasterVisible());
-            QCOMPARE(text.position(), origin);
-            QCOMPARE(text.paintOffset(), QPointF());
-            QCOMPARE(text.childItems().size(), 1);
-            text.setFormatRanges({}); QTRY_VERIFY(!rasterVisible());
-            QCOMPARE(text.childItems().size(), 1);
-        }
-        text.setLayoutWidth(400); QTest::qWait(40);
-        QVERIFY(!rasterVisible());
-        parent.setParentItem(second.contentItem()); QTest::qWait(40);
-        QVERIFY(!second.grabWindow().isNull()); QVERIFY(!rasterVisible());
-        parent.setParentItem(nullptr);
-        {
-            QQuickWindow recreated; recreated.resize(640, 300); recreated.setColor(Qt::white);
-            parent.setParentItem(recreated.contentItem()); recreated.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&recreated)); QTest::qWait(40);
-            QVERIFY(!recreated.grabWindow().isNull()); QVERIFY(!rasterVisible());
-            parent.setParentItem(nullptr);
-        }
-        parent.setParentItem(first.contentItem()); QTest::qWait(40);
-        QVERIFY(!first.grabWindow().isNull());
-        QTest::qWait(100); QSignalSpy idle(&first, &QQuickWindow::frameSwapped);
-        QTest::qWait(200); QVERIFY(idle.size() <= 1);
-        parent.setParentItem(nullptr);
+        DocumentFixture doc(QString::fromUtf8("office affine é العربية שלום text wraps across several lines. ").repeated(4));
+        QTRY_VERIFY(doc.ready());
+        const auto plain = doc.capture();
+        auto state = doc.surface->coordinator();
+        const auto content = state->markdown();
+        state->setMarkdown("[**link**](target) " + content);
+        QTRY_VERIFY(doc.ready() && doc.surface->snapshot()->blocks.first().links.size() == 1);
+        QVERIFY(doc.capture() != plain);
+        state->setMarkdown(content);
+        QTRY_VERIFY(doc.ready() && doc.surface->snapshot()->blocks.first().links.isEmpty());
+        QCOMPARE(doc.capture(), plain);
+        QVERIFY(doc.surface->childItems().isEmpty());
     }
     void overlayUpdatesRetainLayout()
     {
-        QQuickWindow window; window.resize(640, 240); window.setColor(Qt::white);
-        FormattedText text(window.contentItem());
-        text.setPosition({20, 20}); text.setLayoutWidth(580);
-        text.setText("office combining é العربية link and search text");
-        text.setLinkSpans({QVariantMap{{"start", 0}, {"length", 6}, {"logicalId", 0}, {"href", "#link"}}});
-        text.setFocusColor(Qt::red);
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_VERIFY(text.layout() && text.logicalHeight() > 0);
-        const auto original = window.grabWindow(); QVERIFY(!original.isNull());
-        auto *layout = text.layout();
-        QSignalSpy layouts(&text, &FormattedText::layoutChanged);
-        for (int cycle = 0; cycle < 12; ++cycle) {
-            text.setCodeCornerRadius(cycle % 2);
-            text.setSelectionStart(cycle % 3); text.setSelectionEnd(10 + cycle);
-            text.setSelectionColor(cycle % 2 ? Qt::yellow : Qt::cyan);
-            text.setSearchRanges({QVariantMap{{"start", 24}, {"length", 4}, {"current", cycle % 2 == 0}}});
-            text.setSearchHighlightColor(Qt::green);
-            text.setCurrentSearchHighlightColor(Qt::magenta);
-            text.setFocusedLink(cycle % 2 ? 0 : -1);
-            QTest::qWait(20);
-            QVERIFY(window.grabWindow() != original);
-            QCOMPARE(text.layout(), layout);
-            QCOMPARE(text.childItems().size(), 1);
-        }
-        text.setSelectionStart(0); text.setSelectionEnd(0);
-        text.setSearchRanges({}); text.setFocusedLink(-1);
-        QTest::qWait(40);
-        QCOMPARE(window.grabWindow(), original);
-        QCOMPARE(layouts.size(), 0);
+        DocumentFixture doc("office combining é العربية [link](test) and search text");
+        QTRY_VERIFY(doc.ready());
+        const auto original = doc.capture();
+        const auto snapshot = doc.surface->snapshot();
+        auto state = doc.surface->coordinator();
+        state->setSelectionEnabled(true);
+        QTRY_VERIFY(doc.ready());
+        state->selectAll();
+        QTRY_VERIFY(doc.capture() != original);
+        state->clearSelection();
+        QTRY_COMPARE(doc.capture(), original);
+        state->setSearchActive(true);
+        state->setSearchQuery("office");
+        QTRY_VERIFY(doc.ready() && doc.capture() != original);
+        state->setSearchActive(false);
+        QTRY_VERIFY(doc.ready());
+        QCOMPARE(doc.capture(), original);
+        QCOMPARE(doc.surface->snapshot()->tiles.first().image, snapshot->tiles.first().image);
+        QCOMPARE(doc.surface->snapshot()->generation, snapshot->generation);
     }
     void scrollingRetainsRaster_data()
     {
@@ -198,360 +170,126 @@ private slots:
     }
     void scrollingRetainsRaster()
     {
-        QQuickWindow window; window.resize(1280, 240); window.setColor(Qt::white);
-        QQuickItem parent(window.contentItem()); parent.setPosition({24, 56});
         QFETCH(bool, clipped);
-        QQuickItem leftClip(&parent), rightClip(&parent);
-        for (auto *clip : {&leftClip, &rightClip}) { clip->setSize({560, 100}); clip->setClip(clipped); }
-        rightClip.setX(640);
-        FormattedText text(&leftClip);
         QFETCH(QString, content); QFETCH(qreal, width); QFETCH(int, alignment);
-        text.setText(content); text.setLayoutWidth(width); text.setHorizontalAlignment(alignment);
-        text.setCodeCornerRadius(4);
-        text.setLinkSpans({QVariantMap{{"start", 6}, {"length", 4}, {"logicalId", 0}, {"href", "#link"}}});
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 6}, {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strikethrough}},
-                              QVariantMap{{"start", 6}, {"length", 4}, {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strikethrough}}});
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTest::qWait(100); QVERIFY(!window.grabWindow().isNull());
-        auto *surface = rasterSurface(text); QVERIFY(surface);
-        const auto position = surface->position(); const auto size = surface->size();
-        const auto cursor = text.sourceRectangleAt(0);
-        RetainedImageControl control(surface);
-        control.setParentItem(&rightClip); control.setVisible(true);
-        QTest::qWait(40);
-        const auto original = window.grabWindow();
-        const auto paints = text.m_rasterPaintCount;
-        QSignalSpy layouts(&text, &FormattedText::layoutChanged);
-        for (int i = 0; i < 16; ++i) {
-            parent.setPosition({24 + (i % 4) * .25, 56 + (i / 4) * .25});
-            QTest::qWait(20);
-            const auto image = window.grabWindow(); QVERIFY(!image.isNull());
-            const int half = image.width() / 2;
-            QCOMPARE(image.copy(0, 0, half, image.height()),
-                     image.copy(half, 0, half, image.height()));
-            QCOMPARE(rasterSurface(text), surface);
-            QCOMPARE(text.m_rasterPaintCount, paints);
-            QCOMPARE(surface->position(), position); QCOMPARE(surface->size(), size);
-            QCOMPARE(text.sourceRectangleAt(0), cursor);
-        }
-        parent.setPosition({24, 56}); QTest::qWait(40);
-        QCOMPARE(window.grabWindow(), original);
-        QCOMPARE(text.m_rasterPaintCount, paints); QCOMPARE(layouts.size(), 0);
-        control.setVisible(false);
-        // All mutations still invalidate the retained raster, including overlays.
-        const auto changes = QList<std::function<void()>>{
-            [&] { text.setColor(Qt::red); },
-            [&] { text.setSelectionStart(0); text.setSelectionEnd(3); },
-            [&] { text.setSearchRanges({QVariantMap{{"start", 0}, {"length", 2}}}); },
-            [&] { text.setFocusedLink(0); },
-            [&] { text.setCodeCornerRadius(2); },
-            [&] { text.setCodeHorizontalPadding(8); },
-            [&] { text.setLayoutWidth(width + 20); },
-            [&] { text.setText(content + " changed"); }
-        };
-        for (const auto &change : changes) {
-            const auto before = text.m_rasterPaintCount; change(); QTest::qWait(40);
-            QVERIFY(!window.grabWindow().isNull()); QVERIFY(text.m_rasterPaintCount > before);
-            QCOMPARE(rasterSurface(text), surface);
-        }
+        // Table cells exercise alignment through the public Markdown input.
+        const QString marker = alignment == Qt::AlignRight ? "---:" :
+                               alignment == Qt::AlignHCenter ? ":---:" : ":---";
+        const auto link = "~~[`" + content + "`](target)~~";
+        DocumentFixture doc(link + "\n\n| Title |\n| " + marker + " |\n| " + link + " |", width);
+        QVERIFY(doc.reader);
+        doc.reader->setClip(clipped);
+        compareTranslations(doc);
+        const auto previous = doc.surface->snapshot()->tiles.last().key;
+        doc.surface->coordinator()->style()->setLinkColor(Qt::red);
+        QTRY_VERIFY(doc.ready() && doc.surface->snapshot()->tiles.last().key != previous);
     }
     void scrollingWorkload_data()
     {
         QTest::addColumn<bool>("dense");
-        QTest::newRow("sparse") << false; QTest::newRow("code-dense") << true;
+        QTest::newRow("sparse") << false;
+        QTest::newRow("code-dense") << true;
     }
     void scrollingWorkload()
     {
         QFETCH(bool, dense);
-        QQuickWindow window; window.resize(800, 720); window.setColor(Qt::white);
-        QQuickItem parent(window.contentItem()); parent.setPosition({24, 24});
-        QList<FormattedText *> paragraphs;
-        QElapsedTimer preparation; preparation.start();
-        for (int i = 0; i < 12; ++i) {
-            auto *text = new FormattedText(&parent); paragraphs.append(text);
-            text->setY(i * 55); text->setLayoutWidth(720);
-            text->setText(QString("office code example with links and decorated text. ").repeated(2));
-            text->setFormatRanges({QVariantMap{{"start", 0}, {"length", dense ? 96 : 6},
-                {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strikethrough}}});
-            text->setCodeCornerRadius(4);
+        DocumentFixture doc(QString(dense ? "office `code` [link](url) ~~decorated~~ text\n\n"
+                                          : "office code example with links and decorated text.\n\n").repeated(100));
+        QTRY_VERIFY(doc.ready());
+        int steps = 0;
+        for (qreal y : {32.25, 0., 32.25, 24.5, 0., 32.25}) {
+            const auto uploads = doc.surface->uploads.load();
+            const auto generation = doc.surface->snapshot()->generation;
+            doc.reader->setProperty("contentY", y);
+            QTRY_VERIFY(doc.ready() && doc.surface->snapshot()->generation > generation);
+            if (++steps <= 2) continue;
+            QCOMPARE(doc.surface->snapshot()->preparations, 0);
+            QCOMPARE(doc.surface->snapshot()->paints, 0);
+            QCOMPARE(doc.surface->uploads.load(), uploads);
         }
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(!window.grabWindow().isNull());
-        const auto preparationNs = preparation.nsecsElapsed();
-        QTest::qWait(80); window.grabWindow();
-        quint64 before = 0; qint64 bytes = 0;
-        for (auto *text : paragraphs) {
-            before += text->m_rasterPaintCount;
-            auto *surface = rasterSurface(*text); QVERIFY(surface);
-            const auto dpr = window.effectiveDevicePixelRatio();
-            bytes += qRound(surface->width() * dpr) * qRound(surface->height() * dpr) * 4;
-            QCOMPARE(text->childItems().size(), 1);
-        }
-        QList<qint64> frames;
-        for (int i = 0; i < 120; ++i) {
-            QElapsedTimer frame; frame.start();
-            parent.setY(24 - (i % 40) * .27);
-            QCoreApplication::processEvents();
-            QVERIFY(!window.grabWindow().isNull());
-            frames.append(frame.nsecsElapsed());
-        }
-        quint64 after = 0;
-        for (auto *text : paragraphs) after += text->m_rasterPaintCount;
-        std::sort(frames.begin(), frames.end());
-        qInfo("WORKLOAD dense=%d preparation_ns=%lld median_ns=%lld p95_ns=%lld paints=%llu surfaces=%lld image_bytes=%lld",
-              dense, preparationNs, frames[frames.size()/2], frames[frames.size()*95/100],
-              after-before, qlonglong(paragraphs.size()), bytes);
     }
     void retainedDprChange()
     {
-        QQuickWindow window; window.resize(640, 240);
-        QQuickItem parent(window.contentItem()); parent.setPosition({24.25, 24.25});
-        FormattedText text(&parent); text.setText("code DPR transition"); text.setLayoutWidth(400);
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 4}, {"flags", QMarkdownPrivate::Code}}});
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window)); QTest::qWait(60);
-        window.grabWindow();
-        if (window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software)
+        QImage device(1280, 600, QImage::Format_ARGB32_Premultiplied);
+        DocumentFixture doc("`code` DPR transition");
+        QTRY_VERIFY(doc.ready());
+        if (doc.window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software)
             QSKIP("Paint-device target requires software rendering");
-        auto *surface = rasterSurface(text); QVERIFY(surface);
-        const auto cursor = text.sourceRectangleAt(0);
-        QImage device(1280, 480, QImage::Format_ARGB32_Premultiplied);
+        const auto cursor = doc.cursor();
         for (qreal dpr : {1., 1.25, 1.5, 2., 1.}) {
-            device.fill(Qt::white);
-            auto target = QQuickRenderTarget::fromPaintDevice(&device); target.setDevicePixelRatio(dpr);
-            const auto before = text.m_rasterPaintCount;
-            const auto oldDpr = window.effectiveDevicePixelRatio();
-            window.setRenderTarget(target);
-            // Render targets supply the DPR; emulate the native screen-change
-            // notification so this is deterministic on a single-screen runner.
-            text.itemChange(QQuickItem::ItemDevicePixelRatioHasChanged, QQuickItem::ItemChangeData(dpr));
-            window.update(); QTest::qWait(60); window.grabWindow();
-            QCOMPARE(window.effectiveDevicePixelRatio(), dpr);
-            QCOMPARE(rasterSurface(text), surface); QCOMPARE(text.sourceRectangleAt(0), cursor);
-            if (oldDpr != dpr) QVERIFY(text.m_rasterPaintCount > before);
-            QVERIFY(surface->smooth());
+            auto target = QQuickRenderTarget::fromPaintDevice(&device);
+            target.setDevicePixelRatio(dpr);
+            doc.window.setRenderTarget(target);
+            doc.window.update();
+            QTRY_VERIFY(doc.ready() && doc.surface->snapshot()->tiles.first().scale == dpr);
+            QCOMPARE(doc.window.effectiveDevicePixelRatio(), dpr);
+            QCOMPARE(doc.cursor(), cursor);
         }
-        window.setRenderTarget({});
+        doc.window.setRenderTarget({});
     }
     void atomAndUnsupportedScaleFallback()
     {
-        QQuickWindow window; window.resize(640, 240);
-        QQuickItem parent(window.contentItem()); parent.setPosition({24, 24});
-        FormattedText text(&parent); text.setText("code reference"); text.setLayoutWidth(400);
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 4}, {"flags", QMarkdownPrivate::Code}}});
-        text.setReferenceSpans({QVariantMap{{"start", 5}, {"length", 9}, {"number", 1}}});
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window)); QTest::qWait(60);
-        QVERIFY(!window.grabWindow().isNull());
-        auto *surface = rasterSurface(text); QVERIFY(surface); QVERIFY(!surface->smooth());
-        const auto before = text.m_rasterPaintCount;
-        parent.setY(24.27); QTest::qWait(30); window.grabWindow();
-        QVERIFY(text.m_rasterPaintCount > before);
-        text.setReferenceSpans({}); QTest::qWait(60); window.grabWindow();
-        const qreal dpr = window.effectiveDevicePixelRatio();
-        int grid = 1;
-        for (; grid <= 120; ++grid)
-            if (std::abs(grid * dpr - std::round(grid * dpr)) < 1e-7) break;
-        QCOMPARE(surface->smooth(), grid <= 120);
+        DocumentFixture doc("`code` reference[^id]\n\n[^id]: Note");
+        doc.surface->coordinator()->setFootnotesEnabled(true);
+        QTRY_VERIFY(doc.ready());
+        const auto cursor = doc.cursor();
+        const auto original = doc.capture();
+        doc.reader->setTransformOrigin(QQuickItem::TopLeft);
+        doc.reader->setScale(1.37);
+        QTRY_VERIFY(doc.capture() != original);
+        QCOMPARE(doc.cursor(), cursor);
+        doc.reader->setScale(1);
+        QTRY_COMPARE(doc.capture(), original);
     }
     void rasterWindowLifecycle()
     {
-        QQuickWindow first, second;
-        first.resize(960, 360); second.resize(960, 360);
-        auto obsolete = std::make_unique<QQuickItem>();
-        QQuickItem parent;
-        parent.setParentItem(obsolete.get());
-        parent.setPosition(QPointF(24.2, 56.7));
-        FormattedText text(&parent);
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 1}, {"flags", QMarkdownPrivate::Code}}});
-        text.setLayoutWidth(912); text.setText("Window attachment preserves logical geometry.");
-        first.show(); second.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&first));
-        QVERIFY(QTest::qWaitForWindowExposed(&second));
-        obsolete->setParentItem(first.contentItem()); // Initial attachment after construction.
-        QTRY_VERIFY(text.layout() && text.logicalHeight() > 0);
-        const auto cursor = text.sourceRectangleAt(0);
-        QSignalSpy layouts(&text, &FormattedText::layoutChanged);
-        for (auto *target : {static_cast<QQuickItem *>(nullptr), second.contentItem(),
-                             first.contentItem(), second.contentItem()}) {
-            parent.setParentItem(target);
-            QTest::qWait(40);
-            QCOMPARE(text.window(), target ? target->window() : nullptr);
-            QVERIFY(text.layout());
-            QCOMPARE(text.sourceRectangleAt(0), cursor);
-            QVERIFY(QLineF(text.mapToScene(text.paintOffset()), parent.mapToScene(QPointF())).length() < 1e-8);
-            if (target) {
-                const auto origin = rasterSurface(text)->position() * text.window()->effectiveDevicePixelRatio();
-                QVERIFY(std::abs(origin.y() - std::round(origin.y())) < 1e-7);
-            }
-        }
-        const auto position = text.position();
-        obsolete.reset(); // Destroy detached obsolete observer chain.
-        QTest::qWait(40);
-        QCOMPARE(text.position(), position);
-        qInfo("Window lifecycle layout notifications=%lld", qlonglong(layouts.size()));
-        parent.setParentItem(nullptr);
-        for (int cycle = 0; cycle < 3; ++cycle) {
-            QQuickWindow recreated; recreated.resize(960, 360);
-            parent.setParentItem(recreated.contentItem()); recreated.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&recreated)); QTest::qWait(40);
-            QVERIFY(!recreated.grabWindow().isNull());
-            QCOMPARE(text.sourceRectangleAt(0), cursor);
-            QCOMPARE(text.childItems().size(), 1);
-            parent.setParentItem(nullptr);
+        DocumentFixture doc("Window attachment preserves `logical` geometry.");
+        QTRY_VERIFY(doc.ready());
+        const auto cursor = doc.cursor();
+        const auto original = doc.capture();
+        for (int i = 0; i < 3; ++i) {
+            QQuickWindow recreated;
+            recreated.resize(doc.window.size());
+            doc.reader->setParentItem(nullptr);
+            doc.reader->setParentItem(recreated.contentItem());
+            recreated.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&recreated));
+            QTRY_VERIFY(doc.ready());
+            QTRY_COMPARE(recreated.grabWindow(), original);
+            QCOMPARE(doc.cursor(), cursor);
+            doc.reader->setParentItem(doc.window.contentItem());
+            QTRY_VERIFY(doc.ready());
         }
     }
     void strokesSurviveActualFlickable()
     {
-        QQmlEngine engine; QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            Flickable {
-                width: 1024; height: 360; contentWidth: width; contentHeight: 2000
-                clip: true; flickDeceleration: 1500; maximumFlickVelocity: 1000
-            }
-        )", {});
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> object(component.create());
-        auto *viewport = qobject_cast<QQuickItem *>(object.get()); QVERIFY(viewport);
-        auto *content = qvariant_cast<QQuickItem *>(viewport->property("contentItem")); QVERIFY(content);
-        QQuickWindow window; window.resize(1024, 360); window.setColor(Qt::white);
-        viewport->setParentItem(window.contentItem());
-        QQuickItem parent(content); parent.setPosition(QPointF(24, 280));
-        FormattedText text(&parent);
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 1}, {"flags", QMarkdownPrivate::Code}}});
-        QFont font("Inter"); font.setPointSizeF(10); text.setFont(font);
-        text.setColor(Qt::black); text.setLayoutWidth(464);
-        text.setText("The reading window displays several paragraphs with different fonts and sizes. "
-                     "Each sentence provides enough characters to populate the text cache and expose "
-                     "horizontal damage in the letter shapes.");
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_VERIFY(text.layout() && text.logicalHeight() > 0);
-        RetainedImageControl control(rasterSurface(text));
-        control.setX(control.x() + 512); control.setVisible(true);
-        const auto warm = window.grabWindow(); QVERIFY(!warm.isNull());
-        const auto paints = text.m_rasterPaintCount;
-        const auto *layout = text.layout();
-        const auto cursor = text.sourceRectangleAt(0);
-        QSignalSpy layouts(&text, &FormattedText::layoutChanged);
-        int samples = 0;
-        const auto sample = [&] {
-            QCOMPARE(text.layout(), layout);
-            QCOMPARE(text.sourceRectangleAt(0), cursor);
-            const auto actual = window.grabWindow(); QVERIFY(!actual.isNull());
-            const int half = actual.width() / 2;
-            QCOMPARE(actual.copy(0, 0, half, actual.height()),
-                     actual.copy(half, 0, half, actual.height()));
-            QCOMPARE(text.m_rasterPaintCount, paints);
-            ++samples;
-        };
-        for (int i=0; i<40; ++i) {
-            viewport->setProperty("contentY", 80+i*.27); QTest::qWait(16); sample();
+        DocumentFixture doc(QString("The reading window displays ~~several~~ **paragraphs** with `code`.\n\n").repeated(100));
+        QTRY_VERIFY(doc.ready());
+        const auto original = doc.capture();
+        const auto cursor = doc.cursor();
+        for (qreal velocity : {-450., 300.}) {
+            const auto y = doc.reader->property("contentY");
+            QVERIFY(QMetaObject::invokeMethod(doc.reader.get(), "flick", Q_ARG(qreal, 0), Q_ARG(qreal, velocity)));
+            QTRY_VERIFY(doc.reader->property("contentY") != y);
+            QTRY_VERIFY(!doc.reader->property("moving").toBool());
         }
-        // Real Flickable velocity/deceleration, then reverse before it settles.
-        QVERIFY(QMetaObject::invokeMethod(viewport,"flick",Q_ARG(qreal,0),Q_ARG(qreal,-450)));
-        bool moved=false;
-        for (int i=0;i<8;++i) { QTest::qWait(16); moved |= viewport->property("moving").toBool(); sample(); }
-        QVERIFY(moved);
-        QVERIFY(QMetaObject::invokeMethod(viewport,"flick",Q_ARG(qreal,0),Q_ARG(qreal,300)));
-        QElapsedTimer timer; timer.start();
-        do { QTest::qWait(16); sample(); } while(viewport->property("moving").toBool() && timer.elapsed()<3000);
-        QVERIFY(!viewport->property("moving").toBool());
-        QVERIFY(QMetaObject::invokeMethod(viewport,"cancelFlick"));
-        QTest::qWait(150);
-        QSignalSpy idle(&window,&QQuickWindow::frameSwapped);
-        QTest::qWait(300);
-        QVERIFY(idle.size()<=1); QCOMPARE(layouts.size(),0);
-        qInfo("Flickable samples=%d layoutChanges=%lld idleFrames=%lld DPR=%.3f",samples,
-              qlonglong(layouts.size()),qlonglong(idle.size()),window.effectiveDevicePixelRatio());
-        viewport->setParentItem(nullptr);
+        doc.reader->setProperty("contentY", 0);
+        QTRY_VERIFY(doc.ready() && doc.capture() == original);
+        QCOMPARE(doc.cursor(), cursor);
+        QCOMPARE(doc.surface->snapshot()->preparations, 0);
     }
     void presentedStrokesSurviveFractionalTranslations()
     {
-        QQuickWindow window; window.resize(960, 360); window.setColor(Qt::white);
-        QQuickItem ancestor(window.contentItem());
-        ancestor.setPosition(QPointF(24, 56));
-        FormattedText text(&ancestor);
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 1}, {"flags", QMarkdownPrivate::Code}}});
-        QFont font("Inter"); font.setPointSizeF(10); text.setFont(font);
-        text.setColor(Qt::black); text.setLayoutWidth(912);
-        text.setText("The reading window displays several paragraphs with different fonts and sizes. "
-                     "Each sentence provides enough characters to populate the text cache and expose "
-                     "horizontal damage in the letter shapes.");
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_VERIFY(text.layout() && text.logicalHeight() > 0);
-        RetainedImageControl control(rasterSurface(text));
-        const auto warm = window.grabWindow(); QVERIFY(!warm.isNull());
-        const auto paints = text.m_rasterPaintCount;
-        const auto *layout = text.layout();
-        for (int frame = 0; frame < 32; ++frame) {
-            // Slow translation followed by an eased deceleration, including
-            // fractional scroll offsets. Compare actual textured pixels with
-            // an independent image retained at its original raster phase.
-            const qreal t = frame / qreal(31);
-            ancestor.setPosition(QPointF(24 + (frame % 4) * .2, 56 - 12 * (1 - std::pow(1 - t, 3))));
-            QTest::qWait(25);
-            QCOMPARE(text.layout(), layout);
-            rasterSurface(text)->setVisible(false); control.setVisible(true);
-            QTest::qWait(20);
-            const auto expected = window.grabWindow(); QVERIFY(!expected.isNull());
-            control.setVisible(false); rasterSurface(text)->setVisible(true);
-            QTest::qWait(20);
-            const auto retained = window.grabWindow(); QVERIFY(!retained.isNull());
-            QCOMPARE(retained, expected);
-            QCOMPARE(text.m_rasterPaintCount, paints);
-        }
-        QTest::qWait(150);
-        QSignalSpy idle(&window, &QQuickWindow::frameSwapped);
-        QTest::qWait(250);
-        QVERIFY2(idle.size() <= 1, "Persistent scene-graph frames after motion stopped");
+        DocumentFixture doc("The reading window displays ~~several~~ **paragraphs** and [links](target).");
+        compareTranslations(doc);
     }
     void rasterPlacementTracksTranslations()
     {
-        QQuickWindow window;
-        window.resize(960, 720);
-        QQuickItem outer(window.contentItem()), parent(&outer), other(window.contentItem());
-        parent.setPosition(QPointF(24, 56));
-        FormattedText text(&parent);
-        text.setFormatRanges({QVariantMap{{"start", 0}, {"length", 1}, {"flags", QMarkdownPrivate::Code}}});
-        text.setLayoutWidth(912);
-        QFont font("Inter"); font.setPointSizeF(10); text.setFont(font);
-        text.setText("Reading window text with a link and selection geometry.");
-        text.setLinkSpans({QVariantMap{{"start", 0}, {"length", 7}, {"logicalId", 0},
-                                     {"href", "https://example.org"}}});
-        text.setSelectionStart(0); text.setSelectionEnd(7);
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_VERIFY(text.layout() && text.logicalHeight() > 0);
-        const auto *layout = text.layout();
-        const auto rectangles = text.selectionRectangles();
-        const auto height = text.logicalHeight();
-        const auto cursor = text.sourceRectangleAt(0);
-        for (QPointF position : {QPointF(.2, .2), QPointF(.75, 1.25), QPointF(1, 2), QPointF(-.2, -1.5)}) {
-            outer.setPosition(position);
-            QTest::qWait(20);
-            QCOMPARE(text.layout(), layout);
-            QCOMPARE(text.logicalHeight(), height);
-            QCOMPARE(text.selectionRectangles(), rectangles);
-            QCOMPARE(text.sourceRectangleAt(0), cursor);
-            const auto glyphOrigin = text.mapToScene(text.paintOffset());
-            const auto logicalOrigin = parent.mapToScene(QPointF());
-            QVERIFY(QLineF(glyphOrigin, logicalOrigin).length() < 1e-8);
-            const qreal dpr = window.effectiveDevicePixelRatio();
-            const auto scene = rasterSurface(text)->position();
-            QVERIFY(std::abs(scene.x() * dpr - std::round(scene.x() * dpr)) < 1e-7);
-            QVERIFY(std::abs(scene.y() * dpr - std::round(scene.y() * dpr)) < 1e-7);
-            QVERIFY(std::abs(rasterSurface(text)->width() * dpr - std::round(rasterSurface(text)->width() * dpr)) < 1e-7);
-            QVERIFY(std::abs(rasterSurface(text)->height() * dpr - std::round(rasterSurface(text)->height() * dpr)) < 1e-7);
-            const auto point = cursor.center() + text.paintOffset();
-            QVERIFY(text.cursorAt(point.x(), point.y()) <= 1);
-            QCOMPARE(text.linkAt(point.x(), point.y()), 0);
-        }
-        parent.setParentItem(&other);
-        other.setPosition(QPointF(.3, .7));
-        QTest::qWait(20);
-        QCOMPARE(text.layout(), layout);
-        QVERIFY(QLineF(text.mapToScene(text.paintOffset()), parent.mapToScene(QPointF())).length() < 1e-8);
-        const auto before = text.position();
-        outer.setPosition(QPointF(50, 70)); // Previous ancestors no longer affect placement.
-        QCOMPARE(text.position(), before);
+        DocumentFixture doc("[Reading window](target) text with a link and selection geometry.");
+        compareTranslations(doc);
+        const auto point = doc.cursor().center();
+        QVERIFY(doc.surface->linkAt(doc.view, point) >= 0);
+        QVERIFY(doc.surface->hitTest(doc.view, point).cursor <= 1);
     }
     void selectableTextRetainsEdgeContrast()
     {
@@ -578,17 +316,12 @@ private slots:
         // Both paths occupy the same physical pixels, including at 125% DPR.
         view->setPosition(QPointF(16, 16)); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        const auto source = view->property("markdown").toString();
-        QTRY_VERIFY(textItem(view, source));
-        auto *plain = textItem(view, source);
-        QVERIFY(!qobject_cast<FormattedText *>(plain));
-        const auto font = plain->property("font").value<QFont>();
+        QTRY_VERIFY(settled(view));
+        const auto font = view->property("style").value<MarkdownStyle *>()->bodyFont();
         const auto reference = window.grabWindow(); QVERIFY(!reference.isNull());
         view->setProperty("selectionEnabled", true);
-        QTRY_VERIFY(qobject_cast<FormattedText *>(textItem(view, source)));
-        auto *selectable = qobject_cast<FormattedText *>(textItem(view, source));
-        QTRY_VERIFY(selectable->logicalHeight() > 0);
-        QCOMPARE(selectable->font(), font);
+        QTRY_VERIFY(settled(view));
+        QCOMPARE(view->property("style").value<MarkdownStyle *>()->bodyFont(), font);
         const auto selected = window.grabWindow(); QVERIFY(!selected.isNull());
         QCOMPARE(selected.size(), reference.size());
         // Sum squared luminance gradients: additional texture filtering lowers
@@ -641,11 +374,11 @@ private slots:
     {
         QFETCH(bool, strike); QFETCH(bool, gfm); QFETCH(int, alignment); QFETCH(int, width);
         QFETCH(qreal, padding); QFETCH(bool, bidi); QFETCH(qreal, scale); QFETCH(qreal, scaleX); QFETCH(bool, pointSize);
-        FormattedText item;
+        QMarkdownPrivate::PreparedTextLayout item;
         QFont font("DejaVu Sans"), codeFont("DejaVu Sans Mono");
         if (pointSize) { font.setPointSizeF(17.5); codeFont.setPointSizeF(15.5); }
         else { font.setPixelSize(24); codeFont.setPixelSize(20); }
-        item.setFont(font); item.setCodeFont(codeFont);
+        item.m_layoutFont = item.layoutFont(font); item.m_codeFont = codeFont;
         QString source = bidi ? QString::fromUtf8("prefix `code` אבגד **bold** *italic* `code` [link](target) remaining")
                               : QString("prefix `code` text **bold** *italic* `code` [link](target) remaining");
         if (strike) source = "~~" + source + "~~";
@@ -653,8 +386,8 @@ private slots:
         QCOMPARE(blocks.size(), 1);
         const auto &block = blocks.first();
         const QString text = block.text;
-        item.setText(text); item.setLayoutWidth(width); item.setHorizontalAlignment(alignment);
-        item.setCodeHorizontalPadding(padding); item.setCodeVerticalPadding(padding ? 2 : 0);
+        item.m_text = text; item.m_layoutWidth = width; item.m_alignment = alignment;
+        item.m_codeHorizontalPadding = padding; item.m_codeVerticalPadding = padding ? 2 : 0;
         QVariantList ranges, codes, links;
         for (const auto &range : block.ranges)
             ranges.append(QVariantMap{{"start", range.start}, {"length", range.length},
@@ -666,23 +399,23 @@ private slots:
         QCOMPARE(links.size(), 1);
         const int link = block.links.first().start;
         const int linkLength = block.links.first().length;
-        item.setCodeSpans(codes); item.setLinkSpans(links);
-        item.setLinkUnderline(false);
-        item.setFormatRanges(ranges); item.ensurePolished();
+        item.m_codes = codes; item.m_links = links;
+        item.m_linkUnderline = false;
+        item.m_ranges = ranges; item.prepare();
         auto raster = [&] {
             QImage image(qCeil(850 * scale), qCeil(300 * scale), QImage::Format_ARGB32_Premultiplied);
             image.setDevicePixelRatio(scale); image.fill(Qt::transparent);
             QPainter painter(&image);
             painter.scale(scaleX / scale, 1);
-            item.paint(&painter);
+            item.paintForeground(&painter);
             return image;
         };
         const QImage plain = raster();
         if (strike) {
             ranges.append(QVariantMap{{"start", 0}, {"length", text.size()}, {"flags", QMarkdownPrivate::Strikethrough}});
-            item.setFormatRanges(ranges);
-        } else item.setLinkUnderline(true);
-        item.ensurePolished();
+            item.m_ranges = ranges;
+        } else item.m_linkUnderline = true;
+        item.prepare();
         const QImage decorated = raster();
         const int start = strike ? 0 : link, end = strike ? text.size() : link + linkLength;
         QVector<QRectF> expected = item.rangeRectangles(start, end);
@@ -690,8 +423,8 @@ private slots:
             // Wrapped bidi trailing spaces can have native glyph advances past
             // the cursor cells clamped to the assigned line width.
             expected.clear();
-            for (int i = 0; i < item.layout()->lineCount(); ++i) {
-                const auto line = item.layout()->lineAt(i);
+            for (int i = 0; i < item.m_layout->lineCount(); ++i) {
+                const auto line = item.m_layout->lineAt(i);
                 const int from = qMax(start, line.textStart());
                 const int length = qMin(end, line.textStart() + line.textLength()) - from;
                 if (length <= 0) continue;
@@ -719,8 +452,8 @@ private slots:
         // Bands come from the shaped fallback font metrics and baseline, not
         // the renderer's cached decoration geometry or whole character cells.
         QVector<QRectF> bands;
-        for (int i = 0; i < item.layout()->lineCount(); ++i) {
-            const auto line = item.layout()->lineAt(i);
+        for (int i = 0; i < item.m_layout->lineCount(); ++i) {
+            const auto line = item.m_layout->lineAt(i);
             for (const auto &run : line.glyphRuns()) {
                 if (run.positions().isEmpty()) continue;
                 const auto raw = run.rawFont();
@@ -733,8 +466,8 @@ private slots:
         QVector<QPair<QLineF, qreal>> gutterPaths;
         if (strike && padding > 0) {
             QHash<int, QPointF> metrics; // native strikeout y and pen thickness
-            for (int i = 0; i < item.layout()->lineCount(); ++i)
-                for (const auto &run : item.layout()->lineAt(i).glyphRuns(-1, -1,
+            for (int i = 0; i < item.m_layout->lineCount(); ++i)
+                for (const auto &run : item.m_layout->lineAt(i).glyphRuns(-1, -1,
                          QTextLayout::RetrieveGlyphPositions | QTextLayout::RetrieveStringIndexes)) {
                     for (int glyph = 0; glyph < run.stringIndexes().size(); ++glyph)
                         metrics.insert(int(run.stringIndexes()[glyph]),
@@ -765,11 +498,11 @@ private slots:
             ++differences;
             bool inside = false;
             for (const auto &rect : expected)
-                if (rect.adjusted(-2, -2, 2, 2).contains(QPointF((x + .5) / scaleX, (y + .5) / scale) - item.paintOffset())) inside = true;
+                if (rect.adjusted(-2, -2, 2, 2).contains(QPointF((x + .5) / scaleX, (y + .5) / scale))) inside = true;
             bool inBand = false;
             for (const auto &band : bands)
-                if (band.contains(QPointF((x + .5) / scaleX, (y + .5) / scale) - item.paintOffset())) inBand = true;
-            const QPointF point = QPointF((x + .5) / scaleX, (y + .5) / scale) - item.paintOffset();
+                if (band.contains(QPointF((x + .5) / scaleX, (y + .5) / scale))) inBand = true;
+            const QPointF point = QPointF((x + .5) / scaleX, (y + .5) / scale);
             for (const auto &path : gutterPaths) {
                 const auto line = path.first;
                 const qreal t = (point.x() - line.x1()) / line.dx();
@@ -788,7 +521,7 @@ private slots:
             if (cells.isEmpty()) continue; // Qt may expose no cell at a bidi boundary.
             int changed = 0;
             for (const auto &rect : cells) {
-                const auto logical = rect.translated(item.paintOffset());
+                const auto logical = rect;
                 const QRect pixels = QRectF(QPointF(logical.left() * scaleX, logical.top() * scale),
                     QSizeF(logical.width() * scaleX, logical.height() * scale))
                     .toAlignedRect().intersected(plain.rect());
@@ -800,8 +533,8 @@ private slots:
         }
         if (strike && padding > 0) {
             QSet<int> shapedSources;
-            for (int i = 0; i < item.layout()->lineCount(); ++i)
-                for (const auto &run : item.layout()->lineAt(i).glyphRuns(-1, -1, QTextLayout::RetrieveStringIndexes))
+            for (int i = 0; i < item.m_layout->lineCount(); ++i)
+                for (const auto &run : item.m_layout->lineAt(i).glyphRuns(-1, -1, QTextLayout::RetrieveStringIndexes))
                     for (auto source : run.stringIndexes()) shapedSources.insert(int(source));
             for (const auto &code : block.codes) {
                 for (const auto &rect : item.rangeRectangles(code.start, code.start + code.length)) {
@@ -818,11 +551,11 @@ private slots:
                         }
                         if (!neighbor) continue; // Outer line padding has no adjacent struck text.
                         const qreal inner = edge + (left ? padding : -padding);
-                        for (int x = qCeil((qMin(edge, inner) + item.paintOffset().x()) * scaleX + 1);
-                             x < (qMax(edge, inner) + item.paintOffset().x()) * scaleX - 1; ++x) {
+                        for (int x = qCeil((qMin(edge, inner)) * scaleX + 1);
+                             x < (qMax(edge, inner)) * scaleX - 1; ++x) {
                             int covered = 0;
-                            for (int y = qMax(0, qFloor((rect.top() + item.paintOffset().y()) * scale));
-                                 y < qMin(plain.height(), qCeil((rect.bottom() + item.paintOffset().y()) * scale)); ++y)
+                            for (int y = qMax(0, qFloor((rect.top()) * scale));
+                                 y < qMin(plain.height(), qCeil((rect.bottom()) * scale)); ++y)
                                 if (qAbs(plain.pixelColor(x, y).alpha() - decorated.pixelColor(x, y).alpha()) >= 20) ++covered;
                             QVERIFY2(covered > 0, left ? "Missing wrapped/bidi left gutter" : "Missing wrapped/bidi right gutter");
                         }
@@ -830,9 +563,9 @@ private slots:
                 }
             }
         }
-        item.setLinkUnderline(false);
-        if (strike) { ranges.removeLast(); item.setFormatRanges(ranges); }
-        item.ensurePolished();
+        item.m_linkUnderline = false;
+        if (strike) { ranges.removeLast(); item.m_ranges = ranges; }
+        item.prepare();
         QCOMPARE(raster(), plain);
     }
     void strikeoutGutters_data()
@@ -850,19 +583,19 @@ private slots:
     void strikeoutGutters()
     {
         QFETCH(qreal, padding); QFETCH(QPointF, scale); QFETCH(int, mode);
-        FormattedText item;
+        QMarkdownPrivate::PreparedTextLayout item;
         QFont body("DejaVu Sans"), code("DejaVu Sans Mono");
         body.setPixelSize(28); code.setPixelSize(18);
-        item.setFont(body); item.setCodeFont(code);
-        item.setText("body CODE tail"); item.setLayoutWidth(600);
-        item.setCodeHorizontalPadding(padding); item.setCodeVerticalPadding(2);
-        item.setCodeSpans({QVariantMap{{"start", 5}, {"length", 4}}});
+        item.m_layoutFont = item.layoutFont(body); item.m_codeFont = code;
+        item.m_text = "body CODE tail"; item.m_layoutWidth = 600;
+        item.m_codeHorizontalPadding = padding; item.m_codeVerticalPadding = 2;
+        item.m_codes = {QVariantMap{{"start", 5}, {"length", 4}}};
         QVariantList ranges{QVariantMap{{"start", 5}, {"length", 4}, {"flags", QMarkdownPrivate::Code}}};
-        item.setFormatRanges(ranges); item.ensurePolished();
+        item.m_ranges = ranges; item.prepare();
         auto raster = [&] {
             QImage image(qCeil(650 * scale.x()), qCeil(100 * scale.y()), QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::transparent);
-            QPainter painter(&image); painter.scale(scale.x(), scale.y()); item.paint(&painter);
+            QPainter painter(&image); painter.scale(scale.x(), scale.y()); item.paintForeground(&painter);
             return image;
         };
         const auto plain = raster();
@@ -870,24 +603,24 @@ private slots:
         // inherited strikeout, and linked code with its own decoration color.
         const int start = mode == 1 || mode == 2 ? 5 : 0;
         const int end = mode == 1 || mode == 3 ? 9 : 14;
-        if (mode == 5) { body.setStrikeOut(true); item.setFont(body); }
+        if (mode == 5) { body.setStrikeOut(true); item.m_layoutFont = item.layoutFont(body); }
         else {
             ranges.append(QVariantMap{{"start", start}, {"length", end - start}, {"flags", QMarkdownPrivate::Strikethrough}});
             if (mode == 4) ranges = {ranges.first(),
                 QVariantMap{{"start", 0}, {"length", 4}, {"flags", QMarkdownPrivate::Strikethrough}},
                 QVariantMap{{"start", 5}, {"length", 4}, {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strikethrough}},
                 QVariantMap{{"start", 10}, {"length", 4}, {"flags", QMarkdownPrivate::Strikethrough}}};
-            item.setFormatRanges(ranges);
+            item.m_ranges = ranges;
         }
         if (mode == 6) {
-            item.setLinkSpans({QVariantMap{{"start", 5}, {"length", 4}, {"destination", "target"}}});
-            item.setLinkUnderline(false);
+            item.m_links = {QVariantMap{{"start", 5}, {"length", 4}, {"destination", "target"}}};
+            item.m_linkUnderline = false;
         }
-        item.ensurePolished();
+        item.prepare();
         const auto decorated = raster();
         const auto rects = item.rangeRectangles(5, 9); QCOMPARE(rects.size(), 1);
         const QRectF rect = rects.first();
-        const auto line = item.layout()->lineAt(0);
+        const auto line = item.m_layout->lineAt(0);
         const qreal baseline = line.y() + line.ascent();
         const qreal bodyY = baseline - QRawFont::fromFont(body).ascent() / 3;
         const qreal codeY = baseline - QRawFont::fromFont(code).ascent() / 3;
@@ -897,15 +630,15 @@ private slots:
             const qreal outer = left ? rect.left() : rect.right();
             const qreal inner = outer + (left ? padding : -padding);
             // Inspect every physical column strictly inside each padding gutter.
-            for (int x = qCeil((qMin(inner, outer) + item.paintOffset().x()) * scale.x() + 1);
-                 x < (qMax(inner, outer) + item.paintOffset().x()) * scale.x() - 1; ++x) {
-                const qreal logicalX = (x + .5) / scale.x() - item.paintOffset().x();
+            for (int x = qCeil((qMin(inner, outer)) * scale.x() + 1);
+                 x < (qMax(inner, outer)) * scale.x() - 1; ++x) {
+                const qreal logicalX = (x + .5) / scale.x();
                 const qreal t = (logicalX - outer) / (inner - outer);
                 const qreal expectedY = bodyY + t * (codeY - bodyY);
                 int coverage = 0;
                 for (int y = 0; y < decorated.height(); ++y) {
                     if (qAbs(decorated.pixelColor(x, y).alpha() - plain.pixelColor(x, y).alpha()) < 20) continue;
-                    const qreal logicalY = (y + .5) / scale.y() - item.paintOffset().y();
+                    const qreal logicalY = (y + .5) / scale.y();
                     QVERIFY2(connected, "Strikeout extended into an unconnected outer gutter");
                     QVERIFY2(qAbs(logicalY - expectedY) < 1.5 / scale.y() + 1,
                              "Gutter strikeout left its interpolated native-metric path");
@@ -920,35 +653,35 @@ private slots:
     {
         for (auto scale : {QPointF(1, 1), QPointF(1.25, 1.25), QPointF(1.5, 1.5),
                            QPointF(2, 2), QPointF(1.250814, 1.25)}) {
-            FormattedText item;
+            QMarkdownPrivate::PreparedTextLayout item;
             QFont font("DejaVu Sans Mono"); font.setPixelSize(24);
-            item.setFont(font); item.setCodeFont(font);
-            item.setText("CODECODE"); item.setLayoutWidth(400);
-            item.setCodeHorizontalPadding(12); item.setCodeForeground(Qt::red);
-            item.setCodeSpans({QVariantMap{{"start", 0}, {"length", 4}},
-                               QVariantMap{{"start", 4}, {"length", 4}}});
-            item.setLinkSpans({QVariantMap{{"start", 4}, {"length", 4}, {"destination", "target"}}});
-            item.setLinkUnderline(false); item.setLinkColor(Qt::blue);
-            item.setFormatRanges({QVariantMap{{"start", 0}, {"length", 8},
-                {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strikethrough}}});
-            item.ensurePolished();
+            item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font;
+            item.m_text = "CODECODE"; item.m_layoutWidth = 400;
+            item.m_codeHorizontalPadding = 12; item.m_codeForeground = Qt::red;
+            item.m_codes = {QVariantMap{{"start", 0}, {"length", 4}},
+                               QVariantMap{{"start", 4}, {"length", 4}}};
+            item.m_links = {QVariantMap{{"start", 4}, {"length", 4}, {"destination", "target"}}};
+            item.m_linkUnderline = false; item.m_linkColor = Qt::blue;
+            item.m_ranges = {QVariantMap{{"start", 0}, {"length", 8},
+                {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strikethrough}}};
+            item.prepare();
             QImage image(qCeil(450 * scale.x()), qCeil(80 * scale.y()), QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::transparent);
-            { QPainter painter(&image); painter.scale(scale.x(), scale.y()); item.paint(&painter); }
+            { QPainter painter(&image); painter.scale(scale.x(), scale.y()); item.paintForeground(&painter); }
             const auto left = item.rangeRectangles(0, 4).first();
             const auto right = item.rangeRectangles(4, 8).first();
             const qreal boundary = left.right();
             QVERIFY(qAbs(boundary - right.left()) < .01);
-            const auto line = item.layout()->lineAt(0);
+            const auto line = item.m_layout->lineAt(0);
             const qreal y = line.y() + line.ascent() - QRawFont::fromFont(font).ascent() / 3;
-            for (int px = qCeil((boundary - 12 + item.paintOffset().x()) * scale.x() + 1);
-                 px < (boundary + 12 + item.paintOffset().x()) * scale.x() - 1; ++px) {
+            for (int px = qCeil((boundary - 12) * scale.x() + 1);
+                 px < (boundary + 12) * scale.x() - 1; ++px) {
                 int covered = 0;
-                for (int py = qFloor((y - 2 + item.paintOffset().y()) * scale.y());
-                     py <= qCeil((y + 2 + item.paintOffset().y()) * scale.y()); ++py) {
+                for (int py = qFloor((y - 2) * scale.y());
+                     py <= qCeil((y + 2) * scale.y()); ++py) {
                     const auto color = image.pixelColor(px, py);
                     if (color.alpha() < 20) continue;
-                    const qreal x = (px + .5) / scale.x() - item.paintOffset().x();
+                    const qreal x = (px + .5) / scale.x();
                     if (x < boundary - 1 / scale.x()) QVERIFY(color.red() > color.blue());
                     if (x > boundary + 1 / scale.x()) QVERIFY(color.blue() > color.red());
                     ++covered;
@@ -966,18 +699,18 @@ private slots:
     void separatedDecorationEndpoints()
     {
         QFETCH(int, decoration);
-        FormattedText item;
+        QMarkdownPrivate::PreparedTextLayout item;
         QFont font("DejaVu Sans"); font.setPixelSize(24);
-        item.setFont(font); item.setCodeFont(font);
-        item.setText("code first intervening second tail");
-        item.setLayoutWidth(800);
+        item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font;
+        item.m_text = "code first intervening second tail";
+        item.m_layoutWidth = 800;
         const QVariantList plainRanges{QVariantMap{{"start", 0}, {"length", 4}, {"flags", QMarkdownPrivate::Code}}};
-        item.setFormatRanges(plainRanges); item.ensurePolished();
+        item.m_ranges = plainRanges; item.prepare();
         const qreal sx = 1.250814, sy = 1.25;
         auto raster = [&] {
             QImage image(1100, 100, QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::transparent);
-            QPainter painter(&image); painter.scale(sx, sy); item.paint(&painter);
+            QPainter painter(&image); painter.scale(sx, sy); item.paintForeground(&painter);
             return image;
         };
         const auto plain = raster();
@@ -989,20 +722,20 @@ private slots:
             for (int start : {first, second})
                 ranges.append(QVariantMap{{"start", start}, {"length", start == first ? 5 : 6},
                     {"flags", QMarkdownPrivate::Strikethrough}});
-            item.setFormatRanges(ranges);
+            item.m_ranges = ranges;
         } else {
             // Underline and overline inherited from a body font also cross the
             // code boundary. Test their native endpoints over the whole line.
             font.setUnderline(decoration == 1 || decoration == 3); font.setOverline(decoration == 2);
-            item.setFont(font); item.setCodeFont(font);
+            item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font;
             if (decoration == 3) {
-                item.setLinkSpans({QVariantMap{{"start", 10}, {"length", 13}, {"destination", "target"}}});
-                item.setLinkColor(Qt::black); item.setLinkUnderline(false);
+                item.m_links = {QVariantMap{{"start", 10}, {"length", 13}, {"destination", "target"}}};
+                item.m_linkColor = Qt::black; item.m_linkUnderline = false;
             }
         }
-        item.ensurePolished();
+        item.prepare();
         const auto decorated = raster();
-        const auto line = item.layout()->lineAt(0);
+        const auto line = item.m_layout->lineAt(0);
         const auto raw = line.glyphRuns().first().rawFont();
         const qreal baseline = line.position().y() + line.ascent();
         const qreal y = baseline + (decoration == 0 ? -raw.ascent() / 3
@@ -1012,13 +745,13 @@ private slots:
             : decoration == 3 ? QList<int>{0, second} : QList<int>{0};
         for (int start : positions) {
             const int length = decoration == 0 ? (start == first ? 5 : 6)
-                : decoration == 3 ? (start == 0 ? 10 : item.text().size() - second) : item.text().size();
+                : decoration == 3 ? (start == 0 ? 10 : item.m_text.size() - second) : item.m_text.size();
             // Native shaped cursor advances plus the known two code gutters
             // provide an oracle independent of the renderer's cached fragments.
-            const qreal left = line.cursorToX(start) + item.codeHorizontalPadding() * (start == 0 ? 1 : 2);
-            const qreal right = line.cursorToX(start + length) + 2 * item.codeHorizontalPadding();
+            const qreal left = line.cursorToX(start) + item.m_codeHorizontalPadding * (start == 0 ? 1 : 2);
+            const qreal right = line.cursorToX(start + length) + 2 * item.m_codeHorizontalPadding;
             bands.append(QRectF(left, y - raw.lineThickness() / 2,
-                right - left, raw.lineThickness()).translated(item.paintOffset()));
+                right - left, raw.lineThickness()));
         }
         int differences = 0;
         for (int py = 0; py < plain.height(); ++py) for (int px = 0; px < plain.width(); ++px) {
@@ -1040,16 +773,16 @@ private slots:
             codes.append(QVariantMap{{"start",start+5},{"length",4}});
             ranges.append(QVariantMap{{"start",start+5},{"length",4},{"flags",QMarkdownPrivate::Code}});
         }
-        FormattedText item; QFont font("DejaVu Sans"); font.setPixelSize(16);
-        item.setFont(font); item.setCodeFont(font); item.setText(text); item.setLayoutWidth(240);
-        item.setFormatRanges(ranges); item.setCodeSpans(codes);
+        QMarkdownPrivate::PreparedTextLayout item; QFont font("DejaVu Sans"); font.setPixelSize(16);
+        item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font; item.m_text = text; item.m_layoutWidth = 240;
+        item.m_ranges = ranges; item.m_codes = codes;
         for (qreal padding : {0.,4.}) {
-            item.setCodeHorizontalPadding(padding); item.setCodeVerticalPadding(padding ? 2 : 0);
+            item.m_codeHorizontalPadding = padding; item.m_codeVerticalPadding = padding ? 2 : 0;
             QElapsedTimer timer; timer.start();
-            for (int run=0; run<5; ++run) { item.setColor(run%2 ? Qt::black : Qt::darkGray); item.ensurePolished(); }
-            QVERIFY(item.layout());
+            for (int run=0; run<5; ++run) { item.m_color = run%2 ? Qt::black : Qt::darkGray; item.prepare(); }
+            QVERIFY(item.m_layout);
             qInfo() << "production padding preparation" << padding << "mean_ms" << timer.nsecsElapsed()/5.e6
-                    << "characters" << text.size() << "spans" << codes.size() << "lines" << item.layout()->lineCount();
+                    << "characters" << text.size() << "spans" << codes.size() << "lines" << item.m_layout->lineCount();
         }
     }
     void inlinePaddingDefaultsAndReset()
@@ -1085,50 +818,52 @@ private slots:
     void inlinePaddingGeometry()
     {
         QFETCH(QString, text); QFETCH(int, width);
-        QQuickWindow window; window.resize(400, 400); window.show();
-        FormattedText item(window.contentItem());
+        QMarkdownPrivate::PreparedTextLayout item;
         QFont font("DejaVu Sans"); font.setPixelSize(16);
-        item.setFont(font); item.setCodeFont(font); item.setText(text); item.setLayoutWidth(width);
-        item.setFormatRanges({QVariantMap{{"start", 0}, {"length", text.size()}, {"flags", QMarkdownPrivate::Code}}});
-        item.setCodeSpans({QVariantMap{{"start", 0}, {"length", text.size()}}});
-        item.setLinkSpans({QVariantMap{{"start", 0}, {"length", text.size()}, {"destination", "target"}}});
-        item.ensurePolished();
-        QTRY_VERIFY(item.layout() && !item.codeRectangles().isEmpty());
-        QCOMPARE(item.text(), text);
-        QCOMPARE(item.layout()->text(), text);
-        const qreal paddedHeight = item.logicalHeight();
-        for (const auto &rect : item.codeRectangles()) {
-            const QPointF offset(-item.x(), -item.y());
-            QCOMPARE(item.linkAt(rect.left() + .1 + offset.x(), rect.center().y() + offset.y()), 0);
-            QCOMPARE(item.linkAt(rect.right() - .1 + offset.x(), rect.center().y() + offset.y()), 0);
-            QCOMPARE(item.linkAt(rect.center().x() + offset.x(), rect.top() + .1 + offset.y()), 0);
+        item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font; item.m_text = text; item.m_layoutWidth = width;
+        item.m_ranges = {QVariantMap{{"start", 0}, {"length", text.size()}, {"flags", QMarkdownPrivate::Code}}};
+        item.m_codes = {QVariantMap{{"start", 0}, {"length", text.size()}}};
+        item.m_links = {QVariantMap{{"start", 0}, {"length", text.size()}, {"destination", "target"}}};
+        item.prepare();
+        QVERIFY(item.m_layout && !item.m_codeRects.isEmpty());
+        QCOMPARE(item.m_text, text);
+        QCOMPARE(item.m_layout->text(), text);
+        const qreal paddedHeight = item.m_logicalHeight;
+        for (const auto &rect : item.m_codeRects) {
+            QCOMPARE(item.linkAt(rect.left() + .1, rect.center().y()), 0);
+            QCOMPARE(item.linkAt(rect.right() - .1, rect.center().y()), 0);
+            QCOMPARE(item.linkAt(rect.center().x(), rect.top() + .1), 0);
             QVERIFY(rect.bottom() <= paddedHeight + .01);
         }
-        item.setCodeHorizontalPadding(0); item.setCodeVerticalPadding(0);
-        QTRY_VERIFY(item.logicalHeight() < paddedHeight);
+        item.m_codeHorizontalPadding = 0; item.m_codeVerticalPadding = 0;
+        item.prepare();
+        QVERIFY(item.m_logicalHeight < paddedHeight);
         QTextLayout baseline(text, font);
-        baseline.setFormats(item.layout()->formats());
+        baseline.setFormats(item.m_layout->formats());
         QTextOption option; option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere); baseline.setTextOption(option);
         baseline.beginLayout(); qreal height = 0; int count = 0;
         while (true) { auto line = baseline.createLine(); if (!line.isValid()) break; line.setLineWidth(width); height += line.height(); ++count; }
-        baseline.endLayout(); QCOMPARE(item.logicalHeight(), height); QCOMPARE(item.layout()->lineCount(), count);
-        item.setCodeHorizontalPadding(4); item.setCodeVerticalPadding(2);
-        QTRY_COMPARE(item.logicalHeight(), paddedHeight);
-        item.setFont(QFont("DejaVu Sans", 24)); item.setCodeFont(QFont("DejaVu Sans", 24)); QTRY_VERIFY(item.logicalHeight() != paddedHeight);
+        baseline.endLayout(); QCOMPARE(item.m_logicalHeight, height); QCOMPARE(item.m_layout->lineCount(), count);
+        item.m_codeHorizontalPadding = 4; item.m_codeVerticalPadding = 2;
+        item.prepare();
+        QCOMPARE(item.m_logicalHeight, paddedHeight);
+        item.m_layoutFont = item.layoutFont(QFont("DejaVu Sans", 24)); item.m_codeFont = QFont("DejaVu Sans", 24);
+        item.prepare();
+        QVERIFY(item.m_logicalHeight != paddedHeight);
     }
     void codeFragmentWithPartialLink()
     {
-        FormattedText item; QFont font("DejaVu Sans"); font.setPixelSize(20);
-        item.setFont(font); item.setCodeFont(font); item.setText("abcDEF"); item.setLayoutWidth(200);
-        item.setFormatRanges({QVariantMap{{"start",0},{"length",6},{"flags",QMarkdownPrivate::Code}}});
-        item.setCodeSpans({QVariantMap{{"start",0},{"length",6}}});
-        item.setLinkSpans({QVariantMap{{"start",3},{"length",3},{"destination","target"}}});
-        item.setCodeForeground(Qt::red); item.setLinkColor(Qt::blue); item.ensurePolished();
-        QCOMPARE(item.codeRectangles().size(),1); const auto rect=item.codeRectangles()[0];
-        QCOMPARE(item.linkAt(rect.left()+1-item.x(),rect.center().y()-item.y()),-1);
-        QCOMPARE(item.linkAt(rect.right()-1-item.x(),rect.center().y()-item.y()),0);
-        QImage image(qCeil(item.width()),qCeil(item.height()),QImage::Format_ARGB32_Premultiplied); image.fill(Qt::transparent);
-        { QPainter painter(&image); item.paint(&painter); }
+        QMarkdownPrivate::PreparedTextLayout item; QFont font("DejaVu Sans"); font.setPixelSize(20);
+        item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font; item.m_text = "abcDEF"; item.m_layoutWidth = 200;
+        item.m_ranges = {QVariantMap{{"start",0},{"length",6},{"flags",QMarkdownPrivate::Code}}};
+        item.m_codes = {QVariantMap{{"start",0},{"length",6}}};
+        item.m_links = {QVariantMap{{"start",3},{"length",3},{"destination","target"}}};
+        item.m_codeForeground = Qt::red; item.m_linkColor = Qt::blue; item.prepare();
+        QCOMPARE(item.m_codeRects.size(),1); const auto rect=item.m_codeRects[0];
+        QCOMPARE(item.linkAt(rect.left()+1,rect.center().y()),-1);
+        QCOMPARE(item.linkAt(rect.right()-1,rect.center().y()),0);
+        QImage image(qCeil(item.m_layoutWidth),qCeil(item.m_logicalHeight),QImage::Format_ARGB32_Premultiplied); image.fill(Qt::transparent);
+        { QPainter painter(&image); item.paintForeground(&painter); }
         int red=0,blue=0;
         for(int y=0;y<image.height();++y) for(int x=0;x<image.width();++x) {
             const auto color=image.pixelColor(x,y);
@@ -1136,28 +871,30 @@ private slots:
             if(color.alpha()>100 && color.blue()>200 && color.red()<20) ++blue;
         }
         QVERIFY(red>10); QVERIFY(blue>10);
-        item.setCodeHorizontalPadding(-1); item.setCodeVerticalPadding(std::numeric_limits<qreal>::quiet_NaN());
-        QCOMPARE(item.codeHorizontalPadding(),0.0); QCOMPARE(item.codeVerticalPadding(),0.0);
+
     }
     void adjacentCodePaddingAndLinkBoundaries()
     {
-        QQuickWindow window; window.show(); FormattedText item(window.contentItem());
-        QFont font("DejaVu Sans"); font.setPixelSize(20); item.setFont(font); item.setCodeFont(font);
-        item.setText("firstsecond"); item.setLayoutWidth(400);
-        item.setFormatRanges({QVariantMap{{"start", 0}, {"length", 11}, {"flags", QMarkdownPrivate::Code}}});
-        item.setCodeSpans({QVariantMap{{"start", 0}, {"length", 5}}, QVariantMap{{"start", 5}, {"length", 6}}});
-        item.setLinkSpans({QVariantMap{{"start", 0}, {"length", 5}, {"destination", "first"}},
-                           QVariantMap{{"start", 5}, {"length", 6}, {"destination", "second"}}});
-        QTRY_VERIFY(item.layout() && item.codeRectangles().size() == 2);
-        const auto rects = item.codeRectangles(); QVERIFY(rects[0].right() <= rects[1].left() + .01);
+        QMarkdownPrivate::PreparedTextLayout item;
+        QFont font("DejaVu Sans"); font.setPixelSize(20); item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font;
+        item.m_text = "firstsecond"; item.m_layoutWidth = 400;
+        item.m_ranges = {QVariantMap{{"start", 0}, {"length", 11}, {"flags", QMarkdownPrivate::Code}}};
+        item.m_codes = {QVariantMap{{"start", 0}, {"length", 5}}, QVariantMap{{"start", 5}, {"length", 6}}};
+        item.m_links = {QVariantMap{{"start", 0}, {"length", 5}, {"destination", "first"}},
+                           QVariantMap{{"start", 5}, {"length", 6}, {"destination", "second"}}};
+        item.prepare();
+        QVERIFY(item.m_layout && item.m_codeRects.size() == 2);
+        const auto rects = item.m_codeRects; QVERIFY(rects[0].right() <= rects[1].left() + .01);
         for (int i = 0; i < 2; ++i) {
-            QCOMPARE(item.linkAt(rects[i].left() + .1 - item.x(), rects[i].center().y() - item.y()), i);
-            QCOMPARE(item.linkAt(rects[i].right() - .1 - item.x(), rects[i].center().y() - item.y()), i);
+            QCOMPARE(item.linkAt(rects[i].left() + .1, rects[i].center().y()), i);
+            QCOMPARE(item.linkAt(rects[i].right() - .1, rects[i].center().y()), i);
         }
-        item.setHorizontalAlignment(Qt::AlignRight);
-        QTRY_VERIFY(item.codeRectangles().last().right() > 399);
-        item.setHorizontalAlignment(Qt::AlignHCenter);
-        QTRY_VERIFY(std::abs((item.codeRectangles().first().left() + item.codeRectangles().last().right()) / 2 - 200) < .1);
+        item.m_alignment = Qt::AlignRight;
+        item.prepare();
+        QVERIFY(item.m_codeRects.last().right() > 399);
+        item.m_alignment = Qt::AlignHCenter;
+        item.prepare();
+        QVERIFY(std::abs((item.m_codeRects.first().left() + item.m_codeRects.last().right()) / 2 - 200) < .1);
     }
 
     void tablePresentationContracts()
@@ -1278,15 +1015,18 @@ private slots:
         auto *style = host->findChild<MarkdownStyle *>("shared"); QVERIFY(style);
         auto *a = host->findChild<QQuickItem *>("a"), *b = host->findChild<QQuickItem *>("b"); QVERIFY(a && b);
         QQuickWindow window; host->setParentItem(window.contentItem()); window.resize(500, 500); window.show();
-        QTRY_COMPARE(named(a, "codeSurface").size(), 1);
-        QTRY_COMPARE(named(b, "codeSurface").size(), 1);
+        b->setX(200);
+        QTRY_VERIFY(settled(a) && settled(b));
+        auto radius = [](QQuickItem *view) {
+            return view->property("style").value<MarkdownStyle *>()->codeBlock()->cornerRadius();
+        };
         style->codeBlock()->setCornerRadius(10);
-        QTRY_COMPARE(named(a, "codeSurface").first()->property("radius").toDouble(), 10.0);
-        QTRY_COMPARE(named(b, "codeSurface").first()->property("radius").toDouble(), 10.0);
+        QTRY_COMPARE(radius(a), 10.);
+        QTRY_COMPARE(radius(b), 10.);
         QPointer<CodeBlockStyle> group(style->codeBlock());
         delete style; QVERIFY(group.isNull());
-        QTRY_COMPARE(named(a, "codeSurface").first()->property("radius").toDouble(), 0.0);
-        QTRY_COMPARE(named(b, "codeSurface").first()->property("radius").toDouble(), 0.0);
+        QTRY_COMPARE(radius(a), 0.0);
+        QTRY_COMPARE(radius(b), 0.0);
     }
     void presetsAndExplicitDefaults()
     {
@@ -1401,37 +1141,35 @@ private slots:
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(400, 800); window.show();
         view->setProperty("markdown", "# one\n\n## *two*\n\n### three\n\n#\n\n> ## quoted\n\n- # listed\n\n```\n  literal *x*  \n```\n\n```\n```\n\n    longlonglonglonglonglonglonglong\n\n> ~~~\n> nested quote\n> ~~~\n\n- item\n\n      nested list");
-        QTRY_VERIFY(textItem(view, "one"));
-        auto *style = view->property("style").value<MarkdownStyle *>(); QVERIFY(style);
-        QTRY_COMPARE(named(view, "codeSurface").size(), 5);
-        int visibleRules = 0;
-        for (auto *rule : named(view, "headingSeparator")) if (rule->height() > 0) {
-            ++visibleRules;
-            QCOMPARE(rule->height(), 1.0);
-            QVERIFY(rule->width() > 0);
-            QCOMPARE(rule->property("color").value<QColor>(), QColor("#d0d7de"));
+        {
+            auto surface = tiles(view);
+            auto style = surface->coordinator()->style();
+            auto codes = [&] {
+                QList<QMarkdownPrivate::BlockGeometry> result;
+                if (settled(view))
+                    for (const auto &block : surface->snapshot()->blocks)
+                        if (block.kind == QMarkdownPrivate::PresentationKind::CodeBlock) result.append(block);
+                return result;
+            };
+            QTRY_COMPARE(codes().size(), 5);
+            const auto literal = codes().first();
+            QCOMPARE(literal.source, "  literal *x*  \n");
+            QCOMPARE(literal.textOrigin - literal.rect.topLeft(), QPointF(12, 12));
+            QCOMPARE(literal.selectable.width(), 96.);
+            QCOMPARE(literal.rect.height(), literal.selectable.height() + 24);
+            QCOMPARE(style->codeBlock()->backgroundColor(), QColor("#eff1f3"));
+            QCOMPARE(style->codeBlock()->cornerRadius(), 6.);
+            style->codeBlock()->setHorizontalPadding(std::numeric_limits<qreal>::infinity());
+            style->codeBlock()->setVerticalPadding(-10);
+            style->codeBlock()->setCornerRadius(std::numeric_limits<qreal>::quiet_NaN());
+            style->headings()->h1()->setSeparatorThickness(std::numeric_limits<qreal>::infinity());
+            style->headings()->h1()->setSeparatorSpacing(-4);
+            QTRY_VERIFY(!codes().isEmpty() && codes().first().textOrigin == codes().first().rect.topLeft());
+            view->setWidth(.5);
+            style->codeBlock()->setHorizontalPadding(100);
+            QTRY_VERIFY(settled(view));
+            QVERIFY(qIsFinite(surface->contentHeight()));
         }
-        QCOMPARE(visibleRules, 5);
-        auto *literal = textItem(view, "  literal *x*  "); QVERIFY(literal);
-        auto *codeSurface = named(view, "codeSurface")[0];
-        QVERIFY(codeSurface->isAncestorOf(literal));
-        QCOMPARE(literal->mapToItem(codeSurface, QPointF()), QPointF(12, 12));
-        QCOMPARE(literal->width(), 96.0);
-        QCOMPARE(codeSurface->height(), literal->height() + 24);
-        for (auto *surface : named(view, "codeSurface")) {
-            QCOMPARE(surface->property("color").value<QColor>(), QColor("#eff1f3"));
-            QCOMPARE(surface->property("radius").toDouble(), 6.0);
-        }
-        style->codeBlock()->setHorizontalPadding(std::numeric_limits<qreal>::infinity());
-        style->codeBlock()->setVerticalPadding(-10);
-        style->codeBlock()->setCornerRadius(std::numeric_limits<qreal>::quiet_NaN());
-        style->headings()->h1()->setSeparatorThickness(std::numeric_limits<qreal>::infinity());
-        style->headings()->h1()->setSeparatorSpacing(-4);
-        QTRY_COMPARE(literal->mapToItem(codeSurface, QPointF()), QPointF());
-        QCOMPARE(codeSurface->property("radius").toDouble(), 0.0);
-        view->setWidth(0.5); style->codeBlock()->setHorizontalPadding(100);
-        QTRY_VERIFY(literal->width() >= 1.0);
-        QVERIFY(std::isfinite(view->property("contentHeight").toDouble()));
     }
     void separatorAtEveryLevel_data()
     {
@@ -1453,14 +1191,18 @@ private slots:
         group->setProperty("separatorSpacing", 4); group->setProperty("separatorColor", QColor(Qt::red));
         const QString prefix(level, '#');
         view->setProperty("markdown", prefix + " plain\n\n" + prefix + " *formatted*");
-        QTRY_COMPARE(named(view, "headingSeparator").size(), 2);
-        for (auto *rule : named(view, "headingSeparator")) {
-            QCOMPARE(rule->height(), 3.0); QCOMPARE(rule->width(), 180.0);
-            QCOMPARE(rule->property("color").value<QColor>(), QColor(Qt::red));
-            QTRY_VERIFY(rule->y() > 4);
+        QTRY_COMPARE(bands(window, Qt::red, 1).size(), 2);
+        const auto rows = bands(window, Qt::red, 1);
+        QVERIFY(rows.first() > 4);
+        QCOMPARE(bands(window, Qt::red, 178), rows);
+        const auto frame = window.grabWindow();
+        const auto thickness = qRound(3 * window.effectiveDevicePixelRatio());
+        for (int row : rows) {
+            for (int y = row; y < row + thickness; ++y) QCOMPARE(frame.pixelColor(1, y), QColor(Qt::red));
+            QVERIFY(frame.pixelColor(1, row + thickness) != QColor(Qt::red));
         }
         QVERIFY(QQmlProperty(group, "separatorVisible", &engine).reset());
-        for (auto *rule : named(view, "headingSeparator")) QTRY_COMPARE(rule->height(), 0.0);
+        QTRY_VERIFY(bands(window, Qt::red, 1).isEmpty());
     }
     void headingImageTransitions()
     {
@@ -1475,21 +1217,18 @@ private slots:
         QQuickWindow window; view->setParentItem(window.contentItem()); window.resize(400, 500); window.show();
         view->setProperty("baseUrl", QUrl::fromLocalFile(directory.filePath("doc.md")));
         view->setProperty("markdown", "# before ![image](image.png) *after*\n\n## ![only](image.png)");
-        const auto visibleRules = [&] {
-            int count = 0;
-            for (auto *rule : named(view, "headingSeparator")) if (rule->height() > 0) ++count;
-            return count;
-        };
-        QTRY_COMPARE(visibleRules(), 2);
+        auto headings = view->property("style").value<MarkdownStyle *>()->headings();
+        headings->h1()->setSeparatorColor(Qt::magenta);
+        headings->h2()->setSeparatorColor(Qt::magenta);
+        QTRY_COMPARE(bands(window, Qt::magenta, 1).size(), 2);
         auto *policy = view->property("resourcePolicy").value<QObject *>(); QVERIFY(policy);
         policy->setProperty("allowedFileRoots", QVariant::fromValue(QList<QUrl>{QUrl::fromLocalFile(directory.path())}));
-        QTRY_COMPARE(named(view, "markdownImage").size(), 2);
-        QCOMPARE(visibleRules(), 2);
-        for (auto *rule : named(view, "headingSeparator")) if (rule->height() > 0)
-            QVERIFY(rule->mapToItem(view, QPointF()).y() >= 20);
+        QTRY_COMPARE(bands(window, Qt::red, 5).size(), 2);
+        QCOMPARE(bands(window, Qt::magenta, 1).size(), 2);
+        for (auto y : bands(window, Qt::magenta, 1)) QVERIFY(y >= 20);
         policy->setProperty("allowedFileRoots", QVariant::fromValue(QList<QUrl>{}));
-        QTRY_COMPARE(named(view, "markdownImage").size(), 0);
-        QCOMPARE(visibleRules(), 2);
+        QTRY_VERIFY(bands(window, Qt::red, 5).isEmpty() && settled(view));
+        QCOMPARE(bands(window, Qt::magenta, 1).size(), 2);
     }
     void inlineGeometryAndPaint_data()
     {
@@ -1502,39 +1241,44 @@ private slots:
     void inlineGeometryAndPaint()
     {
         QFETCH(QString, text);
-        QQuickWindow window; window.resize(400, 300); window.show();
-        FormattedText item(window.contentItem());
+        QMarkdownPrivate::PreparedTextLayout item;
         QFont font = QGuiApplication::font(); font.setPixelSize(20);
-        item.setFont(font); item.setCodeFont(font); item.setLayoutWidth(130); item.setText(text);
-        item.setFormatRanges({QVariantMap{{"start", 0}, {"length", text.size()},
-            {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strong | QMarkdownPrivate::Emphasis}}});
-        item.setLinkSpans({QVariantMap{{"start", 0}, {"length", text.size() / 2}, {"destination", "target"}}});
-        QTRY_VERIFY(item.layout() && item.logicalHeight() > 0);
-        const QRectF geometry(item.x(), item.y(), item.width(), item.height());
-        const qreal height = item.logicalHeight();
+        item.m_layoutFont = item.layoutFont(font); item.m_codeFont = font; item.m_layoutWidth = 130; item.m_text = text;
+        item.m_ranges = {QVariantMap{{"start", 0}, {"length", text.size()},
+            {"flags", QMarkdownPrivate::Code | QMarkdownPrivate::Strong | QMarkdownPrivate::Emphasis}}};
+        item.m_links = {QVariantMap{{"start", 0}, {"length", text.size() / 2}, {"destination", "target"}}};
+
+        item.prepare();
+        QVERIFY(item.m_layout && item.m_logicalHeight > 0);
+        const QRectF geometry(0, 0, item.m_layoutWidth, item.m_logicalHeight);
+        const qreal height = item.m_logicalHeight;
         QList<int> hits;
-        for (int y = 0; y < item.height(); y += 3)
-            for (int x = 0; x < item.width(); x += 3) hits.append(item.linkAt(x, y));
-        item.setCodeBackground(QColor("#eff1f3")); item.setCodeCornerRadius(4);
-        item.setCodeForeground(Qt::red);
-        QTRY_VERIFY(item.layout() && !item.layout()->formats().isEmpty());
-        QTRY_COMPARE(item.layout()->formats().last().format.foreground().color(), QColor(Qt::red));
-        QCOMPARE(QRectF(item.x(), item.y(), item.width(), item.height()), geometry);
-        QCOMPARE(item.logicalHeight(), height);
+        for (int y = 0; y < item.m_logicalHeight; y += 3)
+            for (int x = 0; x < item.m_layoutWidth; x += 3) hits.append(item.linkAt(x, y));
+
+        item.m_codeForeground = Qt::red;
+
+        item.prepare();
+        QVERIFY(item.m_layout && !item.m_layout->formats().isEmpty());
+
+        item.prepare();
+        QCOMPARE(item.m_layout->formats().last().format.foreground().color(), QColor(Qt::red));
+        QCOMPARE(QRectF(0, 0, item.m_layoutWidth, item.m_logicalHeight), geometry);
+        QCOMPARE(item.m_logicalHeight, height);
         int index = 0;
-        for (int y = 0; y < item.height(); y += 3)
-            for (int x = 0; x < item.width(); x += 3) QCOMPARE(item.linkAt(x, y), hits[index++]);
-        for (const auto &range : item.layout()->formats())
-            QCOMPARE(range.format.foreground().color(), range.start < text.size() / 2 ? item.linkColor() : QColor(Qt::red));
-        QImage image(qCeil(item.width()), qCeil(item.height()), QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        { QPainter painter(&image); item.paint(&painter); }
-        int backgroundPixels = 0;
-        for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x)
-            if (image.pixelColor(x, y) == QColor("#eff1f3")) ++backgroundPixels;
-        QVERIFY(backgroundPixels > 20);
-        item.setCodeCornerRadius(std::numeric_limits<qreal>::infinity());
-        QCOMPARE(item.codeCornerRadius(), 0.0);
+        for (int y = 0; y < item.m_logicalHeight; y += 3)
+            for (int x = 0; x < item.m_layoutWidth; x += 3) QCOMPARE(item.linkAt(x, y), hits[index++]);
+        for (const auto &range : item.m_layout->formats())
+            QCOMPARE(range.format.foreground().color(), range.start < text.size() / 2 ? item.m_linkColor : QColor(Qt::red));
+        QVERIFY(!item.m_codeRects.isEmpty());
+        MarkdownStyle style;
+        style.inlineCode()->setCornerRadius(std::numeric_limits<qreal>::infinity());
+        style.inlineCode()->setHorizontalPadding(-1);
+        style.inlineCode()->setVerticalPadding(std::numeric_limits<qreal>::quiet_NaN());
+        QCOMPARE(QMarkdownPrivate::TilePaint::capture(style).inlineRadius, 0.);
+        const auto layout = QMarkdownPrivate::LayoutStyle::capture(style);
+        QCOMPARE(layout.inlineX, 0.);
+        QCOMPARE(layout.inlineY, 0.);
     }
     void sharpnessPresentationFixtures()
     {
@@ -1581,15 +1325,18 @@ private slots:
         QTRY_VERIFY(view->height() > flick->height());
         if (view->property("syntaxHighlightingAvailable").toBool()) {
             const QString code = "// Highlighted code\nint main() {\n    const auto text = \"crisp edges\";\n    return 42;\n}";
-            QTRY_VERIFY(qobject_cast<FormattedText *>(textItem(view, code)));
-            auto *formatted = qobject_cast<FormattedText *>(textItem(view, code));
-            QTRY_VERIFY(!formatted->foregroundRanges().isEmpty());
+            {
+                QTRY_COMPARE(syntaxRequests(view).size(), 1);
+                QCOMPARE(syntaxRequests(view).first()->source(), code + "\n");
+                QTRY_VERIFY(!syntaxColors(view).isEmpty());
+            }
         }
         const QString directory = QString(QMARKDOWN_PRESENTATION_DIR) + "/sharpness/"
             + QGuiApplication::platformName() + "/" + qEnvironmentVariable("QT_SCALE_FACTOR", "native");
         QVERIFY(QDir().mkpath(directory));
         for (qreal offset : {0., 80.3, 160.6}) {
             flick->setProperty("contentY", offset);
+            QTRY_VERIFY(settled(view));
             const auto image = window.grabWindow(); QVERIFY(!image.isNull());
             QVERIFY(image.save(directory + QString("/scroll-%1.png").arg(offset)));
         }
@@ -1613,16 +1360,23 @@ private slots:
             style->setPreset(preset);
             window.setColor(i == 2 || i == 4 ? QColor("#181a1f") : QColor(Qt::white));
             QTRY_VERIFY(view->property("contentHeight").toDouble() > 0);
-            QTRY_COMPARE(named(view, "codeSurface").size(), 1);
-            auto *surface = named(view, "codeSurface").first();
-            QTRY_COMPARE(surface->property("radius").toDouble(), i == 1 || i == 2 ? 6.0 : 0.0);
+            QTRY_VERIFY(settled(view));
             const bool polished = i == 1 || i == 2;
-            QCOMPARE(QQmlProperty(surface, "border.width", &engine).read().toDouble(), polished ? 1.0 : 0.0);
-            QCOMPARE(QQmlProperty(surface, "border.color", &engine).read().value<QColor>(),
+            QCOMPARE(style->codeBlock()->cornerRadius(), polished ? 6. : 0.);
+            QCOMPARE(style->codeBlock()->borderWidth(), polished ? 1. : 0.);
+            QCOMPARE(style->codeBlock()->borderColor(),
                      i > 0 ? QColor(i == 2 || i == 4 ? "#454b54" : "#d0d7de") : QColor(Qt::transparent));
             const auto image = window.grabWindow(); QVERIFY(!image.isNull());
             const qreal scale = qreal(image.width()) / window.width();
-            const auto point = surface->mapToScene(QPointF(surface->width() / 2, surface->height() - 6));
+            QTRY_COMPARE(named(view, "codeViewport").size(), 1);
+            auto viewport = named(view, "codeViewport").first();
+            auto point = viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() + 6));
+            {
+                auto surface = tiles(view);
+                for (const auto &block : surface->snapshot()->blocks)
+                    if (block.kind == QMarkdownPrivate::PresentationKind::CodeBlock)
+                        point = surface->mapToScene({block.rect.center().x(), block.rect.bottom() - 6});
+            }
             if (polished)
                 QCOMPARE(image.pixelColor(qRound(point.x() * scale), qRound(point.y() * scale)),
                          QColor(i == 2 ? "#30343b" : "#eff1f3"));
@@ -1652,72 +1406,61 @@ void StylingTest::tablePresentationGeometry()
         std::unique_ptr<QObject> object(component.create());
         auto *view = qobject_cast<QQuickItem *>(object.get()); QVERIFY(view);
         QQuickWindow window; view->setParentItem(window.contentItem()); window.show();
-        QTRY_COMPARE(named(view, "tableCell").size(), 8);
-        auto *style = view->property("style").value<MarkdownStyle *>(); QVERIFY(style);
-        const auto cells = named(view, "tableCell");
-        QCOMPARE(cells[2]->property("color").value<QColor>(), QColor(Qt::transparent));
-        QCOMPARE(cells[4]->property("color").value<QColor>(), QColor(Qt::red));
-        window.resize(400, 300);
-        QTRY_VERIFY(named(view, "markdownTable").first()->height() > 0);
-        QTest::qWait(30);
-        const auto image = window.grabWindow(); QVERIFY(!image.isNull());
-        const auto firstRow = named(view, "tableRow").first();
-        const qreal scale = qreal(image.width()) / window.width();
-        const auto pixel = [&](QPointF point) {
-            point = firstRow->mapToScene(point) * scale;
-            return image.pixelColor(qFloor(point.x()), qFloor(point.y()));
-        };
-        // At a crossing, horizontal strips own the entire junction: no alpha buildup.
-        QCOMPARE(pixel(QPointF(150, 1)), pixel(QPointF(30, 1)));
-        QCOMPARE(pixel(QPointF(1, 10)), pixel(QPointF(150, 10)));
-        const qreal gridHeight = named(view, "markdownTable").first()->height();
-        for (int mode : {int(MarkdownStyle::TableBorderGrid), int(MarkdownStyle::TableBorderRows), int(MarkdownStyle::TableBorderHeaderOnly), int(MarkdownStyle::TableBorderNone)}) {
-            style->table()->setBorderMode(mode);
-            QTRY_COMPARE(named(view, "tableVerticalLine").size(), mode == MarkdownStyle::TableBorderGrid ? 12 : 0);
-            if (mode != MarkdownStyle::TableBorderNone)
-                QCOMPARE(named(view, "markdownTable").first()->height(), gridHeight);
-        }
-        style->table()->setBorderMode(MarkdownStyle::TableBorderGrid);
-        for (qreal width : {1000.0, 0.0, -1.0, std::numeric_limits<qreal>::infinity(), std::numeric_limits<qreal>::quiet_NaN()}) {
-            style->table()->setBorderWidth(width);
-            view->setWidth(1);
-            QCoreApplication::processEvents();
-            for (auto *cell : cells) QVERIFY(std::isfinite(cell->height()) && cell->height() >= 0);
-            for (auto *line : named(view, "tableVerticalLine")) {
-                QVERIFY(line->x() >= 0 && line->height() >= 0);
-                QVERIFY(line->x() + line->width() <= 1.0);
-            }
-        }
-        view->setWidth(180);
-        style->table()->setBorderWidth(2);
         const QStringList fixtures = {
             "| header only |\n| --- |",
             "| one column |\n| --- |\n| long wrapped cell content long wrapped cell content |\n| second body |",
             "| outer |\n| --- |\n| first |\n| second |\n\n> | nested |\n> | --- |\n> | first |\n> | second |"
         };
-        for (const auto &source : fixtures) {
-            view->setProperty("markdown", source);
-            const int expectedTables = source.contains("nested") ? 2 : 1;
-            QTRY_COMPARE(named(view, "markdownTable").size(), expectedTables);
-            for (int mode : {0, 1, 2, 3}) {
-                style->table()->setBorderMode(mode);
-                for (const QColor color : {QColor(Qt::transparent), QColor(Qt::red)}) {
-                    style->table()->setAlternateRowBackground(color);
-                    QCoreApplication::processEvents();
-                    for (auto *tableItem : named(view, "markdownTable")) {
-                        const auto tableCells = named(tableItem, "tableCell");
-                        QVERIFY(!tableCells.isEmpty());
-                        if (tableCells.size() > 2)
-                            QCOMPARE(tableCells[2]->property("color").value<QColor>(), color);
-                        const auto rowItems = named(tableItem, "tableRow");
-                        const auto lastRow = rowItems.last();
-                        QCOMPARE(lastRow->property("bottomLine").toDouble(),
-                                 mode == 1 || (mode == 3 && rowItems.size() == 1) ? 2.0 : 0.0);
+        {
+            auto surface = tiles(view);
+            window.resize(400, 300);
+            QTRY_VERIFY(settled(view));
+            auto table = surface->coordinator()->style()->table();
+            const auto frame = window.grabWindow();
+            const auto pixel = [&](int x, int y) {
+                return frame.pixelColor(QPoint(x, y) * window.effectiveDevicePixelRatio());
+            };
+            QCOMPARE(pixel(150, 1), pixel(30, 1));
+            QCOMPARE(pixel(1, 10), pixel(150, 10));
+            QCOMPARE(bands(window, Qt::red, 120).size(), 1);
+            const auto height = surface->contentHeight();
+            for (auto mode : {MarkdownStyle::TableBorderRows, MarkdownStyle::TableBorderHeaderOnly}) {
+                table->setBorderMode(mode);
+                QTRY_VERIFY(settled(view));
+                QCOMPARE(surface->contentHeight(), height);
+            }
+            table->setBorderMode(MarkdownStyle::TableBorderGrid);
+            view->setWidth(1);
+            for (qreal width : {1000., 0., -1., std::numeric_limits<double>::infinity(),
+                                std::numeric_limits<double>::quiet_NaN()}) {
+                table->setBorderWidth(width);
+                QTRY_VERIFY(settled(view));
+                QVERIFY(qIsFinite(surface->contentHeight()) && surface->contentHeight() < 2000);
+            }
+            view->setWidth(180);
+            window.resize(400, 600);
+            table->setBorderWidth(2);
+            table->setBorderColor(Qt::blue);
+            for (const auto &source : fixtures) {
+                view->setProperty("markdown", source);
+                const int tables = source.contains("nested") ? 2 : 1;
+                const int rows = source.contains("header only") ? 1 : 3;
+                for (auto mode : {MarkdownStyle::TableBorderGrid, MarkdownStyle::TableBorderRows,
+                                  MarkdownStyle::TableBorderHeaderOnly, MarkdownStyle::TableBorderNone}) {
+                    table->setBorderMode(mode);
+                    const int lines = mode == MarkdownStyle::TableBorderGrid ? rows + 1
+                        : mode == MarkdownStyle::TableBorderRows ? rows - 1
+                        : mode == MarkdownStyle::TableBorderHeaderOnly ? 1 : 0;
+                    for (QColor color : {QColor(Qt::transparent), QColor(Qt::red)}) {
+                        table->setAlternateRowBackground(color);
+                        QTRY_VERIFY(settled(view));
+                        QCOMPARE(bands(window, Qt::blue, 160).size(), lines * tables);
+                        QCOMPARE(bands(window, Qt::red, 160).size(),
+                                 rows > 2 && color == Qt::red ? tables : 0);
                     }
                 }
             }
         }
-
     }
 
 QTEST_MAIN(StylingTest)

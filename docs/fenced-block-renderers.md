@@ -73,9 +73,9 @@ Eligible visuals return after Find closes if document selection is disabled.
 
 Since 1.14, native math remains rendered during selection. A registered `math` entry still takes precedence: selection or Find shows its source even while the custom renderer is inactive. Failed host renderers also keep source fallback.
 
-## Experimental tiled views
+## Renderer lifetime in the viewport
 
-With `QMARKDOWN_EXPERIMENTAL_TILES=1`, each view creates native items for
+Each view creates native items for
 visible blocks. Scrolling away can destroy an item even when the document
 is unchanged. Store persistent state outside the item, cancel outstanding
 work on destruction and keep its creation context alive. An unchanged visible

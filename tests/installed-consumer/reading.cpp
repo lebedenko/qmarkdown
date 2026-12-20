@@ -1,3 +1,4 @@
+#include "viewfixture.h"
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -42,9 +43,14 @@ MarkdownView {
 )", {});
     std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
     if (!view) { qWarning() << component.errorString(); return 1; }
+    QQuickWindow window;
+    window.resize(400, 500);
+    view->setParentItem(window.contentItem());
+    window.show();
+    if (!QTest::qWaitFor([&] { return ready(view.get()); })) return 90;
     bool result = false;
     if (!QMetaObject::invokeMethod(view.get(), "check", Q_RETURN_ARG(bool, result)) || !result) return 2;
     QCoreApplication::processEvents();
-    if (view->property("requests").toInt() == 0) return 3;
+    if (!QTest::qWaitFor([&] { return view->property("requests").toInt() > 0; })) return 3;
     return 0;
 }

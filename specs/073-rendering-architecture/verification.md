@@ -2647,3 +2647,202 @@ off/on, QML lint and symbol checks. Each syntax setting passed 32 shared and
 checks passed on each SDK. Development CI passed advisory benchmark JSON
 validation. `task check` passed with 99 Python tests, and whitespace checks
 passed.
+
+## M4.6 — 2026-12-20, complete
+
+The [approved plan](m4.6.md) gates production replacement on equivalent
+behavior. The pre-cutover gate passed on both SDKs. The development branch
+now uses the tile renderer exclusively. The package, QML module and
+SOVERSION are unchanged.
+
+### Comparison method and findings
+
+Both local Release SDK builds of `46b54c2` passed 39/39 project tests.
+For each SDK, run `python3 scripts/compare-renderers.py REFERENCE CANDIDATE`
+under the matching SDK environment. The reference directory is a separate
+build from a Git archive of that commit. The candidate uses tiles. The runner
+enumerates CTest commands and Qt Test data rows and writes
+`renderer-comparison.json` under the candidate build directory. It reports
+absent rows, unsuccessful exits, timeouts and skips. The Qt import suite stays
+together because registration order affects Qt 6.8 revision checks.
+
+An intermediate comparison on each SDK passed 3,153 of 3,154 reference
+cases and 3,094 of 3,177 candidate cases. Both skipped the real syntax
+backend lifecycle with KSyntaxHighlighting disabled. Candidate failures
+comprised 71 view cases, ten keyboard cases and one selection case.
+This inventory predates the subsequent fixes below.
+
+| Classification | Evidence and response |
+|---|---|
+| Production defects | Fixed local URL and policy forwarding, attachment notifications, stale actions after option changes, footnote destinations, missing corner radii and grid modes, scroll position on wrap changes and lost parent transforms on software tile replacement. |
+| Production defects | The HTML layout counted the parser's trailing newline as a fourth line. The retained semantics fixture now checks the source newline separately from the three displayed lines. Forward and reverse Tab traversal now includes the intervening native code action. |
+| Asynchronous behavior | Immediate derived-state reads, blocking semaphore waits on the GUI thread and initial estimated heights raced publication. Fixtures now wait for publication, exact layout or the relevant resource and frame. Retained appends can reuse an image, so cancellation tests require a fresh decode. |
+| Obsolete implementation assertions | The migrated cases use selection projection, accessible links, host signals, measured fragments, native control geometry and rendered pixels in place of text wrappers, individual link items and model resets. |
+| Qualification observations | Qt 6.8 fractional offscreen captures could include pixels outside the view in the image bounds. Three repeated default runs at 125% passed all 77 selection checks after restricting the scan to the document. |
+
+### Local development checks
+
+- Installed linked and plugin streaming consumers passed in both renderer
+  modes on Qt 6.8.0 and 6.12.0. Both SDKs passed the focused 14-test tiled
+  CTest group. The streaming equivalence fixtures include all 652 pinned
+  CommonMark examples and the supported GFM fixtures.
+- Both renderer modes on both SDKs passed the focused 23-case view run
+  covering retained semantics, code actions and decode teardown, the ten
+  checks covering pointer links, scrolling and all 64 GFM switch combinations,
+  and the 12 keyboard checks. These counts include Qt Test setup and cleanup.
+- A development build passed 23/23 surface checks in each of 16 Xvfb runs
+  across both SDKs, OpenGL and Vulkan, and scales 1, 1.25, 1.5 and 2.
+  Initial sandboxed XCB startup failed. Local Xvfb access resolved it.
+  Math-disabled shared builds passed the surface and atomic math checks,
+  with 35 math checks passed and five skipped per SDK.
+- The initial Release offscreen measurements below used the DejaVu fixtures.
+  They precede the keyboard and HTML corrections. In both runs the resident
+  preparation, paint, upload and ordinary delegate counters were zero.
+  Peak reported CPU tile bytes were 134,193,024 and GPU cache bytes
+  4,260,096. These observations alone do not verify the full working-set
+  exception or physical presentation timing.
+
+| SDK | 100 KiB layout / first frame p95 (ms) | 1 MiB layout / first frame p95 (ms) | Dense 10 KiB layout / first frame p95 (ms) |
+|---|---:|---:|---:|
+| 6.8.0 | 10.95 / 13.66 | 56.84 / 95.46 | 20.45 / 36.55 |
+| 6.12.0 | 5.94 / 13.59 | 55.20 / 95.08 | 19.54 / 31.61 |
+
+### Comparison follow-up
+
+The next shared Release builds with math enabled and syntax disabled passed
+39/39 CTest entries in each mode on each SDK. On both SDKs the isolated
+reference passed 3,153/3,154 and the candidate 3,176/3,177. The only skip in
+each was `realBackendLifecycle`. With syntax enabled and math disabled the
+two syntax suites passed in both modes on both SDKs. The host KDE library
+requires Qt 6.12. For the 6.8 run the matching library came from the local
+minimum CI image.
+
+The first comparison with both backends enabled passed all 3,154 reference
+cases on each SDK. Rebuilding the candidate library during the run invalidated
+the candidate counts with loader errors. Independent failures and follow-up
+checks are recorded below.
+
+| Area | Observation and regression |
+|---|---|
+| Keyboard | Reverse entry skipped the final link and forward entry skipped a leading native action. Added both boundary orders and entry from outside the document. All 14 keyboard checks passed on each tiled SDK after merging the logical and native orders. |
+| Resources | A decode could publish between accepting replacement input and delivering the next snapshot. All four autolink and table cancellation cases failed the new synchronous idle assertion before the fix. Retire the old resource generation on incompatible input. |
+| Syntax | With the real backend enabled the sharpness fixture still requested a legacy text item. Inspect the live request including the fenced source's final newline and wait for highlighting and layout before capture. |
+| Retained state | A selection spanning an endnote cannot survive insertion of prose before that endnote as an unchanged contiguous range. The paired fixture compares full copy projections first and retains the stable heading while the other host clears selection. |
+| Graphics harness | Concurrent Xvfb sessions reused displays, causing focus failures and XCB startup errors. Discard incomplete sessions and assign unique displays per SDK, backend and scale. |
+
+The comparison inventory follows the [M4.5 capability matrix](m4.5.md#118-parity-matrix).
+The following mappings describe the observations used to replace private
+implementation checks.
+
+| Fixture family | Observable behavior |
+|---|---|
+| Parser, CommonMark, GFM and footnotes | Keep existing oracle and parser fixtures. Compare completed streaming projections, references, destinations and backlink activation. |
+| View, layout, styling, raster and lines | Check exact block and cell coordinates, visible colors, separator bands, rounded backgrounds, table modes and row fills. The negative legacy table sequence fixture still constructs the old model explicitly while that component ships. |
+| Selection, reading and keyboard | Compare ranges and copy payloads, link bounds, accessible actions and focus, drag scrolling, Find matches and navigation requests. |
+| Code, renderers, providers and syntax | Inspect native viewport geometry, copy actions, renderer ownership, highlighter requests and painted foreground colors. |
+| Resources and math | Observe policy changes, cancellation, painted fallback, hit regions, source projection, Find precedence and formula selection. |
+| Tasks and extensions | Check native host placement, read-only semantics, theme captures and virtualization in both embedded and scrolling hosts. |
+| Document, surface and installed streaming | Compare accepted input and eventual publication independently. Exercise local ownership, shared document attachment, per-view state, cache reuse and anchoring. |
+
+### Pre-cutover gate
+
+The combined Release configuration with math and KSyntaxHighlighting enabled
+passed **39/39 CTest entries and 3,180/3,180 isolated candidate cases** on
+both 6.8.0 and 6.12.0. Both archived references passed 3,154/3,154. There
+were no missing entries or skips. The first cancellation fix reset Find
+when a GFM setting was masked. Suppressing publication broke the switch
+contract. Comparing effective options at invalidation preserves Find while
+retaining publication. The four synchronous cancellation assertions, nested
+table modes, atomic formula overlay pixels and paired host checks passed.
+
+Local Xvfb runs with separate display numbers passed 24/24 surface checks
+for each SDK, backend and scale combination, plus 16 preset runs and 48
+Basic, Fusion and Material runs. These runs preceded the final masked option
+correction. The earlier local Docker runs passed both roles after the
+fractional selection correction. They predate the cutover.
+
+The prepared layout replacements passed the layout, view and styling suites
+on both SDKs. The translated surface fixtures initially compared fractional
+clip edges and cumulative upload counts as if they were per-frame counts.
+They now compare the inside of the viewport and measure upload deltas after
+warming the same range. Both styling suites passed on each SDK.
+
+| Retired private observation | Replacement |
+|---|---|
+| Stock Qt Quick Text node and scene graph child switching | Native tile lifecycle across content changes, mixed shaping and edge contrast. The old node backend and its exact Qt Quick Text pixel comparison apply only to that backend. |
+| Overlay child and layout signal counts | Unchanged generation, tile identity and restored frame after removing selection or Find. |
+| Raster surface smoothing, paint count, unsupported transform fallback | Translation at fractional positions, DPR transitions, scaled atom geometry, window reattachment, actual flicking and resident scroll preparation, paint and upload deltas. |
+| Private span setters and paint offsets | Exercise shared prepared text fields, hit regions, geometry, glyph painting and decoration endpoints directly. Table alignment remains covered in the layout and view suites. |
+
+### Production renderer and regression results
+
+After removing activation and the recursive rendering implementation, both
+Release builds with math and syntax enabled passed 39/39 project tests and
+32/32 linked and plugin consumer tests. The separate comparison repeated
+3,154/3,154 reference and 3,180/3,180 candidate passes on each SDK. The
+installed tests use ordinary module imports. Both SDKs validated full
+schema 2 advisory reports, including the 1 MiB workload.
+
+| Classification | Post-cutover observation and disposition |
+|---|---|
+| Production defect | A shared document change could leave exact geometry visible to QML until the next result. Invalidation now signals the transition out of exact layout. The shared-document regression passed on both SDKs. |
+| Asynchronous behavior | One Qt 6.12 code scrolling run read the previous line geometry. Wait for all 20 lines around the scroll. Twenty isolated repeats per SDK and both complete host suites passed. |
+| Obsolete implementation assertions | The private table sequence can no longer be constructed. Its negative test checks absence of both retired resources. Private API import rejection and public table behavior remain covered. |
+| Obsolete implementation assertions | Display math uses painted tiles. Formula counts and ink coverage replace child-item antialiasing and smoothing flags. The syntax fixture checks keyword, type and number colors. |
+| Fixture correction | Both initial container runs failed the code-only heading test. A monospace line inherits heading size and weight but can have different metrics from the heading face. Check its resolved font at all six levels and the live h3 edit. Both containers passed the corrected view suite. |
+
+### Graphics and Release measurements after replacement
+
+All 16 Xvfb combinations of 6.8.0 and 6.12.0, OpenGL and Vulkan, and
+scales 1, 1.25, 1.5 and 2 passed 24/24 surface checks apiece, the preset
+fixture and Basic, Fusion and Material task fixtures. There were no skips.
+Coverage includes embedded and reader viewports, 0.5–4 zoom, mixed shared
+content, native extensions, scrolling, resize, resource completion and
+window recreation. The playground started on each SDK and API with the
+requested QRhi backend. The first benchmark harness reused an X display
+too soon and the second launch failed. Rerunning with distinct display
+numbers succeeded.
+
+Release DejaVu fixtures, milliseconds p95 over ten measured samples.
+Complete layout uses the independent offscreen layout benchmark. First
+frame uses the render benchmark's first composed swap under Xvfb.
+
+| Qt | Complete 100 KiB | Complete 1 MiB | Dense 10 KiB | OpenGL first 100 KiB / 1 MiB | Vulkan first 100 KiB / 1 MiB |
+|---|---:|---:|---:|---:|---:|
+| 6.8.0 | 5.41 | 57.73 | 21.74 | 26.41 / 114.74 | 28.06 / 123.35 |
+| 6.12.0 | 6.00 | 58.44 | 20.60 | 30.32 / 137.56 | 33.14 / 138.22 |
+
+Across all 120 graphics samples, resident scroll preparations, paints,
+uploads and ordinary delegates were zero. Maximum reported CPU raster and
+per-window texture residency were 134,193,024 and 4,260,096 bytes.
+The 128 MiB prepared budget is divided among layout workers. The eviction
+test verified eviction, warm reuse and cold preparation. The CPU and GPU
+caches use the same 128 MiB default and pin-aware trimming. The small-budget
+test retained an oversized pinned entry and evicted it on release.
+These are cache accounting checks. They do not measure total device memory
+or compositor presentation latency.
+
+### Final local acceptance for M4.6
+
+Both local Full tasks passed on 2026-12-20. The minimum run was
+`6.8.0/20261220T191314Z-ysut0qjk` and the development run was
+`6.12.0/20261220T191314Z-2k4rbua0`.
+
+- Each SDK passed 39/39 tests in each shared and static configuration with
+  syntax OFF and ON. Relocated consumers passed 32/32 per shared build and
+  16/16 per static build. Library-only builds, symbol checks, QML lint and
+  both math-disabled linkage tests passed. The development benchmark smoke
+  report passed schema validation.
+- Host lint exited successfully. Qt 6.8 still reported unresolved QColor
+  metadata and Qt 6.12 reported duplicate QtDesignStudio and Quick plugins.
+- While the container jobs were running, the styling and syntax fixtures
+  were tightened to require a surface and exercise alignment through GFM
+  cells. Both SDKs passed all three affected host suites and the full
+  isolated comparison again. The earlier container configurations used
+  the preceding test fixtures. Production code was unchanged.
+- `task check` passed 99 tests and `git diff --check` passed.
+
+M4 is complete. The outstanding M1 released 1.18 desktop baseline is due
+before M5. Live compositor timing, physical devices, extended stress and
+owner visual acceptance remain qualification work. Versioning, release
+preparation and publication were outside this change.

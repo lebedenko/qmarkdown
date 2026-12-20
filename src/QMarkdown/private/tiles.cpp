@@ -16,6 +16,10 @@ TilePaint TilePaint::capture(const MarkdownStyle &s)
     p.number = c->lineNumberColor();
     p.header = t->headerForeground();
     p.inlineFill = s.inlineCode()->backgroundColor();
+    auto radius = [](qreal value) { return qIsFinite(value) ? qMax(0., value) : 0.; };
+    p.inlineRadius = radius(s.inlineCode()->cornerRadius());
+    p.codeRadius = radius(c->cornerRadius());
+    p.gridMode = t->borderMode();
     p.codeFill = c->backgroundColor();
     p.border = c->borderColor();
     p.borderWidth = c->borderWidth();
@@ -42,7 +46,7 @@ QByteArray TilePaint::key(bool fg) const
         out << body << link << code << literal << number << header;
     else
         out << inlineFill << codeFill << border << borderWidth << quote << rule << grid << headerFill << row
-            << alternate;
+            << alternate << codeRadius << inlineRadius << gridMode;
     for (int i = 0; i < 6; ++i)
         if (fg)
             out << headings[i];

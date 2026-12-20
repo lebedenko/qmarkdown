@@ -1,3 +1,4 @@
+#include "viewfixture.h"
 #include <QGuiApplication>
 #include <QColor>
 #include <QQmlComponent>
@@ -45,17 +46,12 @@ MarkdownView {
 )", {});
     std::unique_ptr<QQuickItem> view(qobject_cast<QQuickItem *>(component.create()));
     if (!view) { qCritical() << component.errorString(); return 1; }
-    std::function<bool(QQuickItem *)> colored = [&](auto *item) {
-        if (!item->property("foregroundRanges").toList().isEmpty()) return true;
-        for (auto *child : item->childItems()) if (colored(child)) return true;
-        return false;
-    };
-    auto wait = [&](auto condition) {
-        QElapsedTimer timer; timer.start();
-        while (!condition() && timer.elapsed() < 5000) QCoreApplication::processEvents();
-        return condition();
-    };
-    if (!wait([&] { return colored(view.get()); })) return 2;
+    QQuickWindow window;
+    window.resize(400, 500);
+    view->setParentItem(window.contentItem());
+    window.show();
+    if (!QTest::qWaitFor([&] { return ready(view.get()); })) return 90;
+    if (!QTest::qWaitFor([&] { return !colorBounds(window, Qt::magenta).isEmpty(); })) return 2;
     if (view->property("calls").toInt() != 1) return 3;
     view->property("syntaxTheme").value<QObject *>()->setProperty("keywordColor", QColor(Qt::cyan));
     if (view->property("calls").toInt() != 1) return 4;
@@ -64,6 +60,6 @@ MarkdownView {
     view->setProperty("searchActive", true); view->setProperty("searchQuery", "hello");
     if (view->property("searchResultCount").toInt() != 1) return 6;
     QMetaObject::invokeMethod(view.get(), "invalidate");
-    if (!wait([&] { return view->property("calls").toInt() == 2 && colored(view.get()); })) return 7;
+    if (!QTest::qWaitFor([&] { return view->property("calls").toInt() == 2 && !colorBounds(window, Qt::cyan).isEmpty(); })) return 7;
     return 0;
 }

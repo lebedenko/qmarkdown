@@ -1,5 +1,11 @@
 # Mapped tasks
 
+## M4.6 approval — 2026-12-20
+
+The [approved tasks and acceptance gates](m4.6.md) cover the isolated
+comparison, document ownership, rendering parity, production cutover and
+integrated verification. See the [observed results](verification.md).
+
 ## M3 approval — 2026-12-19
 
 The owner approved the [detailed M3 requirements, design, tasks and acceptance checks](m3.md).
@@ -30,7 +36,8 @@ See the [approved production plan](production-plan.md) for requirements and gate
   - [x] Integrate clipping, zoom and anchor feedback with the view and reader.
   - [x] Add the Release frame benchmark and raster, cache and surface targets.
   - [x] Record [exact SDK gates, graphics coverage and Full packaging results](verification.md).
-- [ ] M4 — Migrate complete feature and interaction parity. Run behavioral regression coverage.
+- [x] M4 — Migrate complete feature and interaction parity. Run behavioral regression coverage.
+  - [x] Complete [M4.6](m4.6.md) and record [integrated acceptance](verification.md#final-local-acceptance-for-m46).
 - [ ] M5 — Qualify latency, pacing, visual matrix, stress and memory; obtain owner review.
 - [ ] M6 — Version 2.0.0, migrate consumers, migration guide and full packaging matrix;
   prepare release following the repository workflow.

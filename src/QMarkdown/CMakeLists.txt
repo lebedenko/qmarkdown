@@ -3,27 +3,10 @@ if(BUILD_SHARED_LIBS)
 else()
     set(qmarkdown_library_type STATIC)
 endif()
-set_source_files_properties(private/BlockSequence.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS BlockSequence.qml)
-set_source_files_properties(private/TextBlock.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS TextBlock.qml)
-set_source_files_properties(private/SelectableText.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS SelectableText.qml)
-set_source_files_properties(private/ImageBlock.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS ImageBlock.qml)
-set_source_files_properties(private/ListBlock.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS ListBlock.qml)
-set_source_files_properties(private/HeadingSeparator.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS HeadingSeparator.qml)
 set_source_files_properties(private/TileControls.qml PROPERTIES
     QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS TileControls.qml)
-set_source_files_properties(private/CodeSurface.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS CodeSurface.qml)
 set_source_files_properties(private/CodeActionHost.qml PROPERTIES
     QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS CodeActionHost.qml)
-set_source_files_properties(private/TableBlock.qml PROPERTIES
-    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS TableBlock.qml)
-set_source_files_properties(private/Layout.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(private/TaskIndicatorHost.qml PROPERTIES
     QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS TaskIndicatorHost.qml)
 qt_add_qml_module(QMarkdown
@@ -36,17 +19,15 @@ qt_add_qml_module(QMarkdown
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/QMarkdown"
     OUTPUT_TARGETS qmarkdown_auxiliary_targets
     QML_FILES MarkdownView.qml MarkdownReader.qml
-        private/BlockSequence.qml private/TextBlock.qml private/SelectableText.qml
-        private/ImageBlock.qml private/ListBlock.qml private/HeadingSeparator.qml
-        private/TileControls.qml private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml private/Layout.js
+        private/TileControls.qml private/CodeActionHost.qml private/TaskIndicatorHost.qml
     SOURCES markdowndocument.h markdowndocument.cpp syntaxhighlightingprovider.h syntaxhighlightingprovider.cpp private/sourcewheelarea.h private/mathitem.h private/mathitem.cpp syntaxtheme.h syntaxtheme.cpp private/syntaxhighlighter.h private/syntaxhighlighter.cpp private/syntaxbackend.cpp
-        private/linkcontroller.h private/linkcontroller.cpp private/taskindicatoritem.cpp private/taskindicatoritem.h private/pixellineitem.cpp private/pixellineitem.h private/selectionregistration.h private/selectionregistration.cpp
-        private/presentation.h private/presentation.cpp private/decodescheduler.h private/decodescheduler.cpp markdownresourcepolicy.h private/resourcecontroller.h private/resourcecontroller.cpp private/imageitem.h moduleanchor.h markdownstyle.h markdownstyle.cpp
+        private/linkcontroller.h private/linkcontroller.cpp private/taskindicatoritem.cpp private/taskindicatoritem.h private/selectionregistration.h private/selectionregistration.cpp
+        private/presentation.h private/presentation.cpp private/decodescheduler.h private/decodescheduler.cpp markdownresourcepolicy.h private/resourcecontroller.h private/resourcecontroller.cpp moduleanchor.h markdownstyle.h markdownstyle.cpp
         private/document.h private/document.cpp private/viewstate.h private/viewstate.cpp
         private/layoutscheduler.h private/layoutscheduler.cpp private/documentlayout.h private/documentlayout.cpp
         private/tiles.h private/tiles.cpp
         private/documentsurface.h private/documentsurface.cpp private/surfaceaccessibility.cpp
-        private/inline.h private/inlineadapter.h private/inline.cpp private/formattedtext.h private/formattedtext.cpp private/preparedtextlayout.h private/preparedtextlayout.cpp private/formatintervals.h private/formatintervals.cpp
+        private/inline.h private/inlineadapter.h private/inline.cpp private/preparedtextlayout.h private/preparedtextlayout.cpp private/formatintervals.h private/formatintervals.cpp
 )
 target_include_directories(QMarkdown PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/private")
 target_sources(QMarkdown PRIVATE $<TARGET_OBJECTS:qmarkdown_cmark>)
@@ -100,11 +81,8 @@ install(FILES MarkdownView.qml MarkdownReader.qml DESTINATION "${QMARKDOWN_QML_I
 install(FILES private/qmldir private/private.qmltypes
     DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown/Private")
 
-install(FILES private/BlockSequence.qml private/TextBlock.qml private/SelectableText.qml
-    private/ImageBlock.qml private/ListBlock.qml private/HeadingSeparator.qml
-    private/TileControls.qml private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml
+install(FILES private/TileControls.qml private/CodeActionHost.qml private/TaskIndicatorHost.qml
     DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown")
-install(FILES private/Layout.js DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown/private")
 
 if(QMARKDOWN_WITH_MATH)
     target_sources(QMarkdown PRIVATE $<TARGET_OBJECTS:qmarkdown_microtex>)

@@ -41,9 +41,7 @@ def verify(archive, qt, work, backend="OFF", kde_prefix=None):
     for name in ('LICENSE', 'cmark/COPYING', 'cmark/PROVENANCE.md', 'microtex/LICENSE', 'microtex/PROVENANCE.md', 'microtex/fonts/OFL.txt', 'tinyxml2/LICENSE.txt', 'tinyxml2/PROVENANCE.md'):
         if not (prefix / 'share/licenses/QMarkdown' / name).is_file():
             raise ValueError(f'Missing installed license: {name}')
-    for name in ('BlockSequence.qml', 'TextBlock.qml', 'SelectableText.qml',
-                 'ImageBlock.qml', 'ListBlock.qml', 'HeadingSeparator.qml',
-                 'CodeSurface.qml', 'TaskIndicatorHost.qml', 'CodeActionHost.qml', 'TableBlock.qml'):
+    for name in ('TileControls.qml', 'TaskIndicatorHost.qml', 'CodeActionHost.qml'):
         if not list(prefix.rglob(name)):
             raise ValueError(f'Missing installed private QML component: {name}')
     cache = (build / 'CMakeCache.txt').read_text()

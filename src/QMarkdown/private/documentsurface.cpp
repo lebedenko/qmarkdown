@@ -1,5 +1,6 @@
 #include "documentsurface.h"
 #include <QQuickWindow>
+#include <QScreen>
 #include <QKeyEvent>
 #include <QSGImageNode>
 #include <QSGTexture>
@@ -92,6 +93,8 @@ QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             (tile.foreground ? root->foreground : root->background)->appendChildNode(node);
         }
         root->keys = keys;
+        // Reapply the inherited scene transform to replacement software nodes.
+        root->markDirty(QSGNode::DirtyMatrix);
         root->cache->trim();
         textureBytes = root->cache->bytes;
     }
@@ -123,6 +126,31 @@ DocumentSurface::DocumentSurface()
     connect(this, &DocumentSurface::presentationChanged, this, &DocumentSurface::invalidate);
     connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {
         disconnect(tick);
+        disconnect(screenConnection);
+        disconnect(dpiConnection);
+        if (w) {
+            const auto watchScreen = [this](QScreen *screen) {
+                disconnect(dpiConnection);
+                if (screen)
+                    dpiConnection = connect(screen, &QScreen::logicalDotsPerInchChanged,
+                                            this, &DocumentSurface::invalidate);
+                invalidate();
+            };
+            screenConnection = connect(w, &QWindow::screenChanged, this, watchScreen);
+            watchScreen(w->screen());
+        }
+        disconnect(focusConnection);
+        if (filteredControl) filteredControl->removeEventFilter(this);
+        filteredControl = nullptr;
+        if (w) focusConnection = connect(w, &QQuickWindow::activeFocusItemChanged, this, [this, w] {
+            if (filteredControl) filteredControl->removeEventFilter(this);
+            filteredControl = nullptr;
+            auto item = w->activeFocusItem();
+            if (!view || !item || item == this || !view->navigationView() ||
+                !view->navigationView()->isAncestorOf(item)) return;
+            filteredControl = item;
+            item->installEventFilter(this);
+        });
         if (w) tick = connect(w, &QQuickWindow::afterAnimating, this, &DocumentSurface::sync);
         invalidate();
     });
@@ -162,7 +190,13 @@ void DocumentSurface::navigate()
     if (!view || dirty || !frame || frame->generation != serial || lastWidth != width() ||
         visibleRect.isEmpty()) return;
     const auto range = view->navigationRange();
-    if (pendingLink >= 0 && view->linkController()->focusedId() == pendingLink) {
+    const int focused = view->linkController()->focusedId();
+    if (pendingLink < 0 && focused >= 0 && !view->selectionViewport() && !focusedRect.isEmpty()) {
+        QRectF geometry;
+        for (const auto &fragment : frame->fragments.value(focused)) geometry |= fragment;
+        if (!geometry.isEmpty() && geometry.translated(snap) != focusedRect) pendingLink = focused;
+    }
+    if (pendingLink >= 0 && focused == pendingLink) {
         QRectF target;
         for (const auto &rect : frame->fragments.value(pendingLink)) target |= rect;
         if (target.isEmpty() && frame->linkId == pendingLink) target = frame->linkTarget;
@@ -172,7 +206,8 @@ void DocumentSurface::navigate()
             target.translate(snap);
             // A reader scrolls to the top of every requested target. Leave an
             // already visible link in place so Tab only updates the overlay.
-            if (!visibleRect.contains(target))
+            focusedRect = target;
+            if (!view->selectionViewport() || !visibleRect.contains(target))
                 emit view->navigationRequested(mapRectToItem(view->navigationView(), target));
             return;
         }
@@ -182,18 +217,113 @@ void DocumentSurface::navigate()
 }
 void DocumentSurface::revealLink(int id)
 {
+    focusedRect = {};
     pendingLink = id;
     navigate();
 }
 void DocumentSurface::focusInEvent(QFocusEvent *event)
 {
     QQuickItem::focusInEvent(event);
-    if (view) view->linkController()->enter(event->reason() == Qt::BacktabFocusReason);
+    if (!view) return;
+    const bool reverse = event->reason() == Qt::BacktabFocusReason;
+    const int requested = std::exchange(enteringLink, -1);
+    if (requested < 0 && (reverse || event->reason() == Qt::TabFocusReason)
+        && advanceFocus(reverse, true)) return;
+    view->linkController()->enter(reverse, requested);
 }
 void DocumentSurface::focusOutEvent(QFocusEvent *event)
 {
     QQuickItem::focusOutEvent(event);
     if (view) view->linkController()->leave();
+}
+bool DocumentSurface::eventFilter(QObject *object, QEvent *event)
+{
+    if (object == filteredControl && event->type() == QEvent::KeyPress) {
+        auto key = static_cast<QKeyEvent *>(event);
+        if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) &&
+            !(key->modifiers() & ~Qt::ShiftModifier) &&
+            advanceFocus(key->key() == Qt::Key_Backtab || key->modifiers().testFlag(Qt::ShiftModifier))) {
+            key->accept();
+            return true;
+        }
+    }
+    return QQuickItem::eventFilter(object, event);
+}
+bool DocumentSurface::advanceFocus(bool reverse, bool entering)
+{
+    if (!view || !window()) return false;
+    auto links = view->linkController();
+    if (!links->enabled() || links->catalog.isEmpty()) return false;
+    auto current = window()->activeFocusItem();
+    auto root = view->navigationView();
+    if (!current || !root) return false;
+
+    // Native controls are siblings of the surface. Merge their Qt tab order
+    // with logical links at each code block's document offset.
+    auto offset = [root](QQuickItem *item) {
+        for (; item && item != root; item = item->parentItem()) {
+            const auto start = item->property("documentOffset");
+            if (start.isValid()) return start;
+        }
+        return QVariant();
+    };
+    const auto position = entering ? QVariant(reverse ? INT_MAX : -1)
+        : current == this ? QVariant(links->catalog.value(links->focusedId()).start) : offset(current);
+    if (!position.isValid()) return false;
+    auto candidate = links->catalog.cend();
+    if (entering) {
+        candidate = reverse ? std::prev(links->catalog.cend()) : links->catalog.cbegin();
+    } else if (current == this) {
+        auto it = links->catalog.constFind(links->focusedId());
+        if (it == links->catalog.cend()) return false;
+        if (!reverse) candidate = ++it;
+        else if (it != links->catalog.cbegin()) candidate = --it;
+    } else {
+        for (auto it = links->catalog.cbegin(); it != links->catalog.cend(); ++it) {
+            if (reverse ? it->start < position.toInt() : it->start > position.toInt()) {
+                candidate = it;
+                if (!reverse) break;
+            }
+        }
+    }
+    QQuickItem *control = nullptr;
+    int best = 0;
+    auto next = static_cast<QQuickItem *>(this);
+    QSet<QQuickItem *> visited;
+    bool passedCurrent = current == this;
+    while ((next = next->nextItemInFocusChain(true)) && root->isAncestorOf(next)) {
+        if (visited.contains(next) || next == this) break;
+        visited.insert(next);
+        if (next == current) {
+            passedCurrent = true;
+            continue;
+        }
+        if (next->property("documentTabBoundary").toBool()) continue;
+        const auto start = offset(next);
+        if (!start.isValid()) break;
+        const int distance = (start.toInt() - position.toInt()) * (reverse ? -1 : 1);
+        if (distance < 0 || (!distance && passedCurrent == reverse)) continue;
+        if (!control || distance < best || (reverse && distance == best)) {
+            best = distance;
+            control = next;
+        }
+    }
+    if (reverse) next = nextItemInFocusChain(false);
+    const auto reason = reverse ? Qt::BacktabFocusReason : Qt::TabFocusReason;
+    if (control && (candidate == links->catalog.cend() || best < qAbs(candidate->start - position.toInt())))
+        control->forceActiveFocus(reason);
+    else if (entering)
+        return false;
+    else if (current == this && candidate != links->catalog.cend())
+        return links->advance(reverse);
+    else if (candidate != links->catalog.cend()) {
+        enteringLink = candidate.key();
+        forceActiveFocus(reason);
+    } else if (next && next != current && !visited.contains(next))
+        next->forceActiveFocus(reason);
+    else
+        return false;
+    return true;
 }
 void DocumentSurface::keyPressEvent(QKeyEvent *event)
 {
@@ -202,7 +332,7 @@ void DocumentSurface::keyPressEvent(QKeyEvent *event)
         const auto key = event->key();
         const auto mods = event->modifiers();
         if ((key == Qt::Key_Tab || key == Qt::Key_Backtab) && !(mods & ~Qt::ShiftModifier)
-            && links->advance(key == Qt::Key_Backtab || mods.testFlag(Qt::ShiftModifier))) {
+            && advanceFocus(key == Qt::Key_Backtab || mods.testFlag(Qt::ShiftModifier))) {
             event->accept();
             return;
         }
@@ -281,7 +411,7 @@ DocumentSurface::Hit DocumentSurface::hitTest(QQuickItem *source, QPointF point)
     if (block->kind == PresentationKind::Image || (block->lines.isEmpty() && block->length)) {
         const bool after = local.y() >= block->selectable.bottom() ||
                            local.x() >= block->selectable.center().x();
-        return {after ? end : start, start, start, block->length, true};
+        return {after ? end : start, start, start, block->length, true, block->kind == PresentationKind::Image};
     }
     for (const auto &atom : block->atoms) {
         if (!atom.rect.contains(local)) continue;
@@ -382,6 +512,7 @@ QVariantList DocumentSurface::extensions() const
         if (g.kind != PresentationKind::CodeBlock || !g.exact) continue;
         result.append(QVariantMap{{"key", QString::number(g.identity)},
                                   {"rect", g.rect.translated(snap)},
+                                  {"start", g.start},
                                   {"custom", g.custom},
                                   {"viewport", g.selectable.translated(-g.rect.topLeft())},
                                   {"extent", g.natural},
@@ -457,6 +588,17 @@ void DocumentSurface::pan(QString id, QPointF offset)
         auto &pos = positions[g.identity];
         pos.anchor = -1;
         pos.offset = offset;
+        // A wrap or resize can arrive before the pan frame is published.
+        // Capture the source position from the geometry currently on screen.
+        qreal distance = std::numeric_limits<qreal>::max();
+        for (const auto &cell : g.cells) {
+            const auto delta = offset - (cell.rect.topLeft() - g.textOrigin);
+            const auto score = qAbs(delta.y()) * g.natural.width() + qAbs(delta.x());
+            if (score >= distance) continue;
+            distance = score;
+            pos.anchor = cell.start - g.start;
+            pos.residual = delta;
+        }
         pos.bottom = offset.y() >= g.natural.height() - g.selectable.height() - 1;
         invalidate();
         return;
@@ -464,9 +606,11 @@ void DocumentSurface::pan(QString id, QPointF offset)
 }
 void DocumentSurface::invalidate()
 {
+    const bool wasExact = exact();
     dirty = true;
     if (hovering) unsetCursor();
     update();
+    if (wasExact) emit statusChanged();
 }
 void DocumentSurface::setZoom(qreal value)
 {
@@ -693,6 +837,7 @@ void DocumentSurface::sync()
     r.paint = TilePaint::capture(*view->style());
     auto &s = r.style;
     s = LayoutStyle::capture(*view->style());
+    if (auto screen = window()->screen()) s.logicalDpi = screen->logicalDotsPerInch();
     s.replaceBullet = replaceBullet;
     s.wrap = view->codeBlockWrapEnabled();
     s.numbers = view->codeBlockLineNumbersVisible();

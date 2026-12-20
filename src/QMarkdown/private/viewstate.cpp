@@ -1,10 +1,7 @@
 #include "documentsurface.h"
 #include "viewstate.h"
 #include "selectionregistration.h"
-#include "formattedtext.h"
-#include "imageitem.h"
 #include "taskindicatoritem.h"
-#include "pixellineitem.h"
 #include <QCoreApplication>
 #include <QEvent>
 #include "sourcewheelarea.h"
@@ -23,144 +20,19 @@
 #include <QtQml/qqml.h>
 
 namespace {
+auto optionFlags(const QMarkdownPrivate::ParseOptions &options)
+{
+    return std::make_tuple(options.taskLists, options.strikethrough, options.extendedAutolinks,
+                           options.tables, options.tagFilter, options.math, options.inlineMath, options.footnotes);
+}
+
 constexpr int selectionScrollInterval = 16;
 constexpr qint64 selectionMaximumTick = 50;
 constexpr qreal selectionEdgeDistance = 32;
 constexpr qreal selectionMaximumSpeed = 600;
 }
 
-int BlockModel::rowCount(const QModelIndex &parent) const
-{
-    return parent.isValid() ? 0 : m_blocks.size();
-}
-QVariant BlockModel::data(const QModelIndex &index, int role) const
-{
-    if (!index.isValid() || index.row() < 0 || index.row() >= m_blocks.size()) return {};
-    const auto &block = m_blocks[index.row()];
-    if (role == SelectionKindRole) {
-        const int kind = data(index, RenderKindRole).toInt();
-        return kind == ViewState::PlainText ? ViewState::SelectedText
-            : kind == ViewState::CodeBlock ? ViewState::SelectedCode
-            : kind == ViewState::HtmlBlock ? ViewState::SelectedHtml : kind;
-    }
-    if (role == ImageLinkIdRole) return block.imageLinkId;
-    if (role == DisplayMathRole) return block.displayMath;
-    if (role == CodeInfoRole) return block.infoString;
-    if (role == CodeFencedRole) return block.codeFenced;
-    if (role == CodeLanguageRole) return block.language;
-    if (role == SelectionOffsetRole) return block.selectionOffset;
-    if (role == SelectionLengthRole) return block.selectionLength;
-    if (role == BacklinksRole) {
-        QVariantList links;
-        for (const auto &link : block.logicalLinks)
-            links.append(QVariantMap{{"logicalId", link.logicalId}, {"destination", link.destination},
-                {"label", link.label}, {"occurrence", link.noteOccurrence}});
-        return links;
-    }
-    if (role == ReferenceSpansRole) {
-        QVariantList spans;
-        for (const auto &reference : block.references)
-            spans.append(QVariantMap{{"start", reference.start}, {"length", reference.length}, {"number", reference.number}});
-        return spans;
-    }
-    if (role == FormulaSpansRole) {
-        QVariantList formulas;
-        for (const auto &formula : block.formulas)
-            formulas.append(QVariantMap{{"start", formula.start}, {"length", formula.length}});
-        return formulas;
-    }
-    if (role == CodeSpansRole) {
-        QVariantList codes;
-        for (const auto &code : block.codes)
-            codes.append(QVariantMap{{"start", code.start}, {"length", code.length}});
-        return codes;
-    }
-    if (role == TableAlignmentRole) return block.tableAlignment;
-    if (role == TaskStateRole) return static_cast<int>(block.taskState);
-    if (role == ImageDataRole) return block.image;
-    if (role == ImageLinkRole) return block.imageLink;
-    if (role == ImageLinkedRole) return block.imageLinked;
-    if (role == BlockTextRole) return block.text;
-    if (role == HeadingLevelRole) return block.level;
-    if (role == FormattedRole) return (!block.ranges.isEmpty() || !block.links.isEmpty() || !block.formulas.isEmpty() || !block.references.isEmpty());
-    if (role == FormatRangesRole) {
-        QVariantList ranges;
-        for (const auto &range : block.ranges)
-            ranges.append(QVariantMap{{"start", range.start}, {"length", range.length}, {"flags", range.flags}});
-        return ranges;
-    }
-    if (role == LinkSpansRole) {
-        QVariantList links;
-        for (const auto &link : block.links)
-            links.append(QVariantMap{{"start", link.start}, {"length", link.length}, {"destination", link.destination}, {"logicalId", link.logicalId}});
-        return links;
-    }
-    if (role == ChildBlocksRole) return QVariant::fromValue(static_cast<QAbstractItemModel *>(m_children[index.row()]));
-    if (role == OrderedListRole) return block.ordered;
-    if (role == TightListRole) return block.tight;
-    if (role == MarkersRole) {
-        QStringList markers;
-        for (qsizetype i = 0; i < block.children.size(); ++i)
-            markers.append(block.ordered ? QString::number(qint64(block.start) + i) + block.delimiter : QString::fromUtf8("•"));
-        return markers;
-    }
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::Backlinks) return ViewState::Backlinks;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::Table) return ViewState::Table;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::Image) return ViewState::Image;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::Segments) return ViewState::Segments;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::List) return ViewState::List;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::Quote) return ViewState::Quote;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::ListItem) return ViewState::ListItem;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::HtmlBlock) return ViewState::HtmlBlock;
-    if (role == RenderKindRole && block.kind == QMarkdownPrivate::PresentationKind::ThematicBreak) return ViewState::ThematicBreak;
-    if (role == RenderKindRole) return block.kind == QMarkdownPrivate::PresentationKind::CodeBlock ? ViewState::CodeBlock : (block.ranges.isEmpty() && block.links.isEmpty() && block.formulas.isEmpty() && block.references.isEmpty() ? ViewState::PlainText : ViewState::FormattedText);
-    return {};
-}
-QHash<int, QByteArray> BlockModel::roleNames() const
-{
-    return {{BlockTextRole, "blockText"}, {HeadingLevelRole, "headingLevel"},
-            {FormattedRole, "formatted"}, {FormatRangesRole, "formatRanges"}, {RenderKindRole, "renderKind"}, {ChildBlocksRole, "childBlocks"},
-            {OrderedListRole, "orderedList"}, {TightListRole, "tightList"}, {MarkersRole, "markers"}, {LinkSpansRole, "linkSpans"}, {ImageDataRole, "imageData"},
-            {ImageLinkRole, "imageLink"}, {ImageLinkedRole, "imageLinked"},
-            {TaskStateRole, "taskState"}, {TableAlignmentRole, "tableAlignment"}, {CodeSpansRole, "codeSpans"}, {SelectionOffsetRole, "selectionOffset"}, {SelectionLengthRole, "selectionLength"}, {SelectionKindRole, "selectionKind"}, {CodeInfoRole, "codeInfo"}, {CodeFencedRole, "codeFenced"}, {CodeLanguageRole, "codeLanguage"}, {ImageLinkIdRole, "imageLinkId"}, {DisplayMathRole, "displayMath"}, {FormulaSpansRole, "formulaSpans"}, {ReferenceSpansRole, "referenceSpans"}, {BacklinksRole, "backlinks"}};
-}
-void BlockModel::replace(QVector<QMarkdownPrivate::PresentationBlock> blocks)
-{
-    beginResetModel();
-    qDeleteAll(m_children);
-    m_children.clear();
-    m_blocks = std::move(blocks);
-    for (const auto &block : m_blocks) {
-        BlockModel *child = nullptr;
-        if (block.kind == QMarkdownPrivate::PresentationKind::Segments
-            || block.kind == QMarkdownPrivate::PresentationKind::List
-            || block.kind == QMarkdownPrivate::PresentationKind::ListItem
-            || block.kind == QMarkdownPrivate::PresentationKind::Quote
-            || block.kind == QMarkdownPrivate::PresentationKind::Table
-            || block.kind == QMarkdownPrivate::PresentationKind::TableRow
-            || block.kind == QMarkdownPrivate::PresentationKind::TableCell) {
-            child = new BlockModel(this);
-            if (block.kind == QMarkdownPrivate::PresentationKind::TableCell && block.children.isEmpty()) {
-                auto content = block;
-                content.kind = QMarkdownPrivate::PresentationKind::Paragraph;
-                child->replace({std::move(content)});
-            } else child->replace(block.children);
-        }
-        m_children.append(child);
-    }
-    endResetModel();
-}
 namespace {
-QVector<QMarkdownPrivate::PresentationBlock> childContent(const QMarkdownPrivate::PresentationBlock &block)
-{
-    using Kind = QMarkdownPrivate::PresentationKind;
-    if (block.kind == Kind::TableCell && block.children.isEmpty()) {
-        auto content = block;
-        content.kind = Kind::Paragraph;
-        return {content};
-    }
-    return block.children;
-}
 bool retainsSemanticPrefix(const QMarkdownPrivate::PresentationBlock &before,
     const QMarkdownPrivate::PresentationBlock &after)
 {
@@ -179,108 +51,26 @@ bool retainsSemanticPrefix(const QMarkdownPrivate::PresentationBlock &before,
     clip(prefix.codes); clip(prefix.formulas); clip(prefix.references);
     return before == prefix;
 }
-bool hasChildModel(const QMarkdownPrivate::PresentationBlock &block)
-{
-    using Kind = QMarkdownPrivate::PresentationKind;
-    return block.kind == Kind::Segments || block.kind == Kind::List || block.kind == Kind::ListItem
-        || block.kind == Kind::Quote || block.kind == Kind::Table || block.kind == Kind::TableRow
-        || block.kind == Kind::TableCell;
 }
-}
-void BlockModel::reconcile(const QVector<QMarkdownPrivate::PresentationBlock> &blocks)
-{
-    int prefix = 0;
-    while (prefix < m_blocks.size() && prefix < blocks.size() && m_blocks[prefix] == blocks[prefix]) ++prefix;
-    int suffix = 0;
-    while (suffix < m_blocks.size() - prefix && suffix < blocks.size() - prefix
-        && m_blocks[m_blocks.size() - suffix - 1] == blocks[blocks.size() - suffix - 1]) ++suffix;
-    const int common = qMin(m_blocks.size() - suffix, blocks.size() - suffix);
-    auto update = [&](int row, const auto &block) {
-        const auto roles = roleNames();
-        QHash<int, QVariant> old;
-        for (auto it = roles.begin(); it != roles.end(); ++it) old.insert(it.key(), data(index(row), it.key()));
-        m_blocks[row] = block;
-        if (m_children[row]) m_children[row]->reconcile(childContent(block));
-        QList<int> changed;
-        for (auto it = roles.begin(); it != roles.end(); ++it)
-            if (old.value(it.key()) != data(index(row), it.key())) changed.append(it.key());
-        if (!changed.isEmpty()) emit dataChanged(index(row), index(row), changed);
-    };
-    // Equal rows may still have rebased selection offsets, including descendants.
-    for (int row = 0; row < prefix; ++row) update(row, blocks[row]);
-    for (int row = prefix; row < common; ++row) {
-        const auto oldKind = data(index(row), RenderKindRole);
-        const auto oldBlock = m_blocks[row];
-        m_blocks[row] = blocks[row];
-        const auto newKind = data(index(row), RenderKindRole);
-        m_blocks[row] = oldBlock;
-        if (oldKind == newKind && oldBlock.kind == blocks[row].kind) update(row, blocks[row]);
-        else {
-            beginRemoveRows({}, row, row);
-            delete m_children.takeAt(row); m_blocks.removeAt(row);
-            endRemoveRows();
-            beginInsertRows({}, row, row);
-            m_blocks.insert(row, blocks[row]);
-            auto *child = hasChildModel(blocks[row]) ? new BlockModel(this) : nullptr;
-            if (child) child->replace(childContent(blocks[row]));
-            m_children.insert(row, child);
-            endInsertRows();
-        }
-    }
-    const int oldEnd = m_blocks.size() - suffix;
-    const int newEnd = blocks.size() - suffix;
-    if (oldEnd > common) {
-        beginRemoveRows({}, common, oldEnd - 1);
-        for (int row = oldEnd - 1; row >= common; --row) {
-            delete m_children.takeAt(row); m_blocks.removeAt(row);
-        }
-        endRemoveRows();
-    }
-    if (newEnd > common) {
-        beginInsertRows({}, common, newEnd - 1);
-        for (int row = common; row < newEnd; ++row) {
-            m_blocks.insert(row, blocks[row]);
-            auto *child = hasChildModel(blocks[row]) ? new BlockModel(this) : nullptr;
-            if (child) child->replace(childContent(blocks[row]));
-            m_children.insert(row, child);
-        }
-        endInsertRows();
-    }
-    for (int row = newEnd; row < blocks.size(); ++row) update(row, blocks[row]);
-}
+
 ViewState::ViewState(QObject *parent)
-    : QObject(parent), m_linkController(new LinkController(this)), m_defaultPolicy(this), m_policy(&m_defaultPolicy), m_resources(this), m_blocks(this), m_default(this), m_style(&m_default)
+    : QObject(parent), m_linkController(new LinkController(this)), m_resources(this), m_default(this), m_style(&m_default)
 {
-    m_publishTimer.setSingleShot(true);
-    m_publishTimer.setInterval(16);
-    connect(&m_publishTimer, &QTimer::timeout, this, &ViewState::flushMarkdown);
     m_linkTimer.setSingleShot(true);
     connect(&m_linkTimer, &QTimer::timeout, this, [this] {
         const auto link = m_pressedLink;
         m_pressedLink = {};
         if (!m_selectionEnabled || !link.isValid()) return;
-        if (tiled()) m_linkController->press(link.toInt());
-        else emit selectionLinkActivated(link.toString());
+        m_linkController->press(link.toInt());
     });
     m_scrollTimer.setInterval(selectionScrollInterval);
     connect(&m_scrollTimer, &QTimer::timeout, this, &ViewState::scrollSelection);
-    connect(&m_blocks, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
-        m_linkTimer.stop(); m_pressedLink = {}; m_clickElapsed.invalidate();
-        m_linkController->detach();
-        emit presentationReset();
-    });
-    m_policyChanged = connect(m_policy, &MarkdownResourcePolicy::changed, this, &ViewState::reloadResources);
     connect(&m_resources, &ResourceController::changed, this, [this] {
-        if (tiled()) { emit picturesChanged(); m_linkController->rebuildCatalog(); return; }
-        m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
+        emit picturesChanged();
+        m_linkController->rebuildCatalog();
     });
-    if (qEnvironmentVariableIntValue("QMARKDOWN_EXPERIMENTAL_TILES") == 1) {
-        m_local = new MarkdownDocument(this);
-        connect(m_local, &MarkdownDocument::markdownChanged, this, [this] {
-            if (m_document == m_local) emit markdownChanged();
-        });
-        setDocument(m_local);
-    }
+    m_local = new MarkdownDocument(this);
+    setDocument(m_local);
 }
 void ViewState::addPictures(QMarkdownPrivate::LayoutRequest &request) const
 {
@@ -303,8 +93,8 @@ void ViewState::addPictures(QMarkdownPrivate::LayoutRequest &request) const
 }
 void ViewState::setDocument(MarkdownDocument *document)
 {
-    if (!document && m_local) document = m_local;
-    if (m_document == document && (document || !m_documentSnapshot)) return;
+    if (!document) document = m_local;
+    if (m_document == document) return;
     if (m_document) disconnect(m_document, nullptr, this, nullptr);
     m_document = document;
     m_documentSnapshot.reset();
@@ -314,98 +104,134 @@ void ViewState::setDocument(MarkdownDocument *document)
         connect(document, &MarkdownDocument::baseUrlChanged, this, [this] { setBaseUrl(m_document->baseUrl()); });
         connect(document, &MarkdownDocument::resourcePolicyChanged, this, [this] { setResourcePolicy(m_document->resourcePolicy()); });
         connect(document, &QObject::destroyed, this, [this] { setDocument(nullptr); });
-        setBaseUrl(document->baseUrl());
+        connect(document, &MarkdownDocument::markdownChanged, this, &ViewState::syncInputs);
+        connect(document, &MarkdownDocument::optionsChanged, this, [this] {
+            // Invalidate actions immediately, even if the source string is unchanged.
+            QPointer<ViewState> guard(this);
+            if (optionFlags(m_document->effectiveOptions()) != optionFlags(m_parsedOptions))
+                invalidateInput();
+            if (guard) syncInputs();
+        });
+        connect(document, &MarkdownDocument::streamingEnabledChanged, this, &ViewState::syncInputs);
+        // Adopt the URL and authorization together before starting any requests.
+        const bool urlChanged = m_baseUrl != document->baseUrl();
+        const bool policyChanged = m_policy != document->resourcePolicy();
+        m_baseUrl = document->baseUrl();
+        bindPolicy(document->resourcePolicy());
+        syncInputs();
         if (!guard || m_document != document) return;
-        setResourcePolicy(document->resourcePolicy());
+        if (urlChanged) emit baseUrlChanged();
+        if (!guard || m_document != document) return;
+        if (policyChanged) emit resourcePolicyChanged();
         if (!guard || m_document != document) return;
         syncDocument();
-    } else {
-        resetResourcePolicy();
-        if (!guard || m_document) return;
-        setBaseUrl({});
-        if (!guard || m_document) return;
-        m_sourceChanged = true;
-        reparse();
     }
     if (guard && m_document == document) emit documentChanged();
+}
+void ViewState::invalidateInput()
+{
+    // A finished decode may already be queued ahead of the replacement parse.
+    // Retire its generation synchronously when accepting incompatible input.
+    m_obsoleteInput = true;
+    m_resources.cancel();
+    cancelSelectionGesture();
+    QPointer<ViewState> guard(this);
+    m_linkController->invalidate();
+    if (guard) emit presentationReset();
 }
 void ViewState::syncDocument()
 {
     if (!m_document) return;
     const auto snapshot = m_document->snapshot();
     if (snapshot == m_documentSnapshot) {
-        if (tiled() && !m_document->markdown().startsWith(snapshot->source)) {
-            cancelSelectionGesture();
-            emit presentationReset();
-        }
+        if (!m_document->markdown().startsWith(snapshot->source))
+            invalidateInput();
         return;
     }
-    m_reconcilePublication = m_documentSnapshot && (!tiled() || !m_documentSnapshot->source.isEmpty())
+    m_reconcilePublication = !m_obsoleteInput && m_documentSnapshot && !m_documentSnapshot->source.isEmpty()
         && snapshot->source.startsWith(m_documentSnapshot->source);
+    m_obsoleteInput = false;
     m_documentSnapshot = snapshot;
     m_sourceChanged = true;
     ++m_sourceRevision;
-    QPointer<ViewState> guard(this);
     publishDocument();
-    if (!guard) return;
-    emit mathEnabledChanged();
-    if (!guard) return;
-    emit inlineMathEnabledChanged();
-    if (guard) emit footnotesEnabledChanged();
+}
+bool ViewState::rejectSharedWrite(const char *name) const
+{
+    if (!m_document || m_document == m_local) return false;
+    qWarning("QMarkdown: %s is owned by the attached MarkdownDocument", name);
+    return true;
+}
+void ViewState::syncInputs()
+{
+    QPointer<ViewState> guard(this);
+    auto *document = m_document.data();
+    auto update = [&](auto member, auto getter, auto notify) {
+        if (!guard || !document || document != m_document) return;
+        auto &field = this->*member;
+        const auto value = (document->*getter)();
+        if (field == value) return;
+        field = value;
+        emit (this->*notify)();
+    };
+    update(&ViewState::m_markdown, &MarkdownDocument::markdown, &ViewState::markdownChanged);
+    update(&ViewState::m_streamingEnabled, &MarkdownDocument::streamingEnabled, &ViewState::streamingEnabledChanged);
+    update(&ViewState::m_gfmEnabled, &MarkdownDocument::gfmEnabled, &ViewState::gfmEnabledChanged);
+    update(&ViewState::m_taskListsEnabled, &MarkdownDocument::taskListsEnabled, &ViewState::taskListsEnabledChanged);
+    update(&ViewState::m_strikethroughEnabled, &MarkdownDocument::strikethroughEnabled, &ViewState::strikethroughEnabledChanged);
+    update(&ViewState::m_extendedAutolinksEnabled, &MarkdownDocument::extendedAutolinksEnabled, &ViewState::extendedAutolinksEnabledChanged);
+    update(&ViewState::m_tablesEnabled, &MarkdownDocument::tablesEnabled, &ViewState::tablesEnabledChanged);
+    update(&ViewState::m_tagFilterEnabled, &MarkdownDocument::tagFilterEnabled, &ViewState::tagFilterEnabledChanged);
+    update(&ViewState::m_footnotesEnabled, &MarkdownDocument::footnotesEnabled, &ViewState::footnotesEnabledChanged);
+    update(&ViewState::m_mathEnabled, &MarkdownDocument::mathEnabled, &ViewState::mathEnabledChanged);
+    update(&ViewState::m_inlineMathEnabled, &MarkdownDocument::inlineMathEnabled, &ViewState::inlineMathEnabledChanged);
 }
 void ViewState::setBaseUrl(const QUrl &value) {
-    if (m_document && value != m_document->baseUrl()) return;
+    if (m_document && value != m_document->baseUrl()) {
+        if (!rejectSharedWrite("baseUrl")) m_local->setBaseUrl(value);
+        return;
+    }
     if (m_baseUrl == value) return;
     m_baseUrl = value; reloadResources(); emit baseUrlChanged();
 }
 void ViewState::setResourcePolicy(MarkdownResourcePolicy *value) {
-    if (m_document && value != m_document->resourcePolicy()) return;
     if (!value) { resetResourcePolicy(); return; }
-    if (m_policy == value) return;
-    disconnect(m_policyDestroyed); disconnect(m_policyChanged);
-    m_policy = value;
-    if (value != &m_defaultPolicy)
-        m_policyDestroyed = connect(value, &QObject::destroyed, this, &ViewState::resetResourcePolicy);
-    m_policyChanged = connect(value, &MarkdownResourcePolicy::changed, this, &ViewState::reloadResources);
-    reloadResources(); emit resourcePolicyChanged();
-}
-void ViewState::resetResourcePolicy() {
-    if (m_document) return;
-    m_defaultPolicy.restoreDefaults(); setResourcePolicy(&m_defaultPolicy);
-}
-void ViewState::reloadResources() {
-    if (m_pendingPublication) { m_restartResources = true; reparse(); return; }
-    m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
-    if (tiled()) emit picturesChanged();
-    else m_blocks.replace(m_presentationBlocks);
-}
-void ViewState::reparse()
-{
-    if (tiled()) {
-        if (m_document == m_local) {
-            m_local->setGfmEnabled(m_gfmEnabled);
-            m_local->setTaskListsEnabled(m_taskListsEnabled);
-            m_local->setStrikethroughEnabled(m_strikethroughEnabled);
-            m_local->setExtendedAutolinksEnabled(m_extendedAutolinksEnabled);
-            m_local->setTablesEnabled(m_tablesEnabled);
-            m_local->setTagFilterEnabled(m_tagFilterEnabled);
-            m_local->setMathEnabled(m_mathEnabled);
-            m_local->setInlineMathEnabled(m_inlineMathEnabled);
-            m_local->setFootnotesEnabled(m_footnotesEnabled);
-        }
+    if (m_document && value != m_document->resourcePolicy()) {
+        if (!rejectSharedWrite("resourcePolicy")) m_local->setResourcePolicy(value);
         return;
     }
-    publishDocument();
+    if (m_policy == value) return;
+    bindPolicy(value);
+    reloadResources(); emit resourcePolicyChanged();
+}
+void ViewState::bindPolicy(MarkdownResourcePolicy *value)
+{
+    disconnect(m_policyChanged);
+    m_policy = value;
+    m_policyChanged = connect(value, &MarkdownResourcePolicy::changed, this, &ViewState::reloadResources);
+}
+void ViewState::resetResourcePolicy() {
+    if (rejectSharedWrite("resourcePolicy")) return;
+    m_local->setResourcePolicy(nullptr);
+}
+void ViewState::reloadResources()
+{
+    if (m_obsoleteInput) return;
+    m_linkTimer.stop();
+    m_pressedLink = {};
+    m_clickElapsed.invalidate();
+    if (m_pendingPublication) { m_restartResources = true; return; }
+    m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
+    emit picturesChanged();
 }
 void ViewState::publishDocument()
 {
     if (m_publishing) { m_pendingPublication = true; return; }
-    m_publishTimer.stop();
     m_pendingPublication = false;
     m_publishing = true;
     QPointer<ViewState> guard(this);
     const auto revision = m_sourceRevision;
-    const bool retaining = m_reconcilePublication;
+    const bool reconcile = m_reconcilePublication;
     const bool restartResources = std::exchange(m_restartResources, false);
     m_reconcilePublication = false;
     const auto oldBlocks = m_presentationBlocks;
@@ -413,19 +239,16 @@ void ViewState::publishDocument()
     const int oldAnchor = m_anchor, oldActive = m_active;
     const int oldMatch = m_currentMatch >= 0 && m_currentMatch < m_matches.size() ? m_matches[m_currentMatch].start : -1;
     const auto snapshot = m_documentSnapshot;
-    const QMarkdownPrivate::ParseOptions legacyOptions{
-        m_gfmEnabled || m_taskListsEnabled, m_gfmEnabled || m_strikethroughEnabled,
-        m_gfmEnabled || m_extendedAutolinksEnabled, m_gfmEnabled || m_tablesEnabled,
-        m_gfmEnabled || m_tagFilterEnabled, m_mathEnabled, m_inlineMathEnabled, m_footnotesEnabled};
-    const auto options = snapshot ? snapshot->options : legacyOptions;
-    auto flags = [](const auto &o) { return std::make_tuple(o.taskLists, o.strikethrough, o.extendedAutolinks, o.tables, o.tagFilter, o.math, o.inlineMath, o.footnotes); };
-    const bool semanticChange = flags(options) != flags(m_parsedOptions) || m_sourceChanged;
-    if (flags(options) != flags(m_parsedOptions) || (!retaining && semanticChange)) clearSelection();
+    const auto options = snapshot->options;
+    const bool optionsChanged = optionFlags(options) != optionFlags(m_parsedOptions);
+    const bool retaining = reconcile && !optionsChanged;
+    const bool semanticChange = optionsChanged || m_sourceChanged;
+    if (!retaining && semanticChange) clearSelection();
     if (!guard) return;
     m_sourceChanged = false;
     m_parsedOptions = options;
-    m_sourceBlocks = snapshot ? snapshot->blocks : QMarkdownPrivate::parse(m_markdown, options);
-    auto presentation = snapshot ? snapshot->presentation : QMarkdownPrivate::projectDocument(m_sourceBlocks);
+    m_sourceBlocks = snapshot->blocks;
+    auto presentation = snapshot->presentation;
     m_selectionUnits.clear();
     auto collect = [this](auto &&self, const auto &blocks) -> void {
         using Kind = QMarkdownPrivate::PresentationKind;
@@ -439,7 +262,7 @@ void ViewState::publishDocument()
     };
     collect(collect, presentation.blocks);
     // Only equal semantic blocks can anchor reading state. Match equal edges and
-    // recurse through compatible changed containers, just as the model does.
+    // recurse through compatible changed containers, using their projected ranges.
     struct RetainedRange { int start, length, next; };
     QVector<RetainedRange> retained;
     QHash<int, int> retainedLinks;
@@ -451,7 +274,7 @@ void ViewState::publishDocument()
             if (a.kind == b.kind) {
                 for (const auto &oldLink : a.logicalLinks)
                     for (const auto &newLink : b.logicalLinks)
-                        if (oldLink == newLink || (tiled() && oldLink.noteNumber &&
+                        if (oldLink == newLink || (oldLink.noteNumber &&
                             oldLink.noteNumber == newLink.noteNumber &&
                             oldLink.noteOccurrence == newLink.noteOccurrence && oldLink.backlink == newLink.backlink)) {
                             retainedLinks.insert(oldLink.logicalId, newLink.logicalId);
@@ -498,7 +321,7 @@ void ViewState::publishDocument()
         m_targetStart = -1;
         rebuildHeadings();
         if (!guard) return;
-        const bool pendingReveal = tiled() && retaining && m_targetSearch && m_revealSource && matchStart >= 0;
+        const bool pendingReveal = retaining && m_targetSearch && m_revealSource && matchStart >= 0;
         rebuildSearch(!retaining, matchStart);
         if (guard && pendingReveal && m_currentMatch >= 0) {
             m_targetStart = m_matches[m_currentMatch].start;
@@ -515,7 +338,7 @@ void ViewState::publishDocument()
     if (!guard) return;
     rebuildFootnoteFragments();
     emit publicationStarting(retaining);
-    if (guard && tiled()) {
+    if (guard) {
         m_linkTimer.stop();
         m_pressedLink = {};
         m_clickElapsed.invalidate();
@@ -526,106 +349,88 @@ void ViewState::publishDocument()
     if (retaining) {
         if (restartResources || m_restartResources) m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
         else m_resources.reconcile(m_sourceBlocks, m_baseUrl);
-        if (!tiled()) m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
     } else reloadResources();
     if (!guard) return;
     m_publishing = false;
     if (m_sourceRevision != revision || m_pendingPublication) {
         m_pendingPublication = true;
-        if (tiled()) publishDocument();
-        else if (m_streamingEnabled && m_reconcilePublication) {
-            if (!m_publishTimer.isActive()) m_publishTimer.start();
-        } else reparse();
+        publishDocument();
     }
 }
 void ViewState::setStreamingEnabled(bool value)
 {
     if (m_streamingEnabled == value) return;
-    m_streamingEnabled = value;
-    if (tiled()) m_local->setStreamingEnabled(value);
-    QPointer<ViewState> guard(this);
-    if (!value) flushMarkdown();
-    if (guard) emit streamingEnabledChanged();
+    if (rejectSharedWrite("streamingEnabled")) return;
+    m_local->setStreamingEnabled(value);
 }
 void ViewState::appendMarkdown(const QString &chunk)
 {
-    if (m_document) { m_document->appendMarkdown(chunk); return; }
-    if (!chunk.isEmpty()) setMarkdown(m_markdown + chunk);
+    if (chunk.isEmpty() || rejectSharedWrite("appendMarkdown")) return;
+    m_local->appendMarkdown(chunk);
 }
 void ViewState::flushMarkdown()
 {
-    if (m_document) { m_document->flushMarkdown(); return; }
-    m_publishTimer.stop();
-    if (m_pendingPublication) reparse();
+    m_document->flushMarkdown();
 }
 void ViewState::setMarkdown(const QString &value)
 {
-    if (m_document) { m_document->setMarkdown(value); return; }
     if (m_markdown == value) return;
-    // A pending replacement dominates nested suffix appends until it has been
-    // published; reentrant notifications must not turn replacement into a batch.
-    const bool growth = m_streamingEnabled && value.size() > m_markdown.size()
-        && value.startsWith(m_markdown) && (!m_pendingPublication || m_reconcilePublication);
-    m_markdown = value;
-    const auto revision = ++m_sourceRevision;
-    m_sourceChanged = true;
-    m_pendingPublication = true;
-    m_reconcilePublication = growth;
-    QPointer<ViewState> guard(this);
-    // Source notifications describe accepted input, before any derived publication.
-    emit markdownChanged();
-    if (!guard || revision != m_sourceRevision || !m_pendingPublication) return;
-    if (growth) {
-        if (!m_publishTimer.isActive()) m_publishTimer.start();
-    } else {
-        m_publishTimer.stop();
-        clearSelection();
-        if (!guard) return;
-        m_plainCodeLayout.reset(); m_plainCodeInput.clear();
-        reparse();
-    }
+    if (rejectSharedWrite("markdown")) return;
+    m_local->setMarkdown(value);
+}
+void ViewState::setFootnotesEnabled(bool value)
+{
+    if (m_footnotesEnabled == value) return;
+    if (rejectSharedWrite("footnotesEnabled")) return;
+    m_local->setFootnotesEnabled(value);
+}
+void ViewState::setMathEnabled(bool value)
+{
+    if (m_mathEnabled == value) return;
+    if (rejectSharedWrite("mathEnabled")) return;
+    m_local->setMathEnabled(value);
+}
+void ViewState::setInlineMathEnabled(bool value)
+{
+    if (m_inlineMathEnabled == value) return;
+    if (rejectSharedWrite("inlineMathEnabled")) return;
+    m_local->setInlineMathEnabled(value);
 }
 void ViewState::setTaskListsEnabled(bool value)
 {
     if (m_taskListsEnabled == value) return;
-    m_taskListsEnabled = value;
-    reparse();
-    emit taskListsEnabledChanged();
+    if (rejectSharedWrite("taskListsEnabled")) return;
+    m_local->setTaskListsEnabled(value);
 }
 void ViewState::setStrikethroughEnabled(bool value)
 {
     if (m_strikethroughEnabled == value) return;
-    m_strikethroughEnabled = value;
-    reparse();
-    emit strikethroughEnabledChanged();
+    if (rejectSharedWrite("strikethroughEnabled")) return;
+    m_local->setStrikethroughEnabled(value);
 }
 void ViewState::setExtendedAutolinksEnabled(bool value)
 {
     if (m_extendedAutolinksEnabled == value) return;
-    m_extendedAutolinksEnabled = value;
-    reparse();
-    emit extendedAutolinksEnabledChanged();
+    if (rejectSharedWrite("extendedAutolinksEnabled")) return;
+    m_local->setExtendedAutolinksEnabled(value);
 }
 void ViewState::setTablesEnabled(bool value)
 {
     if (m_tablesEnabled == value) return;
-    m_tablesEnabled = value;
-    reparse();
-    emit tablesEnabledChanged();
+    if (rejectSharedWrite("tablesEnabled")) return;
+    m_local->setTablesEnabled(value);
 }
 void ViewState::setTagFilterEnabled(bool value)
 {
     if (m_tagFilterEnabled == value) return;
-    m_tagFilterEnabled = value;
-    reparse();
-    emit tagFilterEnabledChanged();
+    if (rejectSharedWrite("tagFilterEnabled")) return;
+    m_local->setTagFilterEnabled(value);
 }
 void ViewState::setGfmEnabled(bool value)
 {
     if (m_gfmEnabled == value) return;
-    m_gfmEnabled = value;
-    reparse();
-    emit gfmEnabledChanged();
+    if (rejectSharedWrite("gfmEnabled")) return;
+    m_local->setGfmEnabled(value);
 }
 void ViewState::setStyle(MarkdownStyle *value)
 {
@@ -646,18 +451,12 @@ void ViewState::resetStyle()
 namespace {
 void registerPrivateTypes()
 {
-    qmlRegisterType<QMarkdownPrivate::MathItem>("QMarkdown.Private", 1, 0, "MathItem");
     qmlRegisterType<QMarkdownPrivate::SyntaxRequest>("QMarkdown.Private", 1, 0, "SyntaxRequest");
-    qmlRegisterType<::FormattedText>("QMarkdown.Private", 1, 0, "FormattedText");
     registerTaskIndicatorAccessibility();
-    registerLinkAccessibility();
     registerSurfaceAccessibility();
-    qmlRegisterType<LinkTargetItem>("QMarkdown.Private", 1, 0, "LinkTargetItem");
     qmlRegisterType<TaskIndicatorHostItem>("QMarkdown.Private", 1, 0, "TaskIndicatorHostItem");
     qmlRegisterType<SourceWheelArea>("QMarkdown.Private", 1, 0, "SourceWheelArea");
     qmlRegisterType<TaskIndicatorItem>("QMarkdown.Private", 1, 0, "TaskIndicatorItem");
-    qmlRegisterType<PixelLineItem>("QMarkdown.Private", 1, 0, "PixelLineItem");
-    qmlRegisterType<ImageItem>("QMarkdown.Private", 1, 0, "ImageItem");
     qmlRegisterType<SelectionRegistration>("QMarkdown.Private", 1, 0, "SelectionRegistration");
     qmlRegisterType<QMarkdownPrivate::DocumentSurface>("QMarkdown.Private", 1, 0, "DocumentSurface");
     qmlRegisterType<ViewState>("QMarkdown.Private", 1, 0, "ViewState");
@@ -679,46 +478,6 @@ bool ViewState::eventFilter(QObject *watched, QEvent *event)
         return true;
     }
     return QObject::eventFilter(watched, event);
-}
-
-QVariantMap ViewState::plainCodeGeometry(const QVariantMap &input)
-{
-    QVariantMap key = input;
-    key.remove("point"); key.remove("position");
-    if (!m_plainCodeLayout || key != m_plainCodeInput) {
-        m_plainCodeInput = key;
-        QString source = key.value("text").toString();
-        source.replace(u'\n', QChar::LineSeparator);
-        auto font = key.value("font").value<QFont>();
-        if (font.pointSizeF() > 0) font.setPointSizeF(qRound(font.pointSizeF() * 2) / qreal(2));
-        m_plainCodeLayout = std::make_unique<QTextLayout>(source, font.resolve(QGuiApplication::font()));
-        QTextOption option;
-        option.setWrapMode(key.value("wrap").toBool() ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::NoWrap);
-        option.setAlignment(Qt::Alignment(key.value("alignment").toInt()));
-        m_plainCodeLayout->setTextOption(option);
-        m_plainCodeLayout->beginLayout();
-        qreal y = 0;
-        while (true) {
-            auto line = m_plainCodeLayout->createLine();
-            if (!line.isValid()) break;
-            line.setLineWidth(qMax(qreal(1), key.value("width").toReal()));
-            line.setPosition({0, y}); y += line.height();
-        }
-        m_plainCodeLayout->endLayout();
-    }
-    int position = input.value("position").toInt();
-    if (input.contains("point")) {
-        const auto point = input.value("point").toPointF();
-        for (int i = 0; i < m_plainCodeLayout->lineCount(); ++i) {
-            const auto line = m_plainCodeLayout->lineAt(i);
-            if (point.y() < line.y() + line.height() || i + 1 == m_plainCodeLayout->lineCount()) {
-                position = line.xToCursor(point.x()); break;
-            }
-        }
-    }
-    auto line = m_plainCodeLayout->lineForTextPosition(position);
-    const QRectF rect = line.isValid() ? QRectF(line.cursorToX(position), line.y(), 1, line.height()) : QRectF();
-    return {{"position", position}, {"rect", rect}};
 }
 
 QObject *ViewState::createHostComponent(QQmlComponent *component, QQuickItem *parent, const QVariantMap &properties) const
@@ -795,7 +554,6 @@ void ViewState::setSelectionEnabled(bool value)
     if (!value) clearSelection();
     m_selectionEnabled = value;
     emit selectionEnabledChanged();
-    if (!tiled()) m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
 }
 void ViewState::setSelection(int anchor, int active)
 {
@@ -826,53 +584,26 @@ void ViewState::registerSelectionItem(SelectionRegistration *registration)
     unregisterSelectionItem(registration);
     auto *item = registration->item();
     if (!item) return;
-    m_selectionItems.append({registration, item, registration->kind(), registration->offset(),
-        registration->length(), registration->imageLink(), registration->imageLinked()});
-    connect(item, &QQuickItem::xChanged, this, &ViewState::refreshNavigation);
-    connect(item, &QQuickItem::yChanged, this, &ViewState::refreshNavigation);
-    connect(item, &QQuickItem::widthChanged, this, &ViewState::refreshNavigation);
-    connect(item, &QQuickItem::heightChanged, this, &ViewState::refreshNavigation);
-    if (auto *text = qobject_cast<::FormattedText *>(item))
-        connect(text, &::FormattedText::layoutChanged, this, &ViewState::refreshNavigation);
-    for (auto *parent = item->parentItem(); parent && parent != m_navigationView; parent = parent->parentItem()) {
-        if (parent->parentItem() && parent->parentItem()->property("codeSourceViewport").toBool()) continue;
-        connect(parent, &QQuickItem::xChanged, this, &ViewState::refreshNavigation, Qt::UniqueConnection);
-        connect(parent, &QQuickItem::yChanged, this, &ViewState::refreshNavigation, Qt::UniqueConnection);
-    }
-    refreshNavigation();
+    m_selectionItems.append({registration, item, registration->kind()});
 }
 void ViewState::unregisterSelectionItem(SelectionRegistration *registration)
 {
-    for (const auto &entry : m_selectionItems)
-        if (entry.registration == registration && entry.item) disconnect(entry.item, nullptr, this, nullptr);
     m_selectionItems.removeIf([registration](const auto &entry) { return entry.registration == registration || !entry.item; });
-    refreshNavigation();
-}
-const ViewState::SelectionItem *ViewState::selectionMetadata(QQuickItem *item) const
-{
-    for (const auto &entry : m_selectionItems) if (entry.item == item) return &entry;
-    return nullptr;
 }
 bool ViewState::selectionExcluded(QQuickItem *view, QPointF point) const
 {
     for (const auto &entry : m_selectionItems)
-        if (entry.item && (entry.kind == ActionSelection || entry.kind == DecorativeLinkSelection) && entry.item->isVisible()
+        if (entry.item && entry.kind == ActionSelection && entry.item->isVisible()
             && entry.item->contains(entry.item->mapFromItem(view, point))) return true;
     return false;
 }
 QQuickItem *ViewState::selectionItemAt(QQuickItem *view, QPointF point) const
 {
-    QQuickItem *cell = nullptr;
-    for (const auto &entry : m_selectionItems)
-        if (entry.item && entry.kind == TableCellSelection && entry.item->isVisible()
-            && entry.item->contains(entry.item->mapFromItem(view, point))) { cell = entry.item; break; }
     QQuickItem *nearest = nullptr;
     qreal distance = std::numeric_limits<qreal>::max();
-    int offset = std::numeric_limits<int>::max();
     for (const auto &entry : m_selectionItems) {
         auto *item = entry.item.data();
-        if (!item || (entry.kind != TextSelection && entry.kind != ImageSelection && entry.kind != MathSelection) || !item->isVisible() || item->width() <= 0) continue;
-        if (cell && item != cell && !cell->isAncestorOf(item)) continue;
+        if (!item || entry.kind != TextSelection || !item->isVisible() || item->width() <= 0) continue;
         QRectF visible = item->mapRectToItem(view, item->boundingRect());
         for (auto *parent = item->parentItem(); parent; parent = parent->parentItem())
             if (parent->clip()) visible = visible.intersected(parent->mapRectToItem(view, parent->boundingRect()));
@@ -881,33 +612,15 @@ QQuickItem *ViewState::selectionItemAt(QQuickItem *view, QPointF point) const
         const qreal dx = qMax(qreal(0), qMax(-p.x(), p.x() - visible.width()));
         const qreal dy = qMax(qreal(0), qMax(-p.y(), p.y() - visible.height()));
         const qreal d = dx * dx + dy * dy;
-        const int start = entry.offset;
-        if (d < distance || (d == distance && start < offset)) {
-            nearest = item; distance = d; offset = start;
+        if (d < distance) {
+            nearest = item; distance = d;
         }
     }
     return nearest;
 }
 int ViewState::selectionPosition(QQuickItem *view, QPointF point) const
 {
-    if (tiled()) return m_surface ? m_surface->hitTest(view, point).cursor : -1;
-    auto *item = selectionItemAt(view, point);
-    if (!item) return 0;
-    auto p = item->mapFromItem(view, point);
-    QRectF visible = item->boundingRect();
-    for (auto *parent = item->parentItem(); parent; parent = parent->parentItem())
-        if (parent->clip()) visible = visible.intersected(parent->mapRectToItem(item, parent->boundingRect()));
-    if (!visible.isEmpty()) {
-        p.setX(qBound(visible.left(), p.x(), visible.right()));
-        p.setY(qBound(visible.top(), p.y(), visible.bottom()));
-    }
-    const int offset = selectionMetadata(item)->offset;
-    if (auto *text = qobject_cast<::FormattedText *>(item)) {
-        if (p.y() >= item->height()) return offset + selectionMetadata(item)->length;
-        return offset + text->cursorAt(p.x(), p.y());
-    }
-    return offset + ((p.y() >= item->height() || (p.y() >= 0 && p.x() >= item->width() / 2))
-        ? selectionMetadata(item)->length : 0);
+    return m_surface ? m_surface->hitTest(view, point).cursor : -1;
 }
 bool ViewState::beginSelection(QQuickItem *view, QPointF point, bool extend)
 {
@@ -959,29 +672,12 @@ void ViewState::extendSelection(QQuickItem *view, QPointF point)
 }
 QPair<int, int> ViewState::selectionUnitAt(QQuickItem *view, QPointF point, int granularity) const
 {
-    int offset, length, position;
-    if (tiled()) {
-        if (!m_surface) return {-1, -1};
-        const auto hit = m_surface->hitTest(view, point);
-        if (hit.cursor < 0) return {-1, -1};
-        if (hit.atomic) return {hit.start, hit.start + hit.length};
-        offset = hit.start;
-        length = hit.length;
-        position = hit.character;
-    } else {
-        auto *item = selectionItemAt(view, point);
-        if (!item) return {0, 0};
-        offset = selectionMetadata(item)->offset;
-        length = selectionMetadata(item)->length;
-        if (selectionMetadata(item)->kind == MathSelection) return {offset, offset + length};
-        position = offset;
-        if (auto *text = qobject_cast<::FormattedText *>(item)) {
-            const auto local = item->mapFromItem(view, point);
-            const auto atom = text->atomAt(local.x(), local.y());
-            if (atom.first >= 0) return {offset + atom.first, offset + atom.second};
-            position += text->characterAt(local.x(), local.y());
-        } else if (granularity == 2) return {offset, offset + length};
-    }
+    if (!m_surface) return {-1, -1};
+    const auto hit = m_surface->hitTest(view, point);
+    if (hit.cursor < 0) return {-1, -1};
+    if (hit.atomic && (!hit.image || granularity == 2)) return {hit.start, hit.start + hit.length};
+    const int offset = hit.start, length = hit.length;
+    int position = hit.character;
     // Empty image/cell ranges can share an offset with a preceding terminal
     // newline. Prefer the later semantic unit at such boundaries.
     for (auto it = m_selectionUnits.crbegin(); it != m_selectionUnits.crend(); ++it) {
@@ -1085,11 +781,10 @@ void ViewState::scrollSelection()
     // A source viewport consumes edge movement before the outer reader.
     bool internalVertical = false;
     if (auto *item = selectionItemAt(m_dragView, m_dragView->mapFromScene(m_pointerScene))) {
-        // Tile controls register the viewport itself. Legacy text is a descendant.
-        for (auto *parent = tiled() ? item : item->parentItem(); parent; parent = parent->parentItem()) {
+        for (auto *parent = item; parent; parent = parent->parentItem()) {
             if (!parent->property("codeSourceViewport").toBool()) continue;
             const auto point = parent->mapFromScene(m_pointerScene);
-            if (tiled() && !parent->boundingRect().adjusted(-selectionEdgeDistance, -selectionEdgeDistance,
+            if (!parent->boundingRect().adjusted(-selectionEdgeDistance, -selectionEdgeDistance,
                     selectionEdgeDistance, selectionEdgeDistance).contains(point)) break;
             auto scrollAxis = [&](const char *offset, const char *extent, qreal coordinate, qreal span) {
                 const qreal before = parent->property(offset).toReal();
@@ -1130,19 +825,8 @@ void ViewState::refreshDrag()
 QVariant ViewState::selectionLink(QQuickItem *view, QPointF point) const
 {
     if (!view || selectionExcluded(view, point)) return {};
-    if (tiled()) {
-        const int id = m_surface ? m_surface->linkAt(view, point) : -1;
-        return id < 0 ? QVariant() : QVariant(id);
-    }
-    auto *item = selectionItemAt(view, point);
-    if (!item) return {};
-    const auto p = item->mapFromItem(view, point);
-    if (!item->contains(p)) return {};
-    if (auto *text = qobject_cast<::FormattedText *>(item)) {
-        const int link = text->linkAt(p.x(), p.y());
-        return link >= 0 ? QVariant(text->linkDestination(link)) : QVariant();
-    }
-    return selectionMetadata(item)->imageLinked ? QVariant(selectionMetadata(item)->imageLink) : QVariant();
+    const int id = m_surface ? m_surface->linkAt(view, point) : -1;
+    return id < 0 ? QVariant() : QVariant(id);
 }
 
 void ViewState::setSearchActive(bool value)
@@ -1268,6 +952,7 @@ void ViewState::rebuildHeadings()
 void ViewState::rebuildFootnoteFragments()
 {
     m_footnoteFragments.clear();
+    m_footnoteDestinations.clear();
     QSet<QString> used;
     for (const auto &heading : m_headings) used.insert(heading.toMap().value("fragmentId").toString());
     auto allocate = [&used](QString base) {
@@ -1297,15 +982,17 @@ void ViewState::rebuildFootnoteFragments()
         }
     };
     collect(collect, m_presentationBlocks);
-    auto destinations = [&](auto &&self, auto &blocks) -> void {
-        for (auto &block : blocks) {
-            for (auto *links : {&block.links, &block.logicalLinks}) for (auto &link : *links)
-                if (link.noteNumber) link.destination = u'#' + (link.backlink
-                    ? references.value(key(link.noteNumber, link.noteOccurrence)) : notes.value(link.noteNumber));
+    if (notes.isEmpty()) return;
+    // Keep the snapshot projection unchanged for retained-block comparisons.
+    auto catalog = [&](auto &&self, const auto &blocks) -> void {
+        for (const auto &block : blocks) {
+            for (const auto &link : block.logicalLinks)
+                if (link.noteNumber) m_footnoteDestinations.insert(link.logicalId, u'#' + (link.backlink
+                    ? references.value(key(link.noteNumber, link.noteOccurrence)) : notes.value(link.noteNumber)));
             self(self, block.children);
         }
     };
-    if (!tiled()) destinations(destinations, m_presentationBlocks);
+    catalog(catalog, m_presentationBlocks);
 }
 bool ViewState::navigateToHeading(int index)
 {
@@ -1340,7 +1027,6 @@ void ViewState::setNavigationView(QQuickItem *view)
 }
 void ViewState::refreshNavigation()
 {
-    m_linkController->refresh();
     if (m_navigationQueued || m_targetStart < 0) return;
     m_navigationQueued = true;
     QTimer::singleShot(0, this, [this] {
@@ -1351,47 +1037,7 @@ void ViewState::refreshNavigation()
 void ViewState::emitNavigation()
 {
     if (!m_navigationView || m_navigationView->width() <= 0 || m_targetStart < 0) return;
-    if (tiled()) { emit rangeRequested(); return; }
-    // Resolve pending native text and positioner polish before mapping geometry.
-    auto polish = [](auto &&self, QQuickItem *item) -> void {
-        item->ensurePolished();
-        const auto children = item->childItems();
-        for (auto *child : children) self(self, child);
-        item->ensurePolished();
-    };
-    polish(polish, m_navigationView);
-    const bool reveal = m_revealSource;
-
-    QRectF target, nearest;
-    int distance = std::numeric_limits<int>::max();
-    for (const auto &entry : m_selectionItems) {
-        auto *item = entry.item.data();
-        if (!item || !item->isVisible() || item->width() <= 0
-            || (entry.kind != TextSelection && entry.kind != ImageSelection && entry.kind != MathSelection && entry.kind != DecorativeLinkSelection)) continue;
-        const int offset = entry.offset;
-        const int length = entry.length;
-        const auto bounds = item->mapRectToItem(m_navigationView, item->boundingRect());
-        const int d = qMax(0, qMax(offset - m_targetStart, m_targetStart - offset - length));
-        if (d < distance) { distance = d; nearest = bounds; }
-        if (offset > m_targetStart + m_targetLength || offset + length < m_targetStart) continue;
-        if (m_targetLength > 0 && (offset >= m_targetStart + m_targetLength || offset + length <= m_targetStart)) continue;
-        if (auto *text = qobject_cast<::FormattedText *>(item)) {
-            for (const auto &rect : text->rangeRectangles(m_targetStart - offset, m_targetStart + m_targetLength - offset)) {
-                const auto painted = rect.translated(text->paintOffset());
-                if (reveal) for (auto *parent = item->parentItem(); parent; parent = parent->parentItem()) {
-                    if (!parent->property("codeSourceViewport").toBool()) continue;
-                    const auto local = item->mapRectToItem(parent, painted);
-                    const QRectF source(local.translated(parent->property("contentX").toReal(), parent->property("contentY").toReal()));
-                    QMetaObject::invokeMethod(parent, "revealSource", Q_ARG(QRectF, source));
-                    break;
-                }
-                const auto mapped = item->mapRectToItem(m_navigationView, painted);
-                target = target.isNull() ? mapped : target.united(mapped);
-            }
-        } else target = target.isNull() ? bounds : target.united(bounds);
-    }
-    if (target.isNull()) target = nearest;
-    deliverNavigation(target);
+    emit rangeRequested();
 }
 void ViewState::deliverNavigation(const QRectF &target)
 {
