@@ -1,5 +1,19 @@
 # Actual verification
 
+## M1 desktop baseline — 2026-12-21
+
+The owner approved [reduced coverage](m1-desktop.md) after repeated desktop
+hang prompts. The [retained baseline](m1-results.md) records 489 valid
+measured attempts, 38 excluded attempts including warmups and eight omitted
+groups. The exhaustive gate remains unmet. No further legacy visual runs
+at 1 MiB are planned. No production or release changes were made.
+
+Both SDK builds, five harness tests, four smoke cases, eight diagnostic
+cases, Ruff, `task check`, `python3 scripts/check-storage.py` and
+`git diff --check` passed. Retained validation returned nonzero for the
+38 exclusions. Exact first-frame pixel verification remains open. Local
+builds and raw evidence occupy 201 MiB under ignored `build/m1/`.
+
 ## Production plan implementation — 2026-12-19
 
 The owner approved the [production plan](production-plan.md). Earlier evaluation

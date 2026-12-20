@@ -1,5 +1,15 @@
 # Evaluation design
 
+## M1 scope amendment — 2026-12-21
+
+The owner approved [reduced legacy coverage](m1-desktop.md). Retain existing
+evidence and stop disruptive 1 MiB visual runs. Reserve full qualification
+for 2.0. See the [baseline report](m1-results.md).
+
+## M1 desktop baseline approval — 2026-12-20
+
+The owner approved the [baseline requirements, design, tasks and local execution](m1-desktop.md).
+
 ## M4.6 approval — 2026-12-20
 
 The [approved ownership and cutover design](m4.6.md) supersedes the earlier

@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22)
+project(DesktopBaseline LANGUAGES C CXX)
+find_package(Qt6 REQUIRED COMPONENTS Quick)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
+    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+endif()
+set(xml /usr/share/wayland-protocols/stable/presentation-time/presentation-time.xml)
+execute_process(COMMAND wayland-scanner client-header ${xml} ${CMAKE_CURRENT_BINARY_DIR}/presentation.h COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND wayland-scanner private-code ${xml} ${CMAKE_CURRENT_BINARY_DIR}/presentation.c COMMAND_ERROR_IS_FATAL ANY)
+add_executable(viewer ../production-baseline.cpp ${CMAKE_CURRENT_BINARY_DIR}/presentation.c)
+target_include_directories(viewer PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${RELEASE_SRC}/..
+    ${RELEASE_SRC}/src/QMarkdown)
+target_link_libraries(viewer PRIVATE Qt6::Quick Qt6::GuiPrivate wayland-client
+    ${CMAKE_CURRENT_BINARY_DIR}/../src/QMarkdown/libQMarkdown.so)
+if(PROBE)
+    target_sources(viewer PRIVATE uploads.cpp)
+    target_compile_definitions(viewer PRIVATE PROBE)
+endif()
