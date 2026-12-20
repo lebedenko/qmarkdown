@@ -72,3 +72,16 @@ Since QML 1.9, active Find also replaces custom visuals with searchable source.
 Eligible visuals return after Find closes if document selection is disabled.
 
 Since 1.14, native math remains rendered during selection. A registered `math` entry still takes precedence: selection or Find shows its source even while the custom renderer is inactive. Failed host renderers also keep source fallback.
+
+## Experimental tiled views
+
+With `QMARKDOWN_EXPERIMENTAL_TILES=1`, each view creates native items for
+visible blocks. Scrolling away can destroy an item even when the document
+is unchanged. Store persistent state outside the item, cancel outstanding
+work on destruction and keep its creation context alive. An unchanged visible
+block can retain its item across streaming appends, resizing and style changes.
+
+The host supplies logical width and applies document zoom. Report logical
+`implicitHeight` whenever content changes, including after asynchronous work.
+The view retains the measured height while the item is absent and refines it
+on return. Each view measures independently, even with a shared document.

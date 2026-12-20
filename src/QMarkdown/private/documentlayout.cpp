@@ -213,7 +213,7 @@ struct Node {
     QVector<Node *> children;
     BlockHeightIndex heights;
     qreal x = 0, width = 0, height = 0, gap = 0, minimum = 0, before = 0, after = 0, inset = 0, gutter = 0;
-    QSizeF natural;
+    QSizeF natural, indicator;
     QByteArray key;
     QFont font;
     bool row() const { return block && block->kind == Kind::TableRow; }
@@ -310,7 +310,7 @@ struct DocumentLayout::State {
         const qreal z = input.zoom;
         const QFontMetricsF metrics(n.font);
         const bool list = n.block && n.block->kind == Kind::List;
-        const auto taskSize = qMax(16. * z, qreal(qRound(metrics.height() * .85)));
+        const qreal taskSize = list ? qMax(16., qreal(qRound(QFontMetricsF(s.body).height() * .85))) : 0;
         if (list) {
             qreal marker = 0;
             for (int i = 0; i < blocks.size(); ++i) {
@@ -319,9 +319,10 @@ struct DocumentLayout::State {
                                           : QStringLiteral("•");
                 marker = qMax(marker, metrics.horizontalAdvance(label));
                 if (s.replaceBullet && !n.block->ordered && blocks[i].taskState != TaskState::Ordinary)
-                    marker = qMax(marker, taskSize);
+                    marker = qMax(marker, input.indicators.value(blocks[i].identity,
+                                                                 QSizeF(taskSize, taskSize)).width() * z);
             }
-            n.gutter = qMin(qMax(0., n.width - 1), qMax(s.listIndent * z, marker + 8 * z));
+            n.gutter = qMin(qMax(0., n.width - z), qMax(s.listIndent * z, marker + 8 * z));
         }
         QVector<qreal> heights;
         n.children.reserve(blocks.size());
@@ -382,9 +383,12 @@ struct DocumentLayout::State {
             const bool task = b.taskState != TaskState::Ordinary;
             n.gap = n.parent->gap;
             n.inset = n.parent->gutter;
-            if (task && (!s.replaceBullet || n.parent->block->ordered)) n.inset += taskSize + 8 * z;
-            n.inset = qMin(qMax(0., n.width - 1), n.inset);
-            n.minimum = qMax(metrics.height(), task ? taskSize : 0.);
+            if (task) {
+                n.indicator = input.indicators.value(b.identity, QSizeF(taskSize, taskSize)) * z;
+                if (!s.replaceBullet || n.parent->block->ordered) n.inset += n.indicator.width() + 8 * z;
+            }
+            n.inset = qMin(qMax(0., n.width - z), n.inset);
+            n.minimum = qMax(metrics.height(), task ? n.indicator.height() : 0.);
             n.before = (n.minimum - metrics.height()) / 2;
             if (task) n.after = 2 * z;
             break;
@@ -431,6 +435,11 @@ struct DocumentLayout::State {
                 n.inset = qMin(s.codeX * z, qMax(0., (n.width - 1) / 2));
                 n.before = n.after = s.codeY * z;
                 n.before += qMax(0., input.actions.value(b.identity).height()) * z;
+            }
+            if (input.renderers.contains(b.identity)) {
+                n.natural = QSizeF(qMax(1., n.width - 2 * n.inset), input.renderers.value(b.identity) * z);
+                n.height = n.before + n.natural.height() + n.after;
+                return;
             }
             if (input.objects.contains(b.identity)) {
                 n.natural = input.objects.value(b.identity) * z;
@@ -702,18 +711,6 @@ struct DocumentLayout::State {
                                        origin.y() + metrics.ascent()),
                                label);
                 }
-                if (task) {
-                    qreal side = qMax(16 * z, qreal(qRound(metrics.height() * .85)));
-                    p.translate(origin.x() - side - 8 * z, y + (n.minimum - side) / 2);
-                    p.setRenderHint(QPainter::Antialiasing);
-                    p.setPen(QPen(c.body, z));
-                    p.drawRect(QRectF(1, 1, side - 2, side - 2));
-                    if (b.taskState == TaskState::Checked) {
-                        p.setPen(QPen(c.link, 2 * z));
-                        p.drawPolyline(QPolygonF{
-                            {side * .2, side * .5}, {side * .42, side * .75}, {side * .8, side * .25}});
-                    }
-                }
             }
             break;
         case Kind::Backlinks:
@@ -952,6 +949,7 @@ struct DocumentLayout::State {
         const auto next = styleKey(r);
         const bool reuse = style == next;
         const bool scroll = reuse && input.document == r.document && input.objects == r.objects &&
+                            input.indicators == r.indicators && input.renderers == r.renderers &&
                             input.actions == r.actions && input.formulas == r.formulas &&
                             input.images == r.images && input.recordings == r.recordings;
         auto old = scroll ? nullptr : anchor(r.top);
@@ -1119,8 +1117,13 @@ struct DocumentLayout::State {
             g.gutter = n.gutter;
             g.links = b.links;
             if (b.taskState != TaskState::Ordinary) {
-                const qreal side = qMax(16 * input.zoom, qreal(qRound(QFontMetricsF(n.font).height() * .85)));
-                g.taskRect = {g.textOrigin.x() - side - 8 * input.zoom, y + (n.minimum - side) / 2, side, side};
+                const qreal right = n.inset - 8 * input.zoom;
+                const bool replace = input.style.replaceBullet && !n.parent->block->ordered;
+                const qreal left = replace ? qMax(0., right - n.indicator.width()) : n.parent->gutter;
+                g.checked = b.taskState == TaskState::Checked;
+                g.taskSize = qMax(16., qreal(qRound(QFontMetricsF(input.style.body).height() * .85)));
+                g.taskRect = {n.x + left, y + (n.minimum - n.indicator.height()) / 2,
+                              qMax(0., right - left), n.indicator.height()};
             }
             if (!n.children.isEmpty()) return;
             if (n.pending) {
@@ -1152,6 +1155,8 @@ struct DocumentLayout::State {
                                          (g.selectable.width() - g.natural.width()) / 2);
                     g.selectable.setWidth(g.natural.width());
                 }
+                g.custom = input.renderers.contains(b.identity);
+                if (g.custom) return;
                 g.position = position(n, g.selectable);
                 g.textOrigin -= g.position.offset;
                 if (!g.position.offset.isNull() && !n.key.isEmpty())

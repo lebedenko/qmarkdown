@@ -11,18 +11,92 @@ Item {
     y: block.rect.y
     width: block.rect.width
     height: block.rect.height
+    required property var registry
+    readonly property real zoom: owner.zoom
+    readonly property string source: block.source
+    readonly property string info: block.info
+    readonly property bool fallback: coordinator.selectionEnabled || coordinator.searchActive
+    readonly property bool registered: block.fenced && !!block.language && !!registry
+        && Object.prototype.hasOwnProperty.call(registry, block.language)
+    property Item renderer: null
+    property bool failed: false
+    readonly property bool sourceVisible: !block.custom && (fallback || !registered || failed)
+    property bool ready: false
+    property int revision: 0
+    function scheduleRenderer() {
+        ++revision
+        failed = false
+        if (renderer) {
+            renderer.visible = false
+            renderer.destroy()
+            renderer = null
+        }
+        if (ready) Qt.callLater(rebuildRenderer)
+    }
+    function rebuildRenderer() {
+        if (!visible || !owner || fallback || !registered) return
+        const generation = revision
+        const component = registry[block.language] as Component
+        if (!component || component.status !== Component.Ready) {
+            console.warn("QMarkdown: fenced renderer '" + block.language + "': invalid or unready Component; using code")
+        } else {
+            const created = component.createObject(content, {
+                codeText: source, infoString: info, language: block.language,
+                markdownStyle: Qt.binding(function() { return surface.coordinator.style }),
+                width: Qt.binding(function() { return content.width })
+            })
+            if (generation === revision && visible && coordinator && coordinator.validFencedRenderer(created)) {
+                renderer = created as Item
+                renderer.height = Qt.binding(function() { return content.height })
+                content.measure()
+                return
+            }
+            if (created) {
+                const item = created as Item
+                if (item) item.visible = false
+                created.destroy()
+            }
+            if (generation !== revision || !visible) return
+            console.warn("QMarkdown: fenced renderer '" + block.language + "': must create an Item with required codeText, infoString, language and markdownStyle properties; using code")
+        }
+        failed = true
+        owner.measureExtension(block.key, false, Qt.size(0, -1))
+    }
+    onRegistryChanged: scheduleRenderer()
+    onFallbackChanged: scheduleRenderer()
+    onSourceChanged: scheduleRenderer()
+    onInfoChanged: scheduleRenderer()
+    Component.onCompleted: { ready = true; scheduleRenderer() }
+    Item {
+        id: content
+        visible: surface.block.custom
+        clip: true
+        x: surface.block.inset
+        y: surface.block.viewport.y
+        scale: surface.zoom
+        transformOrigin: Item.TopLeft
+        width: Math.max(1, (surface.width - 2 * x) / scale)
+        height: surface.renderer && Number.isFinite(surface.renderer.implicitHeight)
+            ? Math.max(0, surface.renderer.implicitHeight) : 0
+        function measure() {
+            if (surface.visible && surface.renderer && surface.owner)
+                surface.owner.measureExtension(surface.block.key, false, Qt.size(width, height))
+        }
+        onHeightChanged: measure()
+    }
     readonly property real lineHeight: block.lineHeight
     function readerMoved() {
-        owner.pan(block.key, Qt.point(viewport.contentX, viewport.contentY))
+        if (visible && !block.custom) owner.pan(block.key, Qt.point(viewport.contentX, viewport.contentY))
     }
     onBlockChanged: {
-        if (viewport && !viewport.moving) {
+        if (!block.custom && viewport && !viewport.moving) {
             viewport.contentX = block.offset.x
             viewport.contentY = block.offset.y
         }
     }
     Flickable {
         id: viewport
+        visible: surface.sourceVisible
         objectName: "codeViewport"
         property bool codeSourceViewport: true
         Component.onCompleted: surface.coordinator.registerSourceViewport(viewport)
@@ -59,6 +133,7 @@ Item {
     }
     SourceWheelArea {
         anchors.fill: parent
+        visible: viewport.visible
         sourceViewport: viewport
         lineHeight: surface.lineHeight
         onSourceMoved: surface.readerMoved()
@@ -70,7 +145,8 @@ Item {
         language: surface.block.language
         provider: surface.coordinator.syntaxHighlightingProvider
         theme: surface.coordinator.syntaxTheme
-        enabled: surface.visible && !surface.block.formula && surface.block.fenced && surface.coordinator.syntaxHighlightingEnabled
+        enabled: surface.visible && surface.sourceVisible && !surface.block.formula
+            && surface.block.fenced && surface.coordinator.syntaxHighlightingEnabled
         onRangesChanged: if (surface.owner && surface.block) surface.owner.syntax(surface.block.key, syntaxRequest)
     }
     required property Component actions
@@ -79,7 +155,9 @@ Item {
         id: header
         x: surface.block.inset
         y: surface.block.padding
-        width: Math.max(1, surface.width - 2 * x)
+        scale: surface.zoom
+        transformOrigin: Item.TopLeft
+        width: Math.max(1, (surface.width - 2 * x) / scale)
         language: surface.block.language
         infoString: surface.block.info
         codeText: surface.block.source
@@ -176,12 +254,12 @@ Item {
         x: viewport.x + viewport.width
         y: viewport.y
         width: 10; height: viewport.height
-        visible: viewport.contentHeight > viewport.height
+        visible: viewport.visible && viewport.contentHeight > viewport.height
     }
     SourceScrollBar {
         orientation: Qt.Horizontal
         x: viewport.x; y: viewport.y + viewport.height
         width: viewport.width; height: 10
-        visible: viewport.contentWidth > viewport.width
+        visible: viewport.visible && viewport.contentWidth > viewport.width
     }
 }

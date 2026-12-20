@@ -147,6 +147,7 @@ Item {
     signal linkActivated(string destination)
     signal codeBlockCopyRequested(string text)
     property Component taskIndicator: null
+    onTaskIndicatorChanged: if (surface && viewState.tiled) surface.resetExtensions(true)
     property bool taskIndicatorsReplaceBullets: false
     property Component codeBlockActions: null
     onCodeBlockActionsChanged: if (surface) surface.resetMeasurements()
@@ -155,6 +156,7 @@ Item {
     property alias mathEnabled: viewState.mathEnabled
     readonly property bool mathAvailable: viewState.mathAvailable
     property var fencedBlockRenderers: ({})
+    onFencedBlockRenderersChanged: if (surface && viewState.tiled) surface.resetExtensions(false)
     property alias baseUrl: viewState.baseUrl
     property alias resourcePolicy: viewState.resourcePolicy
     property alias streamingEnabled: viewState.streamingEnabled
@@ -195,6 +197,8 @@ Item {
         coordinator: viewState.tiled ? viewState : null
         width: root.width
         height: root.contentHeight
+        registeredMath: viewState.tiled && !!root.fencedBlockRenderers
+            && Object.prototype.hasOwnProperty.call(root.fencedBlockRenderers, "math")
         replaceBullet: root.taskIndicatorsReplaceBullets
         // Siblings keep native action controls in the Qt Quick accessibility tree.
         property var hosts: ({})
@@ -204,8 +208,40 @@ Item {
             TileControls {
                 coordinator: viewState
                 owner: surface
+                registry: root.fencedBlockRenderers
                 actions: root.codeBlockActions
                 onCopyRequested: function(text) { root.codeBlockCopyRequested(text) }
+            }
+        }
+        Component {
+            id: decoration
+            FocusScope {
+                id: marker
+                required property var block
+                // Preserve the active Controls palette and exclude the subtree from hit testing.
+                clip: true
+                containmentMask: QtObject { function contains(point: point): bool { return false } }
+                x: block.rect.x
+                y: block.rect.y
+                scale: surface.zoom
+                transformOrigin: Item.TopLeft
+                width: block.rect.width / scale
+                height: block.rect.height / scale
+                TaskIndicatorHost {
+                    anchors.fill: parent
+                    Accessible.ignored: true
+                    indicator: root.taskIndicator
+                    markdownStyle: viewState.style
+                    taskState: marker.block.checked ? 2 : 1
+                    defaultSize: marker.block.size
+                    function measure() {
+                        if (visible && customItem)
+                            surface.measureExtension(marker.block.key, true, Qt.size(implicitWidth, implicitHeight))
+                    }
+                    onImplicitWidthChanged: measure()
+                    onImplicitHeightChanged: measure()
+                    onCustomItemChanged: Qt.callLater(measure)
+                }
             }
         }
         function clearHosts() {
@@ -229,18 +265,17 @@ Item {
         onControlsChanged: {
             const revision = publication
             const next = {}
-            for (const block of codeBlocks()) {
-                const key = block.key
-                const item = hosts[key] || control.createObject(root, {block: block})
+            for (const block of extensions()) {
+                const key = (block.task ? "task:" : "code:") + block.key
+                const item = hosts[key] || (block.task ? decoration.createObject(surface, {block: block})
+                                                      : control.createObject(root, {block: block}))
+                if (item) item.block = block
                 if (revision !== publication) {
                     if (item) { item.visible = false; item.destroy() }
                     for (const id in next) { next[id].visible = false; next[id].destroy() }
                     return
                 }
-                if (item) {
-                    item.block = block
-                    next[key] = item
-                }
+                if (item) next[key] = item
                 delete hosts[key]
             }
             clearHosts()

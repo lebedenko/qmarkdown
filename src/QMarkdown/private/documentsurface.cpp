@@ -120,7 +120,7 @@ DocumentSurface::DocumentSurface()
 {
     setFlag(ItemHasContents);
     connect(this, &DocumentSurface::colorsChanged, this, &QQuickItem::update);
-    connect(this, &DocumentSurface::bulletChanged, this, &DocumentSurface::invalidate);
+    connect(this, &DocumentSurface::presentationChanged, this, &DocumentSurface::invalidate);
     connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {
         disconnect(tick);
         if (w) tick = connect(w, &QQuickWindow::afterAnimating, this, &DocumentSurface::sync);
@@ -135,7 +135,8 @@ DocumentSurface::DocumentSurface()
         picturesStale = false;
         positions.insert(frame->revealed);
         for (const auto &g : frame->blocks)
-            if (g.kind == PresentationKind::CodeBlock && g.exact) positions[g.identity] = g.position;
+            if (g.kind == PresentationKind::CodeBlock && g.exact && !g.custom)
+                positions[g.identity] = g.position;
         refreshHighlights();
         if (hovering) refreshCursor();
         QPointer<DocumentSurface> guard(this);
@@ -365,7 +366,7 @@ void DocumentSurface::refreshHighlights()
     append(false);
     append(true);
 }
-QVariantList DocumentSurface::codeBlocks() const
+QVariantList DocumentSurface::extensions() const
 {
     QVariantList result;
     if (!frame || !view || visibleRect.isEmpty() || !view->document() ||
@@ -373,9 +374,15 @@ QVariantList DocumentSurface::codeBlocks() const
         return result;
     for (const auto &g : frame->blocks)
     {
+        if (g.taskSize > 0 && g.taskRect.bottom() >= visibleRect.top() - 128 &&
+            g.taskRect.top() <= visibleRect.bottom() + 128)
+            result.append(QVariantMap{{"key", QString::number(g.identity)}, {"task", true},
+                                      {"rect", g.taskRect.translated(snap)}, {"size", g.taskSize},
+                                      {"checked", g.checked}});
         if (g.kind != PresentationKind::CodeBlock || !g.exact) continue;
         result.append(QVariantMap{{"key", QString::number(g.identity)},
                                   {"rect", g.rect.translated(snap)},
+                                  {"custom", g.custom},
                                   {"viewport", g.selectable.translated(-g.rect.topLeft())},
                                   {"extent", g.natural},
                                   {"offset", g.position.offset},
@@ -411,6 +418,27 @@ void DocumentSurface::measure(QString id, qreal height)
     headers[key] = QSizeF(0, height);
     invalidate();
 }
+void DocumentSurface::measureExtension(QString id, bool task, QSizeF size)
+{
+    const auto key = id.toULongLong();
+    if (!qIsFinite(size.width()) || !qIsFinite(size.height())) return;
+    if (task) {
+        if (!size.isValid() || indicators.value(key) == size) return;
+        indicators.insert(key, size);
+    } else if (size.height() < 0) {
+        if (!renderers.remove(key)) return;
+    } else {
+        if (renderers.value(key, -1) == size.height()) return;
+        renderers.insert(key, size.height());
+    }
+    invalidate();
+}
+void DocumentSurface::resetExtensions(bool task)
+{
+    if (task) indicators.clear();
+    else renderers.clear();
+    invalidate();
+}
 void DocumentSurface::resetMeasurements()
 {
     if (headers.isEmpty()) return;
@@ -422,7 +450,7 @@ void DocumentSurface::pan(QString id, QPointF offset)
     if (!view || !view->document() || !frame || !qIsFinite(offset.x()) || !qIsFinite(offset.y())) return;
     for (const auto &g : frame->blocks)
     {
-        if (g.identity != id.toULongLong() || g.kind != PresentationKind::CodeBlock) continue;
+        if (g.custom || g.identity != id.toULongLong() || g.kind != PresentationKind::CodeBlock) continue;
         if (view->m_targetSearch && !view->m_revealSource && view->m_targetStart >= g.start &&
             view->m_targetStart < g.start + g.length)
             view->m_targetStart = -1;
@@ -453,6 +481,8 @@ void DocumentSurface::setCoordinator(ViewState *state)
     if (view == state) return;
     cancelMath();
     headers.clear();
+    renderers.clear();
+    indicators.clear();
     tokens.clear();
     positions.clear();
     if (view) {
@@ -472,10 +502,13 @@ void DocumentSurface::setCoordinator(ViewState *state)
             notifyFocus();
         });
         links->rebuildCatalog();
+        connect(view, &ViewState::selectionEnabledChanged, this, [this] {
+            if (!renderers.isEmpty()) invalidate();
+        });
         connect(view, &ViewState::selectionChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::rangeRequested, this, &DocumentSurface::navigate);
         connect(view, &ViewState::searchActiveChanged, this, [this] {
-            if (!formulas.isEmpty()) invalidate();
+            if (!renderers.isEmpty() || !formulas.isEmpty()) invalidate();
         });
         connect(view, &ViewState::searchChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::presentationReset, this, [this] {
@@ -488,6 +521,8 @@ void DocumentSurface::setCoordinator(ViewState *state)
             {
                 positions.clear();
                 headers.clear();
+                renderers.clear();
+                indicators.clear();
                 tokens.clear();
             }
             invalidate();
@@ -555,7 +590,8 @@ void DocumentSurface::addMath(LayoutRequest &r)
     const auto color = math->color();
     QByteArray key;
     QDataStream out(&key, QIODevice::WriteOnly);
-    out << r.document->documentId << r.document->revision << color << math->scale() << r.style.body;
+    out << r.document->documentId << r.document->revision << registeredMath << color << math->scale()
+        << r.style.body;
     for (const auto &font : r.style.headings)
         out << font;
     if (key != formulaKey)
@@ -578,7 +614,7 @@ void DocumentSurface::addMath(LayoutRequest &r)
             for (const auto &b : blocks)
             {
                 if (display && b.kind == PresentationKind::CodeBlock &&
-                    (b.displayMath || (b.codeFenced && b.language == QStringLiteral("math"))))
+                    (b.displayMath || (!registeredMath && b.codeFenced && b.language == QStringLiteral("math"))))
                     schedule(b.selectionOffset, b.identity, b.text, r.style.body);
                 if (inlines)
                 {
@@ -670,6 +706,8 @@ void DocumentSurface::sync()
         for (int i = 0; i < int(r.theme.size()); ++i)
             r.theme[i] = view->syntaxTheme()->color(i);
     r.actions = headers;
+    r.indicators = indicators;
+    if (!view->selectionEnabled() && !view->searchActive()) r.renderers = renderers;
     r.interactive = true;
     r.positions = positions;
     view->addPictures(r);

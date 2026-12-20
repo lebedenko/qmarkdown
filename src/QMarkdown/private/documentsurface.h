@@ -12,16 +12,19 @@ class DocumentSurface : public QQuickItem
     Q_PROPERTY(QColor matchColor MEMBER matchColor NOTIFY colorsChanged)
     Q_PROPERTY(QColor currentColor MEMBER currentColor NOTIFY colorsChanged)
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
-    Q_PROPERTY(bool replaceBullet MEMBER replaceBullet NOTIFY bulletChanged)
+    Q_PROPERTY(bool registeredMath MEMBER registeredMath NOTIFY presentationChanged)
+    Q_PROPERTY(bool replaceBullet MEMBER replaceBullet NOTIFY presentationChanged)
     Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY statusChanged)
     Q_PROPERTY(bool exact READ exact NOTIFY statusChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY statusChanged)
   public:
     DocumentSurface();
-    Q_INVOKABLE QVariantList codeBlocks() const;
+    Q_INVOKABLE QVariantList extensions() const;
     Q_INVOKABLE void pan(QString id, QPointF offset);
     Q_INVOKABLE void syntax(QString id, QObject *request);
     Q_INVOKABLE void measure(QString id, qreal height);
+    Q_INVOKABLE void measureExtension(QString id, bool task, QSizeF size);
+    Q_INVOKABLE void resetExtensions(bool task);
     Q_INVOKABLE void resetMeasurements();
     ~DocumentSurface() override;
     int linkAt(QQuickItem *source, QPointF point) const;
@@ -72,7 +75,7 @@ class DocumentSurface : public QQuickItem
     void controlsChanged();
     void statusChanged();
     void zoomChanged();
-    void bulletChanged();
+    void presentationChanged();
     void colorsChanged();
     void correction(qreal delta);
   private slots:
@@ -90,7 +93,8 @@ class DocumentSurface : public QQuickItem
     void addMath(LayoutRequest &request);
     void cancelMath();
     QHash<quint64, HighlightSpans> tokens;
-    QHash<quint64, QSizeF> headers;
+    QHash<quint64, QSizeF> headers, indicators;
+    QHash<quint64, qreal> renderers;
     QHash<quint64, CodePosition> positions;
     void refreshCursor();
     void retireAccessibility();
@@ -116,6 +120,6 @@ class DocumentSurface : public QQuickItem
     qreal factor = 1, scale = 0, lastWidth = 0;
     quint64 serial = 0;
     bool picturesStale = false;
-    bool dirty = true, replaceBullet = false;
+    bool registeredMath = false, dirty = true, replaceBullet = false;
 };
 } // namespace QMarkdownPrivate

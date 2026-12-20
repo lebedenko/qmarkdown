@@ -53,7 +53,8 @@ struct LayoutRequest {
     qreal width = 0, zoom = 1, top = 0, height = 640;
     quint64 generation = 0;
     // Block identities for display objects and actions, projection offsets for inline objects.
-    QHash<quint64, QSizeF> objects, actions;
+    QHash<quint64, QSizeF> objects, actions, indicators;
+    QHash<quint64, qreal> renderers;
     QHash<int, QSizeF> images, formulas;
     QHash<int, QImage> pictures;
     QHash<int, std::shared_ptr<const MathRecording>> recordings;
@@ -71,7 +72,8 @@ struct BlockGeometry {
     int start = 0, length = 0;
     bool exact = false;
     QString source, language, info;
-    bool fenced = false, standalone = false;
+    bool fenced = false, standalone = false, custom = false, checked = false;
+    qreal taskSize = 0;
     qreal inset = 0, padding = 0, lineHeight = 0;
     CodePosition position;
     QRectF selectable, taskRect;

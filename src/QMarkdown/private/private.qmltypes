@@ -13,7 +13,10 @@ Module {
         Property { name: "pending"; type: "bool"; isReadonly: true; notify: "statusChanged" }
         Signal { name: "retireControls" }
         Signal { name: "controlsChanged" }
-        Method { name: "codeBlocks"; type: "QVariantList" }
+        Property { name: "registeredMath"; type: "bool" }
+        Method { name: "resetExtensions"; Parameter { name: "task"; type: "bool" } }
+        Method { name: "measureExtension"; Parameter { name: "id"; type: "QString" } Parameter { name: "task"; type: "bool" } Parameter { name: "size"; type: "QSizeF" } }
+        Method { name: "extensions"; type: "QVariantList" }
         Method { name: "syntax"; Parameter { name: "id"; type: "QString" } Parameter { name: "request"; type: "QObject"; isPointer: true } }
         Method { name: "measure"; Parameter { name: "id"; type: "QString" } Parameter { name: "height"; type: "double" } }
         Method { name: "resetMeasurements" }

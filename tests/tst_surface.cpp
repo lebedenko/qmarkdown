@@ -13,6 +13,147 @@ class SurfaceTest : public QObject
 {
     Q_OBJECT
   private slots:
+    void extensions_data() { selection_data(); }
+    void extensions()
+    {
+        QFETCH(bool, reader);
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(QByteArray("pragma ComponentBehavior: Bound\nimport QtQuick\nimport QMarkdown\n") +
+                              (reader ? "MarkdownReader { id: fixture; readonly property var target: view; view {"
+                                      : "MarkdownView { id: fixture; readonly property var target: fixture;") + R"(
+                property Component diagram: Component {
+                    Rectangle {
+                        objectName: "diagram"
+                        color: "magenta"
+                        required property string codeText
+                        required property string language
+                        required property string infoString
+                        required property var markdownStyle
+                        implicitHeight: 45
+                    }
+                }
+                property Component replacing: Component {
+                    Item {
+                        required property string codeText
+                        required property string language
+                        required property string infoString
+                        required property var markdownStyle
+                        implicitHeight: 999
+                        Component.onCompleted: fixture.target.fencedBlockRenderers = ({ "math": diagram })
+                    }
+                }
+                fencedBlockRenderers: ({ "Math": diagram, "math": replacing })
+                mathEnabled: true
+                codeBlockWrapEnabled: false
+                codeBlockLineNumbersVisible: true
+                taskListsEnabled: true
+                taskIndicatorsReplaceBullets: true
+                taskIndicator: Component {
+                    Rectangle {
+                        objectName: "art"
+                        required property bool checked
+                        required property var markdownStyle
+                        implicitWidth: checked ? 40 : 20
+                        implicitHeight: 32
+                    }
+                }
+            })" + (reader ? "}" : ""), QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(320, 360);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY(root);
+        root->setParentItem(window.contentItem());
+        root->setSize({320, 360});
+        auto host = reader ? root->property("view").value<QObject *>() : root.get();
+        auto surface = root->findChild<DocumentSurface *>();
+        const QString sample = "~~~Math extra &amp;\nabc\n~~~\n\n- [x] first\n- [ ] second\n\n";
+        host->setProperty("markdown", sample);
+        window.show();
+        auto settled = [&] {
+            return surface->complete() && surface->exact() && !surface->snapshot()->blocks.isEmpty();
+        };
+        auto custom = [&] { return settled() && surface->snapshot()->blocks.first().custom; };
+        QTRY_VERIFY(custom());
+        auto diagram = root->findChild<QQuickItem *>("diagram");
+        QVERIFY(diagram);
+        QCOMPARE(diagram->property("codeText").toString(), "abc\n");
+        QCOMPARE(diagram->property("infoString").toString(), "Math extra &");
+        QCOMPARE(diagram->property("language").toString(), "Math");
+        QCOMPARE(surface->snapshot()->blocks.first().gutter, 0);
+        QCOMPARE(surface->snapshot()->blocks.first().selectable.height(), 45);
+        QTRY_COMPARE(root->findChildren<QQuickItem *>("art").size(), 2);
+        auto art = root->findChildren<QQuickItem *>("art");
+        QVERIFY(!art.first()->parentItem()->parentItem()->contains(QPointF(5, 5)));
+        auto rows = [&] {
+            QList<BlockGeometry> result;
+            for (auto &g : surface->snapshot()->blocks)
+                if (g.taskSize > 0) result.append(g);
+            return result;
+        };
+        QTRY_VERIFY(settled() && rows().size() == 2 && rows().first().taskRect.width() == 40);
+        QCOMPARE(rows().first().textOrigin.x(), rows().last().textOrigin.x());
+        QCOMPARE(rows().first().textOrigin.x() - rows().first().taskRect.right(), 8);
+        root->setWidth(28);
+        QTRY_VERIFY(settled() && rows().size() == 2 && rows().first().textOrigin.x() == 27);
+        QCOMPARE(rows().first().taskRect.width(), 19);
+        root->setWidth(320);
+        QTRY_VERIFY(settled() && rows().first().taskRect.width() == 40);
+        art.first()->setImplicitWidth(65);
+        QTRY_VERIFY(settled() && rows().last().textOrigin.x() == 73);
+        host->setProperty("streamingEnabled", true);
+        QVERIFY(QMetaObject::invokeMethod(host, "appendMarkdown", Q_ARG(QString, "tail")));
+        QVERIFY(QMetaObject::invokeMethod(host, "flushMarkdown"));
+        QTRY_VERIFY(custom());
+        QCOMPARE(root->findChild<QQuickItem *>("diagram"), diagram);
+        root->setWidth(295);
+        QTRY_VERIFY(custom() && surface->snapshot()->blocks.first().rect.width() == 295);
+        QCOMPARE(root->findChild<QQuickItem *>("diagram"), diagram);
+        diagram->setImplicitHeight(68);
+        for (qreal zoom : {0.5, 1.25, 2., 4., 1.}) {
+            surface->setZoom(zoom);
+            QTRY_VERIFY(custom() && surface->snapshot()->blocks.first().selectable.height() == 68 * zoom);
+            QCOMPARE(root->findChild<QQuickItem *>("diagram"), diagram);
+        }
+        for (auto mode : {"selectionEnabled", "searchActive"}) {
+            host->setProperty(mode, true);
+            QTRY_VERIFY(settled() && surface->snapshot()->blocks.first().gutter > 0);
+            QTRY_VERIFY(!root->findChild<QQuickItem *>("diagram"));
+            host->setProperty(mode, false);
+            QTRY_VERIFY(custom() && surface->snapshot()->blocks.first().selectable.height() == 45);
+        }
+        host->setProperty("markdown", "> ~~~Math\n> ~~~\n");
+        QTRY_VERIFY(settled() && surface->snapshot()->blocks.last().custom);
+        QCOMPARE(root->findChild<QQuickItem *>("diagram")->property("codeText").toString(), QString());
+        host->setProperty("markdown", "~~~math\nx^2\n~~~");
+        QTRY_VERIFY(custom() && surface->snapshot()->blocks.first().selectable.height() == 45);
+        host->setProperty("selectionEnabled", true);
+        QTRY_VERIFY(settled() && !surface->snapshot()->blocks.first().lines.isEmpty());
+        host->setProperty("markdown", "~~~math\n" + QString("abc ").repeated(40) + "\n~~~");
+        QTRY_VERIFY(settled() && surface->snapshot()->blocks.first().natural.width() > 400);
+        surface->pan(QString::number(surface->snapshot()->blocks.first().identity), {32, 0});
+        QTRY_VERIFY(settled() && surface->snapshot()->blocks.first().position.offset.x() == 32);
+        host->setProperty("selectionEnabled", false);
+        QTRY_VERIFY(custom());
+        host->setProperty("selectionEnabled", true);
+        QTRY_VERIFY(settled() && surface->snapshot()->blocks.first().position.offset.x() == 32);
+        host->setProperty("selectionEnabled", false);
+        host->setProperty("markdown", QString(sample).replace("Math", "math").repeated(500));
+        QTRY_VERIFY(custom() && surface->contentHeight() > 10000);
+        QVERIFY(root->findChildren<QQuickItem *>("diagram").size() < 20);
+        QVERIFY(root->findChildren<QQuickItem *>("art").size() < 40);
+        root->setVisible(false);
+        QTRY_VERIFY(!root->findChild<QQuickItem *>("diagram"));
+        QTRY_VERIFY(!root->findChild<QQuickItem *>("art"));
+        root->setVisible(true);
+        QTRY_VERIFY(root->findChild<QQuickItem *>("diagram"));
+        host->setProperty("mathEnabled", false);
+        host->setProperty("fencedBlockRenderers", QVariantMap{});
+        QTRY_VERIFY(settled() && surface->snapshot()->blocks.first().gutter > 0);
+        QCOMPARE(surface->coordinator()->blocks()->rowCount(), 0);
+    }
     void code_data()
     {
         selection_data();

@@ -72,7 +72,20 @@ private slots:
         const auto hosts = named(view, "taskIndicator");
         const auto source = view->property("markdown");
         for (auto *host : hosts) {
-            auto *accessible = QAccessible::queryAccessibleInterface(host); QVERIFY(accessible);
+            auto *accessible = QAccessible::queryAccessibleInterface(host);
+            if (qEnvironmentVariableIntValue("QMARKDOWN_EXPERIMENTAL_TILES")) {
+                auto *document = QAccessible::queryAccessibleInterface(host->parentItem()->parentItem());
+                QVERIFY(document);
+                QCOMPARE(document->role(), QAccessible::Document);
+                QList<QAccessibleInterface *> tasks;
+                for (int i = 0; i < document->childCount(); ++i) {
+                    auto child = document->child(i);
+                    if (child && child->role() == QAccessible::CheckBox) tasks.append(child);
+                }
+                QCOMPARE(tasks.size(), hosts.size());
+                accessible = tasks.at(hosts.indexOf(host));
+            }
+            QVERIFY(accessible);
             QCOMPARE(accessible->role(), QAccessible::CheckBox);
             QVERIFY(accessible->state().readOnly); QVERIFY(!accessible->state().focusable);
             QCOMPARE(accessible->childCount(), 0);

@@ -2561,3 +2561,89 @@ relocated consumer tests. Both math-disabled linkage checks passed per SDK.
 Qt 6.12.0 also passed advisory benchmark JSON validation.
 
 `task check` passed with 99 Python tests. `git diff --check` passed.
+
+## M4.5 — 2026-12-20
+
+See [approved scope and parity matrix](m4.5.md). Local Release builds with
+Qt 6.8.0 and 6.12.0 passed 39/39 offscreen CTest cases each, including the
+production renderer suite. Focused tiled extensions, code and links passed
+on both SDKs for embedded and reader hosts.
+
+### Findings and corrections
+
+- Invalidating ordinary code geometry on selection enable initially broke
+  selection hit testing. Limiting invalidation to measured renderers restored
+  the immediate hit. The expanded test also restores a 32-pixel source pan
+  after a custom presentation.
+- Disabling the whole indicator changed Controls colors. A clipped focus
+  scope with an empty hit mask preserved the active palette. With tiles
+  enabled, the task presentation suite passed all 24 SDK, style and scale
+  combinations (Fusion, Basic, Material at 1, 1.25, 1.5 and 2). Light/dark
+  host artwork matched ordinary Controls pixel for pixel in both marker modes.
+  The accessible document exposed two read-only checkbox children for two tasks.
+- The first container runs failed in the new test. The grouped reader fixture
+  had resolved its replacement component in the wrong context, and the test
+  expected a source gutter after unregistering eligible native math. Binding
+  the fixture context and disabling math for that final source-only check
+  corrected both assumptions.
+- Two legacy assertions run directly with tiles expected offscreen items in
+  the implicit test window (nested matching and replacement after a paragraph).
+  A local adaptation used a 480 × 620 viewport, checked the native source
+  viewport instead of a legacy delegate and sampled the surface background
+  pixel. All 23 renderer cases passed per SDK, including failed creation,
+  synchronous document and component replacement, metadata and exact copying.
+  This adaptation remains a local probe. The regular renderer suite is unchanged.
+- A separate local probe on both SDKs and hosts checked a custom content pixel,
+  style replacement, independent heights in shared-document views, no active
+  syntax requests for custom content, invalid-item fallback with highlighting,
+  exact action copy and stale copy suppression. Both hosts passed.
+
+### M2 and M3 Release gates
+
+The existing layout benchmark with DejaVu and render benchmark passed.
+Numbers are p95 milliseconds for complete layout or first frame respectively.
+
+| Qt | Path | 100 KiB | 1 MiB | Dense 10 KiB |
+|---|---|---:|---:|---:|
+| 6.8.0 | Layout | 12.69 | 75.43 | 27.06 |
+| 6.8.0 | Offscreen | 15.90 | 118.85 | 39.22 |
+| 6.8.0 | OpenGL | 23.34 | 97.84 | 45.17 |
+| 6.8.0 | Vulkan | 19.60 | 102.72 | 42.45 |
+| 6.12.0 | Layout | 9.33 | 53.25 | 19.80 |
+| 6.12.0 | Offscreen | 13.58 | 93.32 | 42.81 |
+| 6.12.0 | OpenGL | 22.04 | 98.76 | 37.67 |
+| 6.12.0 | Vulkan | 28.37 | 104.37 | 38.32 |
+
+Resident passes recorded zero preparations, paints and uploads. Peak reported
+render CPU cache was 134,193,024 bytes, texture storage 4,260,096 bytes and
+process RSS 673,508 KiB. These gates use the existing benchmark workloads.
+The separate virtualization test checks bounded instances over 500 repetitions
+of a fence and two tasks, visibility retirement and recreation.
+
+Graphics checks used Xvfb and synthetic input. Physical touch, external screen
+reader testing, owner visual acceptance and the M1 desktop baseline remain open.
+
+### Integrated graphics and optional configurations
+
+The full surface suite passed 19/19 per combination of Qt 6.8.0 and 6.12.0,
+OpenGL and Vulkan, and 100%, 125%, 150% and 200% desktop scaling. This included
+both hosts at document zoom 50%, 125%, 200%, 400% and back to 100%, a 28-pixel
+list with 19 pixels of artwork, eight pixels of gap and one pixel for content,
+plus the existing reading, selection, keyboard, touch, resource and cache tests.
+
+Reusing old math-disabled scratch directories failed due to a missing Ninja
+file and mixed SDK tools. Fresh Release configurations with the complete SDK
+prefix and math disabled passed extensions, formulas and code on both SDKs
+(8/8 each). Standalone local lint emitted Qt 6.8 type-resolution warnings
+including QColor and match/current color metadata, and duplicate plugin
+notices on Qt 6.12. Container lint is checked separately.
+
+### Final local CI
+
+Both `task ci-minimum` and `task ci-development` passed. Each SDK passed
+39/39 project tests for each combination of shared/static linkage and syntax
+off/on, QML lint and symbol checks. Each syntax setting passed 32 shared and
+16 static relocated consumer checks per SDK. Math-disabled shared and static
+checks passed on each SDK. Development CI passed advisory benchmark JSON
+validation. `task check` passed with 99 Python tests, and whitespace checks
+passed.
