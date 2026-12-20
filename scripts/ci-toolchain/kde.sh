@@ -7,22 +7,32 @@ kde_work=$(mktemp -d)
 cd "$kde_work"
 python3 - <<'PY'
 import hashlib
+import http.client
 import urllib.request
 from pathlib import Path
 archives = {
     'extra-cmake-modules': '506989a0d400913403e669c1912238db053cd6b38dff74b17e2e6f879c79cca0',
     'syntax-highlighting': 'b5b5e343ff27bc5c95be0051d5606dfcb3295f835830e7fc6dac8d2863891699',
 }
-records = []
-for name, expected in archives.items():
-    filename = f'{name}-6.10.0.tar.xz'
-    url = f'https://download.kde.org/stable/frameworks/6.10/{filename}'
-    data = urllib.request.urlopen(url, timeout=120).read()
-    actual = hashlib.sha256(data).hexdigest()
-    if actual != expected:
-        raise SystemExit(f'KDE archive checksum mismatch: {filename}')
-    Path(filename).write_bytes(data)
-    records.append(f'{expected}  {url}')
+def download(filename, expected):
+    for host in ('download.kde.org', 'mirror.easyname.at/kde'):
+        url = f'https://{host}/Attic/frameworks/6.10/{filename}'
+        request = urllib.request.Request(url, headers={'User-Agent': 'QMarkdown-CI/1.0'})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                data = response.read()
+                source = response.geturl()
+        except (OSError, http.client.HTTPException) as error:
+            print(f'{url}: {error}', flush=True)
+            continue
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected:
+            raise SystemExit(f'KDE archive checksum mismatch: {filename}')
+        Path(filename).write_bytes(data)
+        return f'{actual}  {source}'
+    raise SystemExit(f'KDE download failed: {filename}')
+
+records = [download(f'{name}-6.10.0.tar.xz', digest) for name, digest in archives.items()]
 Path('/opt/qmarkdown-provenance/kde-archives.txt').write_text('\n'.join(records) + '\n')
 PY
 tar -xf extra-cmake-modules-6.10.0.tar.xz
