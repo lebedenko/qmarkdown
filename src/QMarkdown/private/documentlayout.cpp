@@ -271,6 +271,7 @@ struct DocumentLayout::State {
     std::shared_ptr<int> pin;
     std::deque<Node> nodes;
     std::deque<PresentationBlock> slices;
+    QHash<int, QVector<Node *>> linkNodes;
     QVector<Node *> leaves, projected;
     QHash<quint64, Node *> byId;
     int cursor = 0;
@@ -351,6 +352,11 @@ struct DocumentLayout::State {
             configure(child, previous, metrics, taskSize);
             if (child.children.isEmpty() && (b.selectionLength || b.kind == Kind::Heading))
                 projected.append(&child);
+            if (child.children.isEmpty()) {
+                for (const auto &link : b.kind == Kind::Backlinks ? b.logicalLinks : b.links)
+                    linkNodes[link.logicalId].append(&child);
+                if (b.imageLinkId >= 0) linkNodes[b.imageLinkId].append(&child);
+            }
             n.pending += child.pending;
             heights.append(child.height + n.gap);
         }
@@ -461,6 +467,7 @@ struct DocumentLayout::State {
                 PresentationBlock part{Kind::Image};
                 part.selectionOffset = b.selectionOffset + image.start;
                 part.selectionLength = image.length;
+                if (image.linked) part.imageLinkId = image.logicalId;
                 parts.append(part);
                 start = image.start + image.length;
             }
@@ -825,6 +832,7 @@ struct DocumentLayout::State {
         slices.clear();
         leaves.clear();
         projected.clear();
+        linkNodes.clear();
         cursor = 0;
         auto &root = nodes.emplace_back();
         root.width = r.width;
@@ -845,6 +853,31 @@ struct DocumentLayout::State {
         if (same && id && byId.contains(id)) {
             readingAnchor = byId[id];
             input.top += readingAnchor->y() - y;
+        }
+    }
+    template<typename Add>
+    void fragments(Node &n, qreal y, Add add)
+    {
+        const auto &b = *n.block;
+        if (b.kind == Kind::Backlinks) {
+            const QFontMetricsF metrics(n.font);
+            qreal x = 0;
+            for (const auto &link : b.logicalLinks) {
+                const qreal w = metrics.horizontalAdvance(QStringLiteral("↩") + QString::number(link.noteOccurrence));
+                if (x && x + w > n.width) {
+                    x = 0;
+                    y += std::ceil(metrics.height()) + 8 * input.zoom;
+                }
+                add(link.logicalId, QRectF(n.x + x, y, w, std::ceil(metrics.height())));
+                x += w + 8 * input.zoom;
+            }
+        } else if (b.imageLinkId >= 0) {
+            add(b.imageLinkId, QRectF(n.x, y, qMin(n.width, n.natural.width()), n.height));
+        } else if (!b.links.isEmpty() && !n.key.isEmpty()) {
+            const auto &text = lookup(n, false).text;
+            for (const auto &link : b.links)
+                for (const auto &rect : text.rangeRectangles(link.start, link.start + link.length))
+                    add(link.logicalId, rect.translated(n.x + n.inset + n.gutter, y + n.before));
         }
     }
     LayoutSnapshot batch(const LayoutRequest &r, quint64 serial)
@@ -896,6 +929,8 @@ struct DocumentLayout::State {
             const qreal margin =
                 input.scale > 0 ? (TilePlanner::side + TilePlanner::guard) / input.scale + overflow : 0;
             root.visit(input.top - margin, input.top + input.height + margin, 0, collect);
+            if (targets.isEmpty())
+                for (auto node : linkNodes.value(r.linkId)) collect(*node, 0);
             if (targets.isEmpty()) visitRange([&](Node &n) { collect(n, 0); });
             if (targets.isEmpty()) {
                 root.visit(input.top - input.height - margin, input.top, 0, collect);
@@ -928,6 +963,7 @@ struct DocumentLayout::State {
         // Expire previous pins after this publication acquires its visible entries.
         auto previousPin = std::exchange(pin, std::make_shared<int>());
         stats.blocks.clear();
+        stats.fragments.clear();
         auto publish = [&](Node &n, qreal y) {
             const auto &b = *n.block;
             auto &g = stats.blocks.emplaceBack();
@@ -941,11 +977,18 @@ struct DocumentLayout::State {
             g.natural = n.natural;
             g.gutter = n.gutter;
             g.links = b.links;
+            if (b.taskState != TaskState::Ordinary) {
+                const qreal side = qMax(16 * input.zoom, qreal(qRound(QFontMetricsF(n.font).height() * .85)));
+                g.taskRect = {g.textOrigin.x() - side - 8 * input.zoom, y + (n.minimum - side) / 2, side, side};
+            }
             if (!n.children.isEmpty()) return;
             if (n.pending) {
                 stats.viewportExact = false;
                 return;
             }
+            fragments(n, y, [&](int id, QRectF rect) {
+                if (!rect.isEmpty()) stats.fragments[id].append(rect);
+            });
             if (b.kind == Kind::Image) {
                 g.selectable = g.rect;
                 g.selectable.setWidth(qMin(n.width, n.natural.width()));
@@ -968,6 +1011,17 @@ struct DocumentLayout::State {
                     {c.start + g.start, c.end + g.start, c.rect.translated(g.textOrigin), c.reversed});
         };
         root.visit(input.top, input.top + input.height, 0, publish);
+        stats.linkId = r.linkId;
+        stats.linkTarget = {};
+        for (auto node : linkNodes.value(r.linkId)) {
+            if (node->pending) {
+                stats.linkTarget = {};
+                break;
+            }
+            fragments(*node, node->y(), [&](int id, QRectF rect) {
+                if (id == r.linkId) stats.linkTarget |= rect;
+            });
+        }
         stats.range = r.range;
         stats.target = {};
         bool ready = true;
@@ -1009,7 +1063,7 @@ DocumentLayout::DocumentLayout(QObject *parent) : QObject(parent), state(std::ma
             dispatch();
             return;
         }
-        if (watcher.result().range != latest.range) {
+        if (watcher.result().range != latest.range || watcher.result().linkId != latest.linkId) {
             dispatch();
             return;
         }
@@ -1036,9 +1090,10 @@ void DocumentLayout::request(LayoutRequest request)
     state->wanted = ++serial;
     if (!active) dispatch();
 }
-void DocumentLayout::resolve(LayoutRange range)
+void DocumentLayout::resolve(LayoutRange range, int linkId)
 {
-    if (latest.range == range || !latest.document) return;
+    if ((latest.range == range && latest.linkId == linkId) || !latest.document) return;
+    latest.linkId = linkId;
     latest.range = range;
     if (!active) dispatch();
 }

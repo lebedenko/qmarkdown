@@ -13,6 +13,183 @@ class SurfaceTest : public QObject
 {
     Q_OBJECT
   private slots:
+    void links_data() { selection_data(); }
+    void links()
+    {
+        QFETCH(bool, reader);
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData(reader ? "import QMarkdown\nMarkdownReader { width: 240; height: 360 }"
+                         : "import QMarkdown\nMarkdownView { width: 240; height: 360 }", QUrl());
+        QVERIFY2(c.isReady(), qPrintable(c.errorString()));
+        QQuickWindow window;
+        window.resize(240, 360);
+        QQuickItem before(window.contentItem());
+        before.setActiveFocusOnTab(true);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(c.create()));
+        root->setParentItem(window.contentItem());
+        QQuickItem after(window.contentItem());
+        after.setActiveFocusOnTab(true);
+        auto surface = root->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        auto links = state->linkController();
+        MarkdownDocument doc;
+        doc.setStreamingEnabled(true);
+        doc.setTaskListsEnabled(true);
+        doc.setFootnotesEnabled(true);
+        doc.setMarkdown("# [one &amp; two](custom:a)\n\n- [x] [next](custom:a) [empty]()\n\n"
+                        "> [wrapped link with `code` אבג and more words here](#x)[^a][^a]\n\n"
+                        + QString("paragraph\n\n").repeated(500) + "[far](end)\n\n[^a]: note");
+        doc.flushMarkdown();
+        state->setDocument(&doc);
+        window.show();
+        window.requestActivate();
+        QTRY_VERIFY(surface->complete() && surface->exact() && !surface->snapshot()->prefetch);
+        QCOMPARE(state->blocks()->rowCount(), 0);
+        QCOMPARE(links->catalog.size(), 9);
+        QVERIFY(!surface->activeFocusOnTab());
+        auto frame = surface->snapshot();
+        QVERIFY(frame->fragments.value(3).size() > 1);
+        for (auto it = frame->fragments.cbegin(); it != frame->fragments.cend(); ++it)
+            for (const auto &rect : it.value())
+                QCOMPARE(surface->linkAt(surface, rect.center()), it.key());
+        QCOMPARE(surface->linkAt(surface, QPointF(239, 1)), -1);
+        QSignalSpy activated(state, &ViewState::selectionLinkActivated);
+        auto access = QAccessible::queryAccessibleInterface(surface);
+        QVERIFY(access);
+        QCOMPARE(access->role(), QAccessible::Document);
+        auto first = access->child(surface->linkRows.value(0));
+        QVERIFY(first);
+        QCOMPARE(first->text(QAccessible::Name), "one & two");
+        QCOMPARE(first->text(QAccessible::Value), "custom:a");
+        QVERIFY(!first->rect().isEmpty());
+        QVERIFY(access->child(surface->linkRows.value(6))->state().offscreen);
+        auto task = access->child(surface->taskRows.cbegin().value());
+        QVERIFY(task->state().checked && task->state().readOnly && !task->actionInterface());
+        QCOMPARE(access->child(0)->role(), QAccessible::StaticText);
+        first->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QCOMPARE(activated.takeFirst().first().toString(), "custom:a");
+        const auto point = frame->fragments.value(0).first().center().toPoint();
+        state->setSelectionEnabled(false);
+        QTest::mouseMove(&window, QPoint(230, 250));
+        QTest::mouseMove(&window, point);
+        QTRY_COMPARE(surface->cursor().shape(), Qt::PointingHandCursor);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, point);
+        QCOMPARE(activated.size(), 1);
+        state->setSelectionEnabled(true);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, point);
+        QCOMPARE(activated.size(), 1);
+        QTRY_COMPARE(activated.size(), 2);
+        auto touch = QTest::createTouchDevice();
+        QTest::touchEvent(&window, touch).press(0, point, &window);
+        QTest::touchEvent(&window, touch).release(0, point, &window);
+        QTRY_COMPARE(activated.size(), 3);
+        activated.removeLast();
+        before.forceActiveFocus();
+        links->setEnabled(true);
+        links->setColor(Qt::magenta);
+        const auto uploads = surface->uploads.load();
+        QTest::keyClick(&window, Qt::Key_Tab);
+        QCOMPARE(links->focusedId(), 0);
+        QVERIFY(first->state().focused);
+        QTRY_VERIFY(window.grabWindow().convertToFormat(QImage::Format_RGB32).pixelColor(
+            QPoint(qRound(point.x() * window.devicePixelRatio()),
+                   qRound((frame->fragments.value(0).first().bottom() + .5) * window.devicePixelRatio()))) == QColor(Qt::magenta));
+        QTest::keyClick(&window, Qt::Key_Tab);
+        QCOMPARE(links->focusedId(), 1);
+        QTest::keyClick(&window, Qt::Key_Tab);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QCOMPARE(activated.size(), 3);
+        QCOMPARE(activated.last().first().toString(), QString());
+        QCOMPARE(surface->uploads.load(), uploads);
+        QCOMPARE(surface->snapshot().get(), frame.get());
+        QSignalSpy navigation(state, &ViewState::navigationRequested);
+        doc.appendMarkdown("\n\nmore");
+        doc.flushMarkdown();
+        QTRY_VERIFY(surface->exact() && surface->snapshot()->revision != frame->revision &&
+                    surface->snapshot()->revision == doc.snapshot()->revision);
+        QCOMPARE(links->focusedId(), 2);
+        QVERIFY(navigation.isEmpty());
+        for (int i = 3; i <= 6; ++i) {
+            QTest::keyClick(&window, Qt::Key_Tab);
+            QCOMPARE(links->focusedId(), i);
+        }
+        QTRY_VERIFY(!navigation.isEmpty() && navigation.last().first().toRectF().top() > 5000);
+        for (int i = 7; i <= 8; ++i) {
+            QTest::keyClick(&window, Qt::Key_Tab);
+            QCOMPARE(links->focusedId(), i);
+        }
+        QTest::keyClick(&window, Qt::Key_Tab);
+        QVERIFY(after.hasActiveFocus());
+        for (int i = 8; i >= 0; --i) {
+            QTest::keyClick(&window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QCOMPARE(links->focusedId(), i);
+        }
+        QTest::keyClick(&window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QVERIFY(before.hasActiveFocus());
+        auto oldNode = access->child(surface->linkRows.value(0));
+        QPointer<QObject> oldObject = oldNode->object();
+        QTest::keyClick(&window, Qt::Key_Tab);
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, {}, true);
+        QCoreApplication::sendEvent(&window, &repeat);
+        QTest::keyClick(&window, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(activated.size(), 3);
+        before.forceActiveFocus();
+        doc.setMarkdown("replacement");
+        doc.flushMarkdown();
+        QTRY_VERIFY(links->catalog.isEmpty());
+        QTRY_VERIFY(!oldObject);
+        QVERIFY(before.hasActiveFocus());
+    }
+    void sharedLinkNavigation()
+    {
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData("import QMarkdown\nMarkdownView { width: 240; height: 200; keyboardNavigationEnabled: true }", {});
+        QVERIFY2(c.isReady(), qPrintable(c.errorString()));
+        QQuickWindow window;
+        window.resize(480, 200);
+        MarkdownDocument doc;
+        doc.setTablesEnabled(true);
+        doc.setMarkdown("| [first](#a) | <https://example.org> |\n|---|---|\n\n" +
+                        QString("paragraph\n\n").repeated(1000) + "[end](#b)");
+        std::unique_ptr<QQuickItem> left(qobject_cast<QQuickItem *>(c.create()));
+        std::unique_ptr<QQuickItem> right(qobject_cast<QQuickItem *>(c.create()));
+        right->setX(240);
+        for (auto root : {left.get(), right.get()}) {
+            root->setParentItem(window.contentItem());
+            root->findChild<DocumentSurface *>()->coordinator()->setDocument(&doc);
+        }
+        window.show();
+        window.requestActivate();
+        auto surface = left->findChild<DocumentSurface *>();
+        auto other = right->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        auto links = state->linkController();
+        QTRY_VERIFY(surface->complete() && surface->exact() && other->complete() && other->exact()
+                    && links->catalog.size() == 3);
+        QCOMPARE(surface->snapshot()->fragments.size(), 2);
+        QCOMPARE(surface->childItems().size(), 0);
+        QSignalSpy requests(state, &ViewState::navigationRequested);
+        surface->forceActiveFocus(Qt::BacktabFocusReason);
+        QCOMPARE(links->focusedId(), 2);
+        other->forceActiveFocus(Qt::TabFocusReason);
+        QTest::qWait(50);
+        QVERIFY(requests.isEmpty());
+        QCOMPARE(other->coordinator()->linkController()->focusedId(), 0);
+        QCOMPARE(links->focusedId(), -1);
+        connect(state, &ViewState::navigationRequested, this, [&] {
+            other->forceActiveFocus(Qt::TabFocusReason);
+            doc.setMarkdown("new document");
+        });
+        surface->forceActiveFocus(Qt::BacktabFocusReason);
+        QTRY_COMPARE(requests.size(), 1);
+        QTRY_VERIFY(links->catalog.isEmpty() && other->coordinator()->linkController()->catalog.isEmpty());
+        QVERIFY(!surface->hasActiveFocus());
+        QCOMPARE(requests.size(), 1);
+    }
     void reading()
     {
         qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
@@ -231,7 +408,7 @@ class SurfaceTest : public QObject
         QVERIFY(picture.save(dir.filePath("sample.png")));
         state->document()->setBaseUrl(QUrl::fromLocalFile(dir.filePath("test.md")));
         state->document()->resourcePolicy()->setAllowedFileRoots({QUrl::fromLocalFile(dir.path())});
-        state->setMarkdown("alpha and `alpha`\n\n![alpha](sample.png)");
+        state->setMarkdown("alpha and `alpha`\n\n[![alpha](sample.png)](photo)");
         window.show();
         QTRY_VERIFY(surface->complete() && surface->exact() && !surface->snapshot()->prefetch &&
                     !surface->snapshot()->blocks.isEmpty() &&
@@ -268,6 +445,12 @@ class SurfaceTest : public QObject
         state->selectAll();
         QTRY_VERIFY(pixels(image, Qt::red) > 100);
         QVERIFY(pixels(text, Qt::red) > 30);
+        QCOMPARE(surface->linkAt(surface, pictureBounds.center()), 0);
+        root->setProperty("keyboardNavigationEnabled", true);
+        root->setProperty("keyboardFocusColor", QColor(Qt::yellow));
+        surface->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(pixels(pictureBounds.adjusted(-2, -2, 2, 2), Qt::yellow) > 100);
+        surface->setFocus(false);
         state->style()->setSelectionBackgroundColor(Qt::cyan);
         QTRY_VERIFY(pixels(text, Qt::cyan) > 30);
         state->style()->resetSelectionBackgroundColor();
@@ -281,6 +464,13 @@ class SurfaceTest : public QObject
         QCOMPARE(surface->snapshot()->preparations, frame->preparations);
         QCOMPARE(surface->snapshot()->paints, frame->paints);
         QCOMPARE(surface->snapshot()->generation, frame->generation);
+
+        state->setMarkdown("[before ![picture](sample.png) after](custom:photo)");
+        QTRY_VERIFY(surface->complete() && surface->exact() &&
+                    surface->snapshot()->fragments.value(0).size() == 3);
+        QCOMPARE(state->linkController()->catalog.size(), 1);
+        for (const auto &rect : surface->snapshot()->fragments.value(0))
+            QCOMPARE(surface->linkAt(surface, rect.center()), 0);
 
         // A partial RTL run leaves unselected cells inside the match bounds.
         root->setWidth(105);

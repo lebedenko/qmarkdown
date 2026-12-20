@@ -43,7 +43,7 @@ qt_add_qml_module(QMarkdown
         private/document.h private/document.cpp private/viewstate.h private/viewstate.cpp
         private/layoutscheduler.h private/layoutscheduler.cpp private/documentlayout.h private/documentlayout.cpp
         private/tiles.h private/tiles.cpp
-        private/documentsurface.h private/documentsurface.cpp
+        private/documentsurface.h private/documentsurface.cpp private/surfaceaccessibility.cpp
         private/inline.h private/inlineadapter.h private/inline.cpp private/formattedtext.h private/formattedtext.cpp private/preparedtextlayout.h private/preparedtextlayout.cpp private/formatintervals.h private/formatintervals.cpp
 )
 target_include_directories(QMarkdown PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/private")

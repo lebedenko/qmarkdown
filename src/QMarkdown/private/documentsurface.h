@@ -1,6 +1,7 @@
 #pragma once
 #include "documentlayout.h"
 #include "viewstate.h"
+#include <QAccessible>
 
 namespace QMarkdownPrivate
 {
@@ -17,6 +18,30 @@ class DocumentSurface : public QQuickItem
     Q_PROPERTY(bool pending READ pending NOTIFY statusChanged)
   public:
     DocumentSurface();
+    ~DocumentSurface() override;
+    int linkAt(QQuickItem *source, QPointF point) const;
+    void revealLink(int id);
+    struct Semantic {
+        QAccessible::Role role;
+        QString name, value;
+        int id = -1, offset = -1;
+        bool checked = false;
+        QRect screen;
+        QPointer<QObject> object;
+    };
+    QVector<Semantic> semantics;
+    QHash<int, int> linkRows, textRows, taskRows;
+    QSet<int> visibleRows;
+    int focusedRow = -1;
+    void rebuildAccessibility(const QVector<PresentationBlock> &blocks);
+    void updateAccessibility();
+    void notifyFocus();
+    void focusInEvent(QFocusEvent *) override;
+    void focusOutEvent(QFocusEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
+    void hoverEnterEvent(QHoverEvent *event) override { hoverMoveEvent(event); }
+    void hoverMoveEvent(QHoverEvent *) override;
+    void hoverLeaveEvent(QHoverEvent *) override;
     struct Hit {
         int cursor = -1, character = -1, start = -1, length = 0;
         bool atomic = false;
@@ -47,6 +72,12 @@ class DocumentSurface : public QQuickItem
     void invalidate();
 
   private:
+    void refreshCursor();
+    void retireAccessibility();
+    bool hovering = false;
+    QPointF pointer, screenOrigin;
+    int pendingLink = -1;
+    bool validGeometry() const;
     QColor matchColor, currentColor, selectionColor;
     struct Highlight { QRectF rect; bool current, image, selected; };
     QVector<Highlight> highlights;

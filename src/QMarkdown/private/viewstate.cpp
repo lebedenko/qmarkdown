@@ -258,7 +258,9 @@ ViewState::ViewState(QObject *parent)
     connect(&m_linkTimer, &QTimer::timeout, this, [this] {
         const auto link = m_pressedLink;
         m_pressedLink = {};
-        if (m_selectionEnabled && link.isValid()) emit selectionLinkActivated(link.toString());
+        if (!m_selectionEnabled || !link.isValid()) return;
+        if (tiled()) m_linkController->press(link.toInt());
+        else emit selectionLinkActivated(link.toString());
     });
     m_scrollTimer.setInterval(selectionScrollInterval);
     connect(&m_scrollTimer, &QTimer::timeout, this, &ViewState::scrollSelection);
@@ -269,7 +271,7 @@ ViewState::ViewState(QObject *parent)
     });
     m_policyChanged = connect(m_policy, &MarkdownResourcePolicy::changed, this, &ViewState::reloadResources);
     connect(&m_resources, &ResourceController::changed, this, [this] {
-        if (tiled()) { emit picturesChanged(); return; }
+        if (tiled()) { emit picturesChanged(); m_linkController->rebuildCatalog(); return; }
         m_blocks.reconcile(QMarkdownPrivate::projectImages(m_presentationBlocks, m_resources.images(), m_baseUrl));
     });
     if (qEnvironmentVariableIntValue("QMARKDOWN_EXPERIMENTAL_TILES") == 1) {
@@ -331,7 +333,13 @@ void ViewState::syncDocument()
 {
     if (!m_document) return;
     const auto snapshot = m_document->snapshot();
-    if (snapshot == m_documentSnapshot) return;
+    if (snapshot == m_documentSnapshot) {
+        if (tiled() && !m_document->markdown().startsWith(snapshot->source)) {
+            cancelSelectionGesture();
+            emit presentationReset();
+        }
+        return;
+    }
     m_reconcilePublication = m_documentSnapshot && (!tiled() || !m_documentSnapshot->source.isEmpty())
         && snapshot->source.startsWith(m_documentSnapshot->source);
     m_documentSnapshot = snapshot;
@@ -442,7 +450,12 @@ void ViewState::publishDocument()
             if (a.kind == b.kind) {
                 for (const auto &oldLink : a.logicalLinks)
                     for (const auto &newLink : b.logicalLinks)
-                        if (oldLink == newLink) { retainedLinks.insert(oldLink.logicalId, newLink.logicalId); break; }
+                        if (oldLink == newLink || (tiled() && oldLink.noteNumber &&
+                            oldLink.noteNumber == newLink.noteNumber &&
+                            oldLink.noteOccurrence == newLink.noteOccurrence && oldLink.backlink == newLink.backlink)) {
+                            retainedLinks.insert(oldLink.logicalId, newLink.logicalId);
+                            break;
+                        }
                 self(self, a.children, b.children);
             }
         };
@@ -496,6 +509,13 @@ void ViewState::publishDocument()
     if (!guard) return;
     rebuildFootnoteFragments();
     emit publicationStarting(retaining);
+    if (guard && tiled()) {
+        m_linkTimer.stop();
+        m_pressedLink = {};
+        m_clickElapsed.invalidate();
+        emit presentationReset();
+        if (guard) m_linkController->rebuildCatalog();
+    }
     if (!guard) return;
     if (retaining) {
         if (restartResources || m_restartResources) m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
@@ -625,6 +645,7 @@ void registerPrivateTypes()
     qmlRegisterType<::FormattedText>("QMarkdown.Private", 1, 0, "FormattedText");
     registerTaskIndicatorAccessibility();
     registerLinkAccessibility();
+    registerSurfaceAccessibility();
     qmlRegisterType<LinkTargetItem>("QMarkdown.Private", 1, 0, "LinkTargetItem");
     qmlRegisterType<TaskIndicatorHostItem>("QMarkdown.Private", 1, 0, "TaskIndicatorHostItem");
     qmlRegisterType<SourceWheelArea>("QMarkdown.Private", 1, 0, "SourceWheelArea");
@@ -1100,6 +1121,10 @@ void ViewState::refreshDrag()
 QVariant ViewState::selectionLink(QQuickItem *view, QPointF point) const
 {
     if (!view || selectionExcluded(view, point)) return {};
+    if (tiled()) {
+        const int id = m_surface ? m_surface->linkAt(view, point) : -1;
+        return id < 0 ? QVariant() : QVariant(id);
+    }
     auto *item = selectionItemAt(view, point);
     if (!item) return {};
     const auto p = item->mapFromItem(view, point);

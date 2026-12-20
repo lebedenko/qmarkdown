@@ -1,4 +1,5 @@
 #pragma once
+#include "inline.h"
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -23,6 +24,12 @@ public:
     QColor color() const { return m_color; }
     void setColor(const QColor &value);
     void invalidate();
+    void rebuildCatalog();
+    void enter(bool reverse);
+    bool advance(bool reverse);
+    void leave();
+    Q_INVOKABLE void press(int id);
+    QMap<int, QMarkdownPrivate::LinkSpan> catalog;
     void reconcile(const QHash<int, int> &identities);
     void detach();
     void refresh();
@@ -34,6 +41,7 @@ signals:
     void enabledChanged();
     void colorChanged();
 private:
+    int m_current = -1;
     void updateTargets();
     ViewState *m_state;
     bool m_enabled = false, m_queued = false, m_streamingRefresh = false;
@@ -68,3 +76,4 @@ protected:
     void keyReleaseEvent(QKeyEvent *event) override;
 };
 void registerLinkAccessibility();
+void registerSurfaceAccessibility();

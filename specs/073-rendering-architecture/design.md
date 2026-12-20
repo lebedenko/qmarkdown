@@ -1030,3 +1030,5 @@ lines and atomic ranges with the prepared grapheme cells. Resolve the pointer
 on the GUI thread against the current snapped frame. Keep semantic units,
 anchors and the stationary scene position in ViewState. Append selection
 after Find on the text and image layers, respectively.
+
+See the approved [M4.3 link interaction and accessibility plan](m4.3.md) for milestone design.

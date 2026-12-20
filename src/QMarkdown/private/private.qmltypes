@@ -65,6 +65,7 @@ Module {
         name: "LinkController"
         prototype: "QObject"
         Method { name: "hasLinkFocus"; type: "bool" }
+        Method { name: "press"; Parameter { name: "id"; type: "int" } }
         Property { name: "focusedId"; type: "int"; isReadonly: true; notify: "focusChanged" }
         Signal { name: "focusChanged" }
         Property { name: "enabled"; type: "bool"; notify: "enabledChanged" }

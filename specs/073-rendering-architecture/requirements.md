@@ -714,3 +714,5 @@ persistent windows, six independent acceptance gates and bounded runtime scope.
 [Approved scope and acceptance criteria](m4.2.md), 2026-12-20.
 Desktop selection and copy must follow the document projection in both view
 types. A selection or selection color change must reuse layout and tiles.
+
+See the approved [M4.3 link interaction and accessibility plan](m4.3.md) for milestone requirements.

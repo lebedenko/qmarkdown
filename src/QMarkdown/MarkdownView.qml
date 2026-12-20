@@ -70,6 +70,22 @@ Item {
         else return
         event.accepted = true
     }
+    TapHandler {
+        id: linkTap
+        enabled: viewState.tiled
+        acceptedDevices: root.selectionEnabled
+            ? PointerDevice.TouchScreen | PointerDevice.Stylus
+            : PointerDevice.AllDevices
+        gesturePolicy: TapHandler.DragThreshold
+        property var identity
+        onPressedChanged: if (pressed) identity = viewState.selectionLink(root, point.position)
+        onCanceled: identity = undefined
+        onTapped: function(eventPoint, button) {
+            if (identity !== undefined && identity !== null &&
+                    identity === viewState.selectionLink(root, eventPoint.position))
+                viewState.linkController.press(identity)
+        }
+    }
     // Wayland can label mouse events as TouchPad; accept both pointer devices.
     // Reserve document mouse taps after the passive observer excludes actions.
     // Qt 6.8 Flickable otherwise retains the grab and filters drag updates.
@@ -163,11 +179,16 @@ Item {
         id: viewState
         navigationView: root
         onCopyRequested: function(text) { root.copyRequested(text) }
-        onPresentationReset: selectionGesture.pressedLink = null
+        onPresentationReset: {
+            selectionGesture.pressedLink = null
+            linkTap.identity = undefined
+        }
     }
     DocumentSurface {
         id: surface
         visible: viewState.tiled
+        Accessible.role: Accessible.Document
+        Accessible.ignored: !viewState.tiled
         matchColor: root.searchHighlightColor
         currentColor: root.currentSearchHighlightColor
         coordinator: viewState.tiled ? viewState : null

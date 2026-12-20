@@ -2407,3 +2407,73 @@ shared/static and syntax off/on configuration, QML lint, symbol privacy,
 and both math-disabled linkage checks. The development advisory benchmark
 JSON passed. Repository task check and git diff --check passed. The M1
 desktop baseline remains outstanding before M5 qualification.
+
+## M4.3 links, keyboard navigation and accessibility — 2026-12-20
+
+The [approved plan](m4.3.md) was exercised locally. The experimental renderer
+remains opt-in through `QMARKDOWN_EXPERIMENTAL_TILES=1`.
+
+### Provisioning
+
+All five offline KDE cases passed, covering redirects, HTTP 403, network failure,
+exhausted mirrors and immediate checksum rejection. Fresh canonical images for
+Qt 6.8.0 and 6.12.0 both built. Both provenance records reported the following
+final sources and SHA-256 values after KDE redirected the requests.
+
+| Archive | SHA-256 |
+| --- | --- |
+| [Extra CMake Modules 6.10.0](https://ftp.icm.edu.pl/pub/unix/kde/Attic/frameworks/6.10/extra-cmake-modules-6.10.0.tar.xz) | `506989a0d400913403e669c1912238db053cd6b38dff74b17e2e6f879c79cca0` |
+| [Syntax Highlighting 6.10.0](https://ftp.icm.edu.pl/pub/unix/kde/Attic/frameworks/6.10/syntax-highlighting-6.10.0.tar.xz) | `b5b5e343ff27bc5c95be0051d5606dfcb3295f835830e7fc6dac8d2863891699` |
+
+Neither image needed the Easyname fallback. Both retained the pinned indexer patch.
+
+### Interaction and rendering
+
+Both Release trees passed 29/29 CTest cases. Focused surface tests then passed
+with added shared-document, reentrant navigation and mixed-image checks.
+The final Xvfb matrix passed 13/13 including setup and cleanup in each of 16 runs.
+QSG_INFO confirmed OpenGL and Vulkan on both Qt versions at 100%, 125%, 150%
+and 200%. Early runs caught unwanted reader scrolling for already visible links.
+Two Qt 6.8 Vulkan processes crashed during a concurrent rebuild at 125% and
+150%. Neither failure reproduced in the complete run with fixed binaries.
+
+Both view hosts exercised pointer and touch activation, hover, distinct IDs,
+keyboard boundaries, delayed activation, streaming focus and accessible roles,
+actions and geometry. The window grabs verified focus color over text and a
+selected linked image with Find active. Visible focus traversal retained the
+layout snapshot and texture count. A separate local offscreen probe on both
+SDKs checked double and triple clicks, Shift-click, drag, cancellation, pending
+activation during replacement and focus through zoom. No physical stylus or
+external screen reader was exercised.
+
+### Release benchmarks
+
+The built-in layout and render gates passed on both SDKs. Values are p95
+milliseconds at 100% scaling with CI running concurrently. The first Qt 6.12
+OpenGL 1 MiB run measured 517.39 ms against the 500 ms limit. The table reports
+the complete repeat of that benchmark. Warm preparations, paints, uploads,
+legacy delegates and obsolete results were zero in the rendering samples.
+
+| Qt | Measurement | Mixed 100 KiB | Mixed 1 MiB | Dense 10 KiB |
+| --- | --- | ---: | ---: | ---: |
+| 6.8.0 | Layout | 6.06 | 59.61 | 24.01 |
+| 6.8.0 | Render offscreen | 23.78 | 131.15 | 54.27 |
+| 6.8.0 | Render OpenGL | 30.60 | 151.44 | 62.66 |
+| 6.8.0 | Render Vulkan | 36.96 | 264.63 | 90.34 |
+| 6.12.0 | Layout | 15.76 | 87.21 | 30.04 |
+| 6.12.0 | Render offscreen | 25.35 | 136.00 | 43.43 |
+| 6.12.0 | Render OpenGL | 23.36 | 113.59 | 42.05 |
+| 6.12.0 | Render Vulkan | 24.87 | 115.70 | 51.50 |
+
+### Canonical local CI
+
+The preliminary Qt 6.8 provisioning run passed. Both `task ci-minimum` and
+`task ci-development` then passed with matching renderer, provisioning and
+test sources. On each SDK, all four shared/static and syntax off/on builds
+passed 38 project tests each, QML lint and symbol checks. Each syntax setting
+passed 32 shared and 16 static relocated consumer tests. Both math-disabled
+linkage checks passed per SDK. Qt 6.12 also passed advisory benchmark JSON
+validation. No canonical provisioning failures remain.
+
+Repository checks passed with 99 Python tests and a clean `git diff --check`.
+The separate M1 desktop baseline remains outstanding before M5 qualification.

@@ -36,6 +36,7 @@ struct LayoutStyle {
 };
 using LayoutRange = QPair<int, int>; // projection offset and length
 struct LayoutRequest {
+    int linkId = -1;
     LayoutRange range{-1, 0};
     std::shared_ptr<const DocumentSnapshot> document;
     LayoutStyle style;
@@ -59,7 +60,7 @@ struct BlockGeometry {
     qreal gutter = 0;
     int start = 0, length = 0;
     bool exact = false;
-    QRectF selectable;
+    QRectF selectable, taskRect;
     struct Line { int start; qreal top, bottom; };
     QVector<Line> lines;
     struct Cell {
@@ -71,8 +72,10 @@ struct BlockGeometry {
     QVector<LinkSpan> links;
 };
 struct LayoutSnapshot {
+    int linkId = -1;
     LayoutRange range{-1, 0};
-    QRectF target;
+    QRectF target, linkTarget;
+    QHash<int, QVector<QRectF>> fragments;
     quint64 generation = 0, revision = 0;
     qreal totalHeight = 0, correction = 0, top = 0;
     int pending = 0, hits = 0, evictions = 0, preparations = 0;
@@ -92,7 +95,7 @@ class DocumentLayout : public QObject
     explicit DocumentLayout(QObject *parent = nullptr);
     ~DocumentLayout() override;
     void request(LayoutRequest request);
-    void resolve(LayoutRange range);
+    void resolve(LayoutRange range, int linkId = -1);
     std::shared_ptr<const LayoutSnapshot> snapshot() const { return published; }
   signals:
     void updated();

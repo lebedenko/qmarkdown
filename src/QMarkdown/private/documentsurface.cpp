@@ -1,5 +1,6 @@
 #include "documentsurface.h"
 #include <QQuickWindow>
+#include <QKeyEvent>
 #include <QSGImageNode>
 #include <QSGTexture>
 #include <QSGSimpleRectNode>
@@ -88,6 +89,18 @@ QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     for (const auto &h : std::as_const(highlights))
         (h.image ? root->images : root->overlay)->appendChildNode(
             new QSGSimpleRectNode(h.rect, h.selected ? selectionColor : h.current ? currentColor : matchColor));
+    if (view && !dirty && frame->generation == serial) {
+        const auto links = view->linkController();
+        const auto color = links->color();
+        for (const auto &r : frame->fragments.value(links->focusedId())) {
+            if (!r.intersects(visibleRect.translated(-snap))) continue;
+            auto edge = [&](QRectF rect) { root->images->appendChildNode(new QSGSimpleRectNode(rect, color)); };
+            edge({r.left() - 2, r.top() - 2, r.width() + 4, 2});
+            edge({r.left() - 2, r.bottom(), r.width() + 4, 2});
+            edge({r.left() - 2, r.top(), 2, r.height()});
+            edge({r.right(), r.top(), 2, r.height()});
+        }
+    }
     if (frame->tilesExact) composed = frame->generation;
     return root;
 }
@@ -108,6 +121,7 @@ DocumentSurface::DocumentSurface()
         const qreal before = host ? mapRectFromItem(host, host->boundingRect()).top() : visibleRect.top();
         frame = result;
         refreshHighlights();
+        if (hovering) refreshCursor();
         QPointer<DocumentSurface> guard(this);
         emit statusChanged();
         if (!guard || !view || visibleRect.isEmpty() || host != view->selectionViewport() ||
@@ -119,6 +133,7 @@ DocumentSurface::DocumentSurface()
         const qreal top = host ? mapRectFromItem(host, host->boundingRect()).top() : visibleRect.top();
         visibleRect.moveTop(result->top);
         if (top != result->top) emit correction(result->top - top);
+        if (guard) updateAccessibility();
         if (guard && view) view->refreshDrag();
         if (guard) navigate();
     });
@@ -128,21 +143,102 @@ void DocumentSurface::navigate()
     if (!view || dirty || !frame || frame->generation != serial || lastWidth != width() ||
         visibleRect.isEmpty()) return;
     const auto range = view->navigationRange();
-    layout.resolve(range);
+    if (pendingLink >= 0 && view->linkController()->focusedId() == pendingLink) {
+        QRectF target;
+        for (const auto &rect : frame->fragments.value(pendingLink)) target |= rect;
+        if (target.isEmpty() && frame->linkId == pendingLink) target = frame->linkTarget;
+        if (!target.isEmpty() && view->document() &&
+            view->document()->markdown().startsWith(view->document()->snapshot()->source)) {
+            pendingLink = -1;
+            target.translate(snap);
+            // A reader scrolls to the top of every requested target. Leave an
+            // already visible link in place so Tab only updates the overlay.
+            if (!visibleRect.contains(target))
+                emit view->navigationRequested(mapRectToItem(view->navigationView(), target));
+            return;
+        }
+    }
+    layout.resolve(range, pendingLink);
     if (range.first >= 0 && frame->range == range) view->deliverNavigation(frame->target);
 }
-DocumentSurface::Hit DocumentSurface::hitTest(QQuickItem *source, QPointF point) const
+void DocumentSurface::revealLink(int id)
+{
+    pendingLink = id;
+    navigate();
+}
+void DocumentSurface::focusInEvent(QFocusEvent *event)
+{
+    QQuickItem::focusInEvent(event);
+    if (view) view->linkController()->enter(event->reason() == Qt::BacktabFocusReason);
+}
+void DocumentSurface::focusOutEvent(QFocusEvent *event)
+{
+    QQuickItem::focusOutEvent(event);
+    if (view) view->linkController()->leave();
+}
+void DocumentSurface::keyPressEvent(QKeyEvent *event)
+{
+    if (view && view->linkController()->hasLinkFocus()) {
+        auto links = view->linkController();
+        const auto key = event->key();
+        const auto mods = event->modifiers();
+        if ((key == Qt::Key_Tab || key == Qt::Key_Backtab) && !(mods & ~Qt::ShiftModifier)
+            && links->advance(key == Qt::Key_Backtab || mods.testFlag(Qt::ShiftModifier))) {
+            event->accept();
+            return;
+        }
+        if ((key == Qt::Key_Return || key == Qt::Key_Enter) && !mods) {
+            event->accept();
+            if (!event->isAutoRepeat()) links->press(links->focusedId());
+            return;
+        }
+    }
+    QQuickItem::keyPressEvent(event);
+}
+void DocumentSurface::hoverMoveEvent(QHoverEvent *event)
+{
+    hovering = true;
+    pointer = event->scenePosition();
+    refreshCursor();
+}
+void DocumentSurface::refreshCursor()
+{
+    if (linkAt(this, mapFromScene(pointer)) >= 0) setCursor(Qt::PointingHandCursor);
+    else unsetCursor();
+}
+void DocumentSurface::hoverLeaveEvent(QHoverEvent *)
+{
+    hovering = false;
+    unsetCursor();
+}
+int DocumentSurface::linkAt(QQuickItem *source, QPointF point) const
+{
+    if (!validGeometry()) return -1;
+    const auto local = mapFromItem(source, point);
+    if (!visibleRect.contains(local)) return -1;
+    for (auto it = frame->fragments.cbegin(); it != frame->fragments.cend(); ++it)
+        for (const auto &rect : it.value())
+            if (const auto p = local - snap; rect.contains(p) && p.x() < rect.right() && p.y() < rect.bottom())
+                return it.key();
+    return -1;
+}
+bool DocumentSurface::validGeometry() const
 {
     if (!view || !frame || dirty || lastWidth != width() || frame->generation != serial ||
         !frame->viewportExact || visibleRect.isEmpty() || !isVisible() || !view->document() ||
         view->document()->snapshot()->revision != frame->revision)
-        return {};
+        return false;
 
     if (auto host = view->selectionViewport()) {
-        if (!host->isVisible() || host->window() != window()) return {};
+        if (!host->isVisible() || host->window() != window()) return false;
         const auto current = mapRectFromItem(host, host->boundingRect());
-        if (qMax(0., current.top()) != visibleRect.top()) return {};
+        if (qMax(0., current.top()) != visibleRect.top()) return false;
     }
+    return true;
+}
+DocumentSurface::Hit DocumentSurface::hitTest(QQuickItem *source, QPointF point) const
+{
+    if (!validGeometry()) return {};
     const QPointF p = mapFromItem(source, point) - snap;
     const BlockGeometry *block = nullptr;
     qreal best = std::numeric_limits<qreal>::max();
@@ -253,6 +349,7 @@ void DocumentSurface::refreshHighlights()
 void DocumentSurface::invalidate()
 {
     dirty = true;
+    if (hovering) unsetCursor();
     update();
 }
 void DocumentSurface::setZoom(qreal value)
@@ -267,12 +364,22 @@ void DocumentSurface::setCoordinator(ViewState *state)
 {
     if (view == state) return;
     if (view) {
+        disconnect(view->linkController(), nullptr, this, nullptr);
         disconnect(view, nullptr, this, nullptr);
         view->m_surface = nullptr;
     }
+    setAcceptHoverEvents(state != nullptr);
     view = state;
     if (view) {
         view->m_surface = this;
+        auto links = view->linkController();
+        connect(links, &LinkController::colorChanged, this, &QQuickItem::update);
+        connect(links, &LinkController::focusChanged, this, [this] {
+            if (!view || pendingLink != view->linkController()->focusedId()) pendingLink = -1;
+            update();
+            notifyFocus();
+        });
+        links->rebuildCatalog();
         connect(view, &ViewState::selectionChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::rangeRequested, this, &DocumentSurface::navigate);
         connect(view, &ViewState::searchChanged, this, &DocumentSurface::refreshHighlights);
@@ -338,7 +445,10 @@ void DocumentSurface::sync()
     if (!isVisible() || (host && !host->isVisible()) ||
         (!dirty && frame && frame->exact() && rect.top() >= frame->totalHeight && rect.top() > 0))
         rect = {};
-    if (!dirty && scale == dpr && visibleRect == rect && lastWidth == width()) return;
+    if (!dirty && scale == dpr && visibleRect == rect && lastWidth == width()) {
+        if (frame && screenOrigin != mapToGlobal(snap)) updateAccessibility();
+        return;
+    }
     dirty = false;
     scale = dpr;
     visibleRect = rect;
@@ -348,12 +458,14 @@ void DocumentSurface::sync()
     r.document = view->document() ? view->document()->snapshot() : nullptr;
     if (width() <= 0 || !r.document) {
         frame.reset();
+        updateAccessibility();
         layout.request({});
         update();
         emit statusChanged();
         return;
     }
     r.range = view->navigationRange();
+    r.linkId = pendingLink;
     r.width = width();
     r.zoom = factor;
     r.top = rect.top();

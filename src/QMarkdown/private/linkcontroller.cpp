@@ -1,5 +1,6 @@
 #include "linkcontroller.h"
 #include "viewstate.h"
+#include "documentsurface.h"
 #include "selectionregistration.h"
 #include "formattedtext.h"
 #include <QAccessibleObject>
@@ -52,6 +53,7 @@ void LinkTargetItem::keyReleaseEvent(QKeyEvent *event)
 LinkController::LinkController(ViewState *state) : QObject(state), m_state(state) {}
 int LinkController::focusedId() const
 {
+    if (m_state->tiled()) return m_enabled ? m_current : -1;
     if (m_enabled)
         for (auto *target : m_targets) if (target->hasActiveFocus()) return target->identity;
     return -1;
@@ -60,6 +62,10 @@ void LinkController::setEnabled(bool value)
 {
     if (m_enabled == value) return;
     m_enabled = value;
+    if (auto surface = m_state->m_surface.data()) {
+        if (!value) surface->setFocus(false);
+        surface->setActiveFocusOnTab(value && !catalog.isEmpty());
+    }
     m_restoreFocus = nullptr;
     const auto targets = m_targets;
     for (auto *target : targets) {
@@ -85,6 +91,12 @@ void LinkController::invalidate()
 {
     m_streamingRefresh = false;
     ++m_generation;
+    if (m_state->tiled()) {
+        catalog.clear();
+        leave();
+        if (m_state->m_surface) m_state->m_surface->setFocus(false);
+        return;
+    }
     m_restoreFocus = nullptr;
     const auto old = std::exchange(m_targets, {});
     for (auto *target : old) {
@@ -99,6 +111,11 @@ void LinkController::invalidate()
 }
 void LinkController::reconcile(const QHash<int, int> &identities)
 {
+    if (m_state->tiled()) {
+        m_current = identities.value(m_current, -1);
+        if (m_current < 0 && m_state->m_surface) m_state->m_surface->setFocus(false);
+        return;
+    }
     m_streamingRefresh = true;
     const auto previous = std::exchange(m_targets, {});
     for (auto *target : previous) {
@@ -134,7 +151,7 @@ void LinkController::detach()
 }
 void LinkController::refresh()
 {
-    if (m_queued) return;
+    if (m_state->tiled() || m_queued) return;
     m_queued = true;
     QTimer::singleShot(0, this, [this] { m_queued = false; updateTargets(); });
 }
@@ -150,6 +167,67 @@ void LinkController::focused(LinkTargetItem *target)
     if (m_streamingRefresh || target->generation != m_generation || !m_state->navigationView()) return;
     target->navigationRect = target->mapRectToItem(m_state->navigationView(), target->boundingRect());
     emit m_state->navigationRequested(target->navigationRect);
+}
+void LinkController::rebuildCatalog()
+{
+    catalog.clear();
+    auto collect = [&](auto &&self, const auto &blocks) -> void {
+        for (const auto &block : blocks) {
+            for (const auto &link : block.logicalLinks) {
+                if (!link.length && !link.backlink) {
+                    bool loaded = false;
+                    for (const auto &image : block.images)
+                        if (image.logicalId == link.logicalId && image.linked &&
+                            m_state->m_resources.images().contains(
+                                m_state->m_baseUrl.resolved(QUrl(image.destination)).adjusted(QUrl::RemoveFragment)))
+                            loaded = true;
+                    if (!loaded) continue;
+                }
+                catalog.insert(link.logicalId, link);
+            }
+            self(self, block.children);
+        }
+    };
+    collect(collect, m_state->m_presentationBlocks);
+    if (auto surface = m_state->m_surface.data()) {
+        surface->setActiveFocusOnTab(m_enabled && !catalog.isEmpty());
+        if (!catalog.contains(m_current)) surface->setFocus(false);
+        surface->rebuildAccessibility(m_state->m_presentationBlocks);
+    }
+    emit focusChanged();
+}
+void LinkController::press(int id)
+{
+    auto surface = m_state->m_surface.data();
+    const auto doc = m_state->document();
+    if (surface && surface->isVisible() && surface->isEnabled() && catalog.contains(id) && doc &&
+        doc->markdown().startsWith(doc->snapshot()->source))
+        emit m_state->selectionLinkActivated(catalog.value(id).destination);
+}
+void LinkController::leave()
+{
+    m_current = -1;
+    emit focusChanged();
+}
+void LinkController::enter(bool reverse)
+{
+    if (!m_enabled || catalog.isEmpty()) return;
+    m_current = reverse ? catalog.lastKey() : catalog.firstKey();
+    emit focusChanged();
+    if (m_state->m_surface) m_state->m_surface->revealLink(m_current);
+}
+bool LinkController::advance(bool reverse)
+{
+    auto it = catalog.constFind(focusedId());
+    if (it == catalog.cend()) return false;
+    if (reverse) {
+        if (it == catalog.cbegin()) return false;
+        --it;
+    } else if (++it == catalog.cend()) return false;
+    m_current = it.key();
+    emit focusChanged();
+    if (m_state->m_surface) m_state->m_surface->revealLink(m_current);
+    return true;
 }
 void LinkController::updateTargets()
 {

@@ -816,3 +816,5 @@ unavailable; no launch was reserved or retried.
   reversal, host control and cancellation.
 - S5. Run regressions, Release benchmarks and local CI. Record outcomes
   and limitations in [verification](verification.md).
+
+See the approved [M4.3 link interaction and accessibility plan](m4.3.md) for milestone tasks.
