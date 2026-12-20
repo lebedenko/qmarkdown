@@ -1,0 +1,387 @@
+"""Validate raw attempts and write a report even after an interrupted session."""
+
+import argparse
+import json
+import math
+from itertools import pairwise
+from pathlib import Path
+
+from prepare import BASE, ROOT, VERSIONS
+
+# The prepare module adds the shared desktop helpers to the import path.
+# isort: split
+from runner import HASHES, PAIRS, SIZES
+from validate import association, check, distribution, intervals, motion
+
+LAYOUT = {102400: 500, 1048576: 2500, 10240: 1000}
+FIRST = {102400: 200, 1048576: 500}
+BUDGET = 128 * 1024**2
+INVALID = (ValueError, KeyError, IndexError, TypeError, OverflowError, OSError)
+
+
+def verdict(failures, missing):
+    return "FAIL" if failures else "INCOMPLETE" if missing else "PASS"
+
+
+def evidence_dir(name):
+    if Path(name).name != name or name in ("", ".."):
+        raise argparse.ArgumentTypeError("expected a run name under build/m51")
+    return BASE / name
+
+
+def hardware(row):
+    check(
+        isinstance(row["device"], str) and type(row["deviceType"]) is int,
+        "device identity",
+    )
+    name = row["device"].lower()
+    check(name.strip(), "missing device")
+    if row["deviceType"] == 5 or any(
+        s in name
+        for s in ("llvmpipe", "lavapipe", "softpipe", "swiftshader", "software")
+    ):
+        return "software"
+    # OpenGL can report UnknownDevice even with an identifiable GPU.
+    if row["deviceType"] in (1, 2, 3) or any(
+        s in name for s in ("nvidia", "radeon", "intel", "geforce")
+    ):
+        return "hardware"
+    return "unknown"
+
+
+def identity(row, v, api, size, native):
+    for key, expected in {
+        "qt": v,
+        "api": api,
+        "size": size,
+        "hash": HASHES[size],
+        "width": 480,
+        "height": 640,
+        "platform": "wayland" if native else "xcb",
+        "dpr": 1.25 if native else 1,
+        "body": "DejaVu Sans",
+        "mono": "DejaVu Sans Mono",
+        "bodyPx": 16,
+        "monoPx": 16,
+    }.items():
+        check(row[key] == expected, key)
+    for path in (
+        BASE / v / "src/QMarkdown/libQMarkdown.so",
+        ROOT / f"build/qt-{v}/lib/libQt6Core.so",
+    ):
+        check(any(p.startswith(str(path)) for p in row["paths"]), str(path))
+    return hardware(row)
+
+
+def sample(t, r, native):
+    for k in (
+        "submissionNs",
+        "publicationNs",
+        "layoutNs",
+        "compositionNs",
+        "swapNs",
+        "revision",
+        "generation",
+        "document",
+    ):
+        check(type(t[k]) is int and t[k] > 0, k)
+    check(
+        t["publicationNs"] <= t["compositionNs"] <= t["swapNs"]
+        and t["publicationNs"] <= t["layoutNs"],
+        "clock order",
+    )
+    phases = [t["initial"], t["forward"], t["reverse"], r["sustained"]]
+    for a, b in pairwise(phases):
+        check(0 < a["elapsedNs"] < b["elapsedNs"], "traversal")
+        for k in (
+            "preparations",
+            "paints",
+            "uploads",
+            "evictions",
+            "cpuEvictions",
+            "gpuEvictions",
+        ):
+            check(type(a[k]) is int and type(b[k]) is int and 0 <= a[k] <= b[k], k)
+    counters = (
+        "cpu",
+        "gpu",
+        "prepared",
+        "rssKiB",
+        "items",
+        "queue",
+        "delegates",
+        "obsolete",
+    )
+    for k in counters:
+        check(type(r[k]) is int and r[k] >= int(k not in ("delegates", "obsolete")), k)
+    for k in ("rasterNs", "creationNs"):
+        check(type(t[k]) is int and t[k] >= 0, k)
+    frames = r["frames"]
+    swaps = distribution(intervals(frames, "swapNs"))
+    row = {k: r[k] for k in counters}
+    row.update(
+        {
+            k: t["reverse"][k] - t["forward"][k]
+            for k in ("preparations", "paints", "uploads")
+        }
+    )
+    row.update(
+        stale=t["revision"] != t["document"],
+        submittedMs=t["submissionNs"] / 1e6,
+        publishedMs=t["publicationNs"] / 1e6,
+        forwardMs=(t["forward"]["elapsedNs"] - t["initial"]["elapsedNs"]) / 1e6,
+        reverseMs=(t["reverse"]["elapsedNs"] - t["forward"]["elapsedNs"]) / 1e6,
+        firstMs=t["compositionNs"] / 1e6,
+        swapMs=t["swapNs"] / 1e6,
+        layoutMs=(t["layoutNs"] - t["publicationNs"]) / 1e6,
+        swaps=len(frames),
+        swapP95Ms=swaps["95"] / 1e6,
+    )
+    if native:
+        row["motion"] = motion(frames)
+        row["motion"]["edgeStall"] = (
+            frames[0]["submissionNs"] > 2100000000 or frames[-1]["swapNs"] < 6900000000
+        )
+        row["firstFeedback"] = r["first"]["presentation"]
+        if r["first"]["presentation"] == "presented":
+            row["presentMs"] = (r["first"]["presentedNs"] - r["originNs"]) / 1e6
+            check(row["presentMs"] >= row["firstMs"], "presentation clock")
+    else:
+        for i, f in enumerate(frames):
+            check(
+                f["serial"] == i
+                and 250000000 <= f["submissionNs"] < 1250000000
+                and f["submissionNs"] <= f["swapNs"],
+                "isolated swaps",
+            )
+    return row
+
+
+def read(path, v, api, size, native):
+    meta, t, r = map(json.loads, (path / "stdout").read_text().splitlines())
+    kind = identity(meta, v, api, size, native)
+    return dict(
+        sample(t, r, native), device=meta["device"], kind=kind, screen=meta["screen"]
+    )
+
+
+def pacing(m, failed, missing):
+    if m["missing"] or not m["compliance"]:
+        missing.add("presentation feedback")
+    if m["stalls"] or m["edgeStall"] or m["swaps"]["100"] > 1e8:
+        failed.add("stall >100 ms")
+    if m["compliance"]:
+        for value, limit, period in zip(m["compliance"], (0.95, 0.99), (1.1, 2)):
+            if value < limit:
+                failed.add(f"within {period} refresh periods")
+
+
+def limits(row, failed, missing, native):
+    for k in ("stale", "obsolete", "delegates", "preparations", "paints", "uploads"):
+        if row[k]:
+            failed.add(k)
+    if row["items"] > 512:
+        failed.add("items")
+    for key in ("cpu", "gpu", "prepared"):
+        if row[key] > BUDGET:
+            # The post-trim snapshot can include pinned data. A peak alone
+            # cannot prove that the excess was visible and temporary.
+            missing.add(
+                key + " over budget: verify visible pins and subsequent release"
+            )
+    if native:
+        pacing(row["motion"], failed, missing)
+        if "presentMs" not in row:
+            missing.add("first presentation")
+
+
+def validate_native(path, status, v, api, size):
+    check(status == "clean", f"stop: {status}")
+    row = read(path, v, api, size, True)
+    check(
+        row["kind"] == "hardware" and not row["obsolete"] and not row["stale"],
+        "invalid native frame",
+    )
+    check(
+        row["motion"]["presentation"]
+        and not row["motion"]["stalls"]
+        and not row["motion"]["edgeStall"]
+        and row["motion"]["swaps"]["100"] <= 1e8,
+        "native responsiveness",
+    )
+    check(row["screen"] == reference_screen(path.parent), "display changed")
+
+
+def reference_screen(path):
+    info = json.loads((path / "display.json").read_text())
+    check(
+        info["scale"] == 1.25 and abs(info["refreshRate"] - 240) < 0.1,
+        "reference display",
+    )
+    return info["name"]
+
+
+def outcome(path, failed, missing):
+    result = json.loads((path / "exit.json").read_text())
+    if result["status"] in ("timeout", "signal", "exit"):
+        failed.add(f"{result['status']} ({result['code']})")
+    elif result["status"] != "clean" or result["code"] != 0:
+        missing.add("interrupted")
+    return result["status"] == "clean"
+
+
+def summarize(rows, failed, missing):
+    return {
+        "status": verdict(failed, missing),
+        "failed": sorted(failed),
+        "missing": sorted(missing),
+        "samples": rows,
+    }
+
+
+def layout(root, v, size):
+    path = root / f"{v}-layout"
+    failed, missing = set(), set()
+    rows = []
+    try:
+        outcome(path, failed, missing)
+        lines = (path / "stdout").read_text().splitlines()
+        check(lines[0] == v + " DejaVu Sans / DejaVu Sans Mono", "layout runtime")
+        data = [line.split() for line in lines if line.startswith(str(size) + " ")]
+        check(len(data) == 12, "layout attempts")
+        for i, line in enumerate(data, -2):
+            check(len(line) == 11 and int(line[1]) == i, "layout run")
+            values = list(map(float, line[2:]))
+            check(
+                all(math.isfinite(x) and x >= 0 for x in values)
+                and min(values[:4]) > 0
+                and values[-2] > 0,
+                "layout metrics",
+            )
+            if i >= 0:
+                rows.append(values[3])
+                if values[-1]:
+                    failed.add("warm preparations")
+        if distribution(rows)["95"] > LAYOUT[size]:
+            failed.add("layout p95")
+    except INVALID as error:
+        missing.add(str(error))
+    return dict(
+        summarize(rows, failed, missing),
+        p95={"layoutMs": max(rows)} if len(rows) == 10 else {},
+    )
+
+
+def graphics(root, v, api, size, native):
+    failed, missing = set(), set()
+    rows = []
+    devices = set()
+    if native:
+        try:
+            trace = root / f"{v}-{api}-102400-trace"
+            outcome(trace, failed, missing)
+            validate_native(
+                trace,
+                json.loads((trace / "exit.json").read_text())["status"],
+                v,
+                api,
+                102400,
+            )
+            association(trace, extra_feedback=1)
+        except INVALID as error:
+            missing.add(f"association: {error}")
+    for i in range(-2, 10):
+        path = root / f"{v}-{api}-{size}-{i}"
+        try:
+            if not outcome(path, failed, missing):
+                continue
+            row = read(path, v, api, size, native)
+            devices.add(row["device"])
+            if native:
+                check(row["screen"] == reference_screen(root), "display changed")
+            if row["kind"] != "hardware":
+                missing.add(row["kind"] + " renderer")
+            if i >= 0:
+                rows.append(row)
+                limits(row, failed, missing, native)
+            elif row["obsolete"] or row["stale"]:
+                failed.add("obsolete warmup")
+        except INVALID as error:
+            missing.add(f"{i}: {error}")
+    if len(devices) != 1:
+        missing.add("device identity")
+    metrics = {}
+    if len(rows) == 10:
+        for k in (
+            "submittedMs",
+            "publishedMs",
+            "firstMs",
+            "swapMs",
+            "layoutMs",
+            "presentMs",
+            "forwardMs",
+            "reverseMs",
+        ):
+            if all(k in r for r in rows):
+                metrics[k] = distribution([r[k] for r in rows])["95"]
+        if (
+            size in FIRST
+            and metrics["firstMs"] > FIRST[size]
+            and all(r["kind"] == "hardware" for r in rows)
+        ):
+            failed.add("first frame p95")
+    else:
+        missing.add("ten measurements")
+    return dict(summarize(rows, failed, missing), p95=metrics)
+
+
+def report(isolated, native=None):
+    cases = {}
+    for v in VERSIONS:
+        for size in SIZES:
+            cases[f"{v} layout {size}"] = layout(isolated, v, size)
+    for phase, root in (("isolated", isolated), ("native", native)):
+        if not root:
+            cases[phase] = summarize([], set(), {"authorized session pending"})
+            continue
+        for v, api in PAIRS:
+            for size in SIZES:
+                cases[f"{phase} {v} {api} {size}"] = graphics(
+                    root, v, api, size, phase == "native"
+                )
+    # Xvfb software timings remain diagnostic. Equivalent native hardware
+    # evidence can supply the missing performance qualification.
+    statuses = set()
+    for name, c in cases.items():
+        if (
+            name.startswith("isolated ")
+            and c["missing"] == ["software renderer"]
+            and not c["failed"]
+            and cases.get(name.replace("isolated ", "native "), {}).get("status")
+            == "PASS"
+        ):
+            continue
+        statuses.add(c["status"])
+    return {
+        "status": verdict("FAIL" in statuses, "INCOMPLETE" in statuses),
+        "cases": cases,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("isolated", type=evidence_dir)
+    parser.add_argument("--native", type=evidence_dir)
+    args = parser.parse_args()
+    result = report(args.isolated, args.native)
+    output = args.native or args.isolated
+    (output / "report.json").write_text(json.dumps(result, indent=2))
+    for name, c in result["cases"].items():
+        times = " ".join(
+            f"{k}={v:.2f}"
+            for k, v in c.get("p95", {}).items()
+            if k in ("firstMs", "swapMs", "layoutMs", "presentMs")
+        )
+        print(c["status"], name, times, *c["failed"], *c["missing"][:2])
+    print("M5.1", result["status"])
+    raise SystemExit({"PASS": 0, "FAIL": 1, "INCOMPLETE": 2}[result["status"]])

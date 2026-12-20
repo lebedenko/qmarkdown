@@ -1,5 +1,54 @@
 # Actual verification
 
+## M5.1 absolute qualification — 2026-12-21
+
+**INCOMPLETE.** The [approved protocol](m5.1.md) produced six PASS layout
+cases, six PASS Vulkan cases, six INCOMPLETE hardware OpenGL cases and no
+observed FAIL cases. Native presentation remains INCOMPLETE. The historical
+baseline was committed locally as `5f006ea`. No legacy viewer ran.
+
+Both module and driver CMake caches confirmed Release and the corresponding
+exact SDK. Recorded runtime paths, Qt versions, backend, device, viewport,
+fonts and fixture hashes matched the isolated configurations. The module
+still carries the existing project version. The offscreen benchmark completed
+72 runs including warmups. All 144 Xvfb attempts exited cleanly, yielding 120
+measured samples. Raw attempts and the machine report remain under ignored
+`build/m51/isolated/`. The validator returned 2 as expected for incomplete
+evidence.
+
+Nearest-rank p95 milliseconds follow. Graphics cells show exact composition
+and swap from submission. Dense first frames are diagnostic.
+
+| Qt | Workload | Independent layout | Vulkan composition / swap | OpenGL software composition / swap |
+| --- | --- | ---: | ---: | ---: |
+| 6.8.0 | Mixed 100 KiB | 4.82 | 39.50 / 42.90 | 35.40 / 41.54 |
+| 6.8.0 | Mixed 1 MiB | 53.03 | 128.22 / 131.70 | 123.70 / 128.70 |
+| 6.8.0 | Dense 10 KiB | 21.43 | 60.38 / 63.72 | 60.08 / 64.87 |
+| 6.12.0 | Mixed 100 KiB | 5.18 | 45.28 / 48.50 | 33.09 / 40.33 |
+| 6.12.0 | Mixed 1 MiB | 52.51 | 126.59 / 129.86 | 126.97 / 131.82 |
+| 6.12.0 | Dense 10 KiB | 19.96 | 60.68 / 64.07 | 62.42 / 66.93 |
+
+Across measured graphics samples the resident reverse pass added zero
+preparations, raster paints or texture requests. There were no ordinary
+block delegates, obsolete frames, crashes or hangs. Peak visual count was
+71 and peak renderer queue depth was one. Post-trim peaks in bytes were
+6,316,020 prepared, 8,520,192 CPU raster and 6,390,144 texture. No evictions
+or visible-set exceptions occurred. Peak process RSS was 424,900 KiB on
+6.12.0 Vulkan at 1 MiB. RSS includes non-cache allocations.
+
+QRhi identified the NVIDIA GeForce RTX 4080 Laptop GPU on Vulkan. Both
+OpenGL runtimes selected Mesa llvmpipe under Xvfb, so their timings cannot
+qualify hardware performance. The separately authorized idle Wayland
+session remains outstanding for all four configurations. First presentation,
+frame association, refresh compliance, discarded and missing feedback and
+sustained presentation stalls remain unverified. No compositor settings
+changed.
+
+Both SDKs passed the four offscreen CTest suites for layout, raster, tile
+cache and surface. Nine qualification tests and five desktop helper tests
+passed. Ruff, `task check`, `python3 scripts/check-storage.py` and
+`git diff --check` passed.
+
 ## M1 desktop baseline — 2026-12-21
 
 The owner approved [reduced coverage](m1-desktop.md) after repeated desktop

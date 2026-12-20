@@ -171,7 +171,7 @@ def read(directory, v, api, size, mode, screen):
     return result
 
 
-def association(path):
+def association(path, extra_feedback=0):
     import re
 
     pending = None
@@ -191,10 +191,9 @@ def association(path):
             check(attached, "unrelated commit")
             pending = None
             count += 1
+    frames = json.loads((path / "stdout").read_text().splitlines()[2])["frames"]
     check(
-        not pending
-        and count
-        == len(json.loads((path / "stdout").read_text().splitlines()[2])["frames"]),
+        not pending and count == extra_feedback + len(frames),
         "feedback count",
     )
     return count

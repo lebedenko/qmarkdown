@@ -236,7 +236,7 @@ Changes to the selected rendering architecture or support requirements require a
 
 ## 5. Verification and acceptance
 
-Run comparable benchmarks against 1.18.0 on the same reference workstation, using fixed fonts, fixtures and viewport dimensions.
+The [approved M5.1 amendment](m5.1.md) qualifies 2.0 independently on the reference workstation with fixed fonts, fixtures and viewport dimensions. Historical 1.18.0 measurements are supplementary.
 
 ### Performance targets
 
