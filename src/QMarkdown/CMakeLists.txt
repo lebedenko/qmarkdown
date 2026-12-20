@@ -15,6 +15,8 @@ set_source_files_properties(private/ListBlock.qml PROPERTIES
     QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS ListBlock.qml)
 set_source_files_properties(private/HeadingSeparator.qml PROPERTIES
     QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS HeadingSeparator.qml)
+set_source_files_properties(private/TileControls.qml PROPERTIES
+    QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS TileControls.qml)
 set_source_files_properties(private/CodeSurface.qml PROPERTIES
     QT_QML_INTERNAL_TYPE TRUE QT_RESOURCE_ALIAS CodeSurface.qml)
 set_source_files_properties(private/CodeActionHost.qml PROPERTIES
@@ -36,7 +38,7 @@ qt_add_qml_module(QMarkdown
     QML_FILES MarkdownView.qml MarkdownReader.qml
         private/BlockSequence.qml private/TextBlock.qml private/SelectableText.qml
         private/ImageBlock.qml private/ListBlock.qml private/HeadingSeparator.qml
-        private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml private/Layout.js
+        private/TileControls.qml private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml private/Layout.js
     SOURCES markdowndocument.h markdowndocument.cpp syntaxhighlightingprovider.h syntaxhighlightingprovider.cpp private/sourcewheelarea.h private/mathitem.h private/mathitem.cpp syntaxtheme.h syntaxtheme.cpp private/syntaxhighlighter.h private/syntaxhighlighter.cpp private/syntaxbackend.cpp
         private/linkcontroller.h private/linkcontroller.cpp private/taskindicatoritem.cpp private/taskindicatoritem.h private/pixellineitem.cpp private/pixellineitem.h private/selectionregistration.h private/selectionregistration.cpp
         private/presentation.h private/presentation.cpp private/decodescheduler.h private/decodescheduler.cpp markdownresourcepolicy.h private/resourcecontroller.h private/resourcecontroller.cpp private/imageitem.h moduleanchor.h markdownstyle.h markdownstyle.cpp
@@ -100,7 +102,7 @@ install(FILES private/qmldir private/private.qmltypes
 
 install(FILES private/BlockSequence.qml private/TextBlock.qml private/SelectableText.qml
     private/ImageBlock.qml private/ListBlock.qml private/HeadingSeparator.qml
-    private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml
+    private/TileControls.qml private/CodeSurface.qml private/CodeActionHost.qml private/TableBlock.qml private/TaskIndicatorHost.qml
     DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown")
 install(FILES private/Layout.js DESTINATION "${QMARKDOWN_QML_INSTALL_DIR}/QMarkdown/private")
 

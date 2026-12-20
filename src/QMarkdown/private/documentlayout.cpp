@@ -435,9 +435,11 @@ struct DocumentLayout::State {
             if (input.objects.contains(b.identity)) {
                 n.natural = input.objects.value(b.identity) * z;
                 n.height = n.before + n.natural.height() + n.after;
+                if (n.natural.width() > qMax(1., n.width - 2 * n.inset)) n.height += 10 * z;
                 return;
             }
-            if (s.numbers) {
+            if (s.numbers && !b.displayMath)
+            {
                 const QFontMetricsF code(n.font);
                 const int count = b.text.count(u'\n') + 1 - b.text.endsWith(u'\n');
                 for (int i = 1; i <= qMax(1, count); ++i)
@@ -528,14 +530,17 @@ struct DocumentLayout::State {
             auto size = input.formulas.value(b.selectionOffset + f.start);
             if (size.isEmpty()) continue;
             auto recording = std::make_shared<MathRecording>();
-            if (auto supplied = input.recordings.value(b.selectionOffset + f.start)) {
+            auto supplied = input.recordings.value(b.selectionOffset + f.start);
+            if (supplied)
+            {
                 QPainter painter(&recording->picture);
                 painter.scale(z, z);
                 painter.drawPicture(QPointF(), supplied->picture);
             }
             recording->size = size * z;
-            recording->ascent = size.height() * z * .8;
-            recording->descent = size.height() * z * .2;
+            const bool measured = supplied && supplied->ascent + supplied->descent > 0;
+            recording->ascent = measured ? supplied->ascent * z : size.height() * z * .8;
+            recording->descent = measured ? supplied->descent * z : size.height() * z * .2;
             t.m_mathRequests.append({f.start, f.length, {}, recording});
         }
         t.prepare();
@@ -570,6 +575,57 @@ struct DocumentLayout::State {
     Node *readingAnchor = nullptr;
     qreal overflow = 0;
     bool prefetched = false;
+    QRectF codeViewport(Node &n, qreal y)
+    {
+        qreal width = qMax(1., n.width - 2 * n.inset - n.gutter);
+        if (!n.key.isEmpty()) width = lookup(n, false).text.m_layoutWidth;
+        const bool horizontal = (n.key.isEmpty() || !input.style.wrap) && n.natural.width() > width;
+        return {n.x + n.inset + n.gutter, y + n.before, width,
+                n.height - n.before - n.after - (horizontal ? 10 * input.zoom : 0)};
+    }
+    bool separate(Node &n)
+    {
+        if (!input.interactive || n.block->kind != Kind::CodeBlock || n.pending) return false;
+        auto size = codeViewport(n, 0).size();
+        return n.natural.height() > size.height() + .001 || n.natural.width() > size.width() + .001;
+    }
+    CodePosition position(Node &n, QRectF viewport, QRectF reveal = {})
+    {
+        auto &b = *n.block;
+        auto pos = input.positions.value(b.identity);
+        auto &offset = pos.offset;
+        if (pos.anchor >= 0 && !n.key.isEmpty())
+        {
+            for (const auto &cell : lookup(n, false).text.m_cursorCells)
+                if (cell.start == pos.anchor)
+                {
+                    offset = cell.rect.topLeft() + pos.residual;
+                    break;
+                }
+        }
+        auto max = n.natural - viewport.size();
+        if (pos.bottom && b.codeFenced && b.text.size() > pos.length && pos.length > 0)
+            offset.setY(max.height());
+        if (!reveal.isEmpty())
+        {
+            auto local = reveal.translated(-viewport.topLeft());
+            offset.setX(qMin(local.left(), qMax(offset.x(), local.right() - viewport.width())));
+            offset.setY(qMin(local.top(), qMax(offset.y(), local.bottom() - viewport.height())));
+        }
+        offset.setX(qBound(0., offset.x(), qMax(0., max.width())));
+        offset.setY(qBound(0., offset.y(), qMax(0., max.height())));
+        pos.bottom = offset.y() >= max.height() - 1;
+        pos.length = b.text.size();
+        pos.anchor = -1;
+        return pos;
+    }
+    void syntaxKey(QDataStream &stream, quint64 identity) const
+    {
+        const auto spans = input.tokens.value(identity);
+        stream << spans.size();
+        for (auto span : spans)
+            stream << span.start << span.length << int(span.role) << input.theme[int(span.role)];
+    }
     void paintNode(QPainter &p, Node &n, qreal y, bool fg)
     {
         const auto &b = *n.block;
@@ -619,8 +675,15 @@ struct DocumentLayout::State {
         case Kind::CodeBlock:
             color = c.code;
             if (!fg && !b.displayMath) box(c.codeFill, c.border, c.borderWidth * z);
+            if (separate(n))
+            {
+                p.restore();
+                return;
+            }
             if (fg && input.recordings.contains(b.selectionOffset) && input.objects.contains(b.identity)) {
-                p.translate(origin);
+                auto area = codeViewport(n, y);
+                p.setClipRect(area);
+                p.translate(origin + QPointF(qMax(0., (area.width() - n.natural.width()) / 2), 0));
                 p.scale(z, z);
                 p.drawPicture(QPointF(), input.recordings[b.selectionOffset]->picture);
             }
@@ -692,7 +755,7 @@ struct DocumentLayout::State {
             if (fg) {
                 QColor palette[] = {color.isValid() ? color : c.body, c.link,
                                     c.literal.isValid() ? c.literal : color};
-                t.paintForeground(&p, palette);
+                t.paintForeground(&p, palette, input.tokens.value(b.identity), input.theme.data());
             } else
                 for (auto r : t.m_codeRects)
                     p.fillRect(r, c.inlineFill);
@@ -744,6 +807,7 @@ struct DocumentLayout::State {
                     << n.before << int(b.taskState) << n.index << b.start << b.ordered << b.delimiter
                     << n.parent->index << n.parent->gutter;
                 if (n.parent->row()) out << n.parent->height;
+                if (tile.foreground && b.kind == Kind::CodeBlock && !separate(n)) syntaxKey(out, b.identity);
                 if (b.kind == Kind::Image) out << input.pictures.value(b.selectionOffset, b.image).cacheKey();
                 if (b.kind == Kind::Backlinks)
                     for (auto &l : b.logicalLinks)
@@ -778,6 +842,82 @@ struct DocumentLayout::State {
                 ++stats.tileHits;
             if (tile.visible) stats.tiles.append(tile);
             tile.image = {};
+        }
+        // Source tiles live in block-local coordinates. Only placement changes during a pan.
+        for (const auto &g : std::as_const(stats.blocks))
+        {
+            if (g.kind != Kind::CodeBlock || !g.exact) continue;
+            auto node = byId.value(g.identity);
+            if (!node || !separate(*node)) continue;
+            for (bool gutter : {false, true})
+            {
+                auto clip = g.selectable;
+                auto size = g.natural;
+                auto offset = g.position.offset;
+                if (gutter)
+                {
+                    if (!g.gutter) continue;
+                    clip.setLeft(clip.left() - g.gutter);
+                    clip.setWidth(g.gutter);
+                    size.setWidth(g.gutter);
+                    offset.setX(0);
+                }
+                auto origin = clip.topLeft() - offset;
+                auto visible = clip.intersected({input.left, input.top, input.visibleWidth, input.height});
+                for (auto tile :
+                     TilePlanner::plan(visible.translated(-origin), size, input.scale, input.generation))
+                {
+                    if (!tile.foreground || !tile.visible) continue;
+                    tile.translation = origin;
+                    tile.clip = clip;
+                    QDataStream out(&tile.key, QIODevice::WriteOnly);
+                    out << QByteArray("source") << style << node->key << gutter << tile.pixels << tile.scale
+                        << (gutter ? input.paint.number : input.paint.code);
+                    if (node->key.isEmpty())
+                    {
+                        out << g.natural;
+                        if (auto rec = input.recordings.value(g.start)) out << rec->picture;
+                    }
+                    else if (!gutter) syntaxKey(out, g.identity);
+                    tile.image = store.images.get(tile.key);
+                    if (!tile.image)
+                    {
+                        tile.image =
+                            std::make_shared<const QImage>(TileRasterizer::draw(tile, [&](QPainter &p) {
+                                if (node->key.isEmpty())
+                                {
+                                    p.scale(input.zoom, input.zoom);
+                                    if (auto rec = input.recordings.value(g.start))
+                                        p.drawPicture(QPointF(), rec->picture);
+                                    return;
+                                }
+                                const auto &t = lookup(*node, true).text;
+                                if (gutter)
+                                {
+                                    p.setFont(node->font);
+                                    p.setPen(input.paint.number);
+                                    int number = 1;
+                                    for (auto line : t.m_cursorLines)
+                                    {
+                                        if (line.start && t.m_text.at(line.start - 1) != u'\n') continue;
+                                        p.drawText(QPointF(0, line.top + QFontMetricsF(node->font).ascent()),
+                                                   QString::number(number++));
+                                    }
+                                }
+                                else
+                                {
+                                    QColor palette[]{input.paint.code, input.paint.link, input.paint.literal};
+                                    t.paintForeground(&p, palette, input.tokens.value(g.identity),
+                                                      input.theme.data());
+                                }
+                            }));
+                        store.images.insert(tile.key, tile.image, tile.image->sizeInBytes());
+                        ++stats.paints;
+                    }
+                    else ++stats.tileHits;
+                    stats.tiles.append(tile);
+                }
+            }
         }
         prefetched = stats.tilesExact;
         stats.resident = store.trim();
@@ -949,7 +1089,8 @@ struct DocumentLayout::State {
                     lookup(*n, n->y() + n->height > input.top && n->y() < input.top + input.height);
                 n->natural = p.natural;
                 auto ink = p.text.m_inkBounds.translated(0, n->before);
-                overflow = qMax(overflow, qMax(-ink.top(), ink.bottom() - p.height));
+                if (n->block->kind != Kind::CodeBlock)
+                    overflow = qMax(overflow, qMax(-ink.top(), ink.bottom() - p.height));
                 n->measured(p.height);
                 stats.evictions += cache.trim();
             }
@@ -994,14 +1135,45 @@ struct DocumentLayout::State {
                 g.selectable.setWidth(qMin(n.width, n.natural.width()));
                 return;
             }
+            if (b.kind == Kind::CodeBlock)
+            {
+                g.source = b.text;
+                g.info = b.infoString;
+                g.language = b.language;
+                g.fenced = b.codeFenced;
+                g.standalone = b.displayMath;
+                g.inset = n.inset;
+                g.padding = n.after;
+                g.lineHeight = QFontMetricsF(n.font).height();
+                g.selectable = codeViewport(n, y);
+                if (n.key.isEmpty() && g.natural.width() < g.selectable.width())
+                {
+                    g.selectable.setLeft(g.selectable.left() +
+                                         (g.selectable.width() - g.natural.width()) / 2);
+                    g.selectable.setWidth(g.natural.width());
+                }
+                g.position = position(n, g.selectable);
+                g.textOrigin -= g.position.offset;
+                if (!g.position.offset.isNull() && !n.key.isEmpty())
+                {
+                    qreal distance = std::numeric_limits<qreal>::max();
+                    for (const auto &cell : lookup(n, true).text.m_cursorCells)
+                    {
+                        auto delta = g.position.offset - cell.rect.topLeft();
+                        auto score = qAbs(delta.y()) * n.natural.width() + qAbs(delta.x());
+                        if (score >= distance) continue;
+                        distance = score;
+                        g.position.anchor = cell.start;
+                        g.position.residual = delta;
+                    }
+                }
+            }
+            else g.selectable = g.rect;
             if (n.key.isEmpty()) {
-                if (b.kind == Kind::CodeBlock) g.selectable = g.rect;
                 return;
             }
             const auto &t = lookup(n, true).text;
-            g.selectable = g.rect;
-            if (b.kind == Kind::CodeBlock)
-                g.selectable.adjust(n.inset + n.gutter, n.before, -n.inset, -n.after);
+
             for (const auto &l : t.m_cursorLines)
                 g.lines.append({l.start + g.start, l.top + g.textOrigin.y(), l.bottom + g.textOrigin.y()});
             for (const auto &a : t.m_paintedAtoms)
@@ -1010,7 +1182,7 @@ struct DocumentLayout::State {
                 g.cells.append(
                     {c.start + g.start, c.end + g.start, c.rect.translated(g.textOrigin), c.reversed});
         };
-        root.visit(input.top, input.top + input.height, 0, publish);
+        stats.revealed.clear();
         stats.linkId = r.linkId;
         stats.linkTarget = {};
         for (auto node : linkNodes.value(r.linkId)) {
@@ -1042,8 +1214,18 @@ struct DocumentLayout::State {
                 const auto width = n.block->kind == Kind::Image ? qMin(n.width, n.natural.width()) : n.width;
                 bounds = {n.x, y, width, n.height};
             }
+            if (n.block->kind == Kind::CodeBlock && input.interactive)
+            {
+                auto viewport = codeViewport(n, y);
+                auto pos = position(n, viewport, bounds);
+                input.positions[n.block->identity] = pos;
+                stats.revealed[n.block->identity] = pos;
+                bounds = bounds.translated(-pos.offset).intersected(viewport);
+                stats.tilesExact = false;
+            }
             stats.target |= bounds;
         });
+        root.visit(input.top, input.top + input.height, 0, publish);
         if (!ready) stats.target = {};
         stats.layoutNs += timer.nsecsElapsed();
         if (input.scale > 0 && stats.viewportExact &&

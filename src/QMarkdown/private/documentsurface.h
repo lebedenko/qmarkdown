@@ -18,6 +18,11 @@ class DocumentSurface : public QQuickItem
     Q_PROPERTY(bool pending READ pending NOTIFY statusChanged)
   public:
     DocumentSurface();
+    Q_INVOKABLE QVariantList codeBlocks() const;
+    Q_INVOKABLE void pan(QString id, QPointF offset);
+    Q_INVOKABLE void syntax(QString id, QObject *request);
+    Q_INVOKABLE void measure(QString id, qreal height);
+    Q_INVOKABLE void resetMeasurements();
     ~DocumentSurface() override;
     int linkAt(QQuickItem *source, QPointF point) const;
     void revealLink(int id);
@@ -63,6 +68,8 @@ class DocumentSurface : public QQuickItem
     std::atomic<qint64> uploads{0}, creationNs{0}, textureBytes{0};
   signals:
     void coordinatorChanged();
+    void retireControls();
+    void controlsChanged();
     void statusChanged();
     void zoomChanged();
     void bulletChanged();
@@ -72,6 +79,19 @@ class DocumentSurface : public QQuickItem
     void invalidate();
 
   private:
+    struct FormulaRequest
+    {
+        quint64 displayId = 0;
+        MathCancellation cancellation;
+        std::shared_ptr<const MathRecording> result;
+    };
+    QHash<int, FormulaRequest> formulas;
+    QByteArray formulaKey;
+    void addMath(LayoutRequest &request);
+    void cancelMath();
+    QHash<quint64, HighlightSpans> tokens;
+    QHash<quint64, QSizeF> headers;
+    QHash<quint64, CodePosition> positions;
     void refreshCursor();
     void retireAccessibility();
     bool hovering = false;
@@ -95,6 +115,7 @@ class DocumentSurface : public QQuickItem
     QPointF snap;
     qreal factor = 1, scale = 0, lastWidth = 0;
     quint64 serial = 0;
+    bool picturesStale = false;
     bool dirty = true, replaceBullet = false;
 };
 } // namespace QMarkdownPrivate

@@ -22,6 +22,8 @@ struct TileRequest {
     quint64 generation;
     QByteArray key;
     std::shared_ptr<const QImage> image;
+    QPointF translation{};
+    QRectF clip{};
     QRectF region() const;
 };
 struct TilePlanner {

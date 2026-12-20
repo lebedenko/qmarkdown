@@ -376,7 +376,8 @@ void ViewState::resetResourcePolicy() {
 void ViewState::reloadResources() {
     if (m_pendingPublication) { m_restartResources = true; reparse(); return; }
     m_resources.restart(m_sourceBlocks, m_baseUrl, *m_policy);
-    if (!tiled()) m_blocks.replace(m_presentationBlocks);
+    if (tiled()) emit picturesChanged();
+    else m_blocks.replace(m_presentationBlocks);
 }
 void ViewState::reparse()
 {
@@ -497,7 +498,12 @@ void ViewState::publishDocument()
         m_targetStart = -1;
         rebuildHeadings();
         if (!guard) return;
+        const bool pendingReveal = tiled() && retaining && m_targetSearch && m_revealSource && matchStart >= 0;
         rebuildSearch(!retaining, matchStart);
+        if (guard && pendingReveal && m_currentMatch >= 0) {
+            m_targetStart = m_matches[m_currentMatch].start;
+            m_targetLength = m_matches[m_currentMatch].length;
+        }
     }
     if (!guard) return;
     if (retaining) {
@@ -1079,9 +1085,12 @@ void ViewState::scrollSelection()
     // A source viewport consumes edge movement before the outer reader.
     bool internalVertical = false;
     if (auto *item = selectionItemAt(m_dragView, m_dragView->mapFromScene(m_pointerScene))) {
-        for (auto *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+        // Tile controls register the viewport itself. Legacy text is a descendant.
+        for (auto *parent = tiled() ? item : item->parentItem(); parent; parent = parent->parentItem()) {
             if (!parent->property("codeSourceViewport").toBool()) continue;
             const auto point = parent->mapFromScene(m_pointerScene);
+            if (tiled() && !parent->boundingRect().adjusted(-selectionEdgeDistance, -selectionEdgeDistance,
+                    selectionEdgeDistance, selectionEdgeDistance).contains(point)) break;
             auto scrollAxis = [&](const char *offset, const char *extent, qreal coordinate, qreal span) {
                 const qreal before = parent->property(offset).toReal();
                 const qreal near = coordinate, far = span - coordinate;

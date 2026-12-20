@@ -35,7 +35,17 @@ struct LayoutStyle {
     qreal codeViewport = 0, ratio = .5;
 };
 using LayoutRange = QPair<int, int>; // projection offset and length
+struct CodePosition
+{
+    QPointF offset, residual;
+    int anchor = -1, length = 0;
+    bool bottom = true;
+};
 struct LayoutRequest {
+    QHash<quint64, CodePosition> positions;
+    bool interactive = false;
+    QHash<quint64, HighlightSpans> tokens;
+    std::array<QColor, 12> theme;
     int linkId = -1;
     LayoutRange range{-1, 0};
     std::shared_ptr<const DocumentSnapshot> document;
@@ -60,6 +70,10 @@ struct BlockGeometry {
     qreal gutter = 0;
     int start = 0, length = 0;
     bool exact = false;
+    QString source, language, info;
+    bool fenced = false, standalone = false;
+    qreal inset = 0, padding = 0, lineHeight = 0;
+    CodePosition position;
     QRectF selectable, taskRect;
     struct Line { int start; qreal top, bottom; };
     QVector<Line> lines;
@@ -74,6 +88,7 @@ struct BlockGeometry {
 struct LayoutSnapshot {
     int linkId = -1;
     LayoutRange range{-1, 0};
+    QHash<quint64, CodePosition> revealed;
     QRectF target, linkTarget;
     QHash<int, QVector<QRectF>> fragments;
     quint64 generation = 0, revision = 0;

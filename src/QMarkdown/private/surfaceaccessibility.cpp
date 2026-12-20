@@ -148,6 +148,7 @@ void registerSurfaceAccessibility()
 
 DocumentSurface::~DocumentSurface()
 {
+    cancelMath();
     retireAccessibility();
 }
 

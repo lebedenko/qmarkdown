@@ -599,7 +599,8 @@ QRectF PreparedTextLayout::sourceRectangleAt(int position) const
     return {};
 }
 
-void PreparedTextLayout::paintForeground(QPainter *painter, const QColor *palette) const
+void PreparedTextLayout::paintForeground(QPainter *painter, const QColor *palette,
+                                         const HighlightSpans &tokens, const QColor *theme) const
 {
     painter->setPen(m_color);
     for (const auto &run : m_paintedRuns) {
@@ -612,7 +613,35 @@ void PreparedTextLayout::paintForeground(QPainter *painter, const QColor *palett
         glyphs.setUnderline(false);
         glyphs.setStrikeOut(false);
         glyphs.setOverline(false);
-        painter->drawGlyphRun(run.origin, glyphs);
+        if (tokens.isEmpty() || !theme)
+        {
+            painter->drawGlyphRun(run.origin, glyphs);
+        }
+        else
+        {
+            // String indexes survive shaping, including fallback runs and RTL.
+            // Partition only the paint call so token changes never reshape text.
+            const auto indexes = glyphs.stringIndexes();
+            const auto ids = glyphs.glyphIndexes();
+            const auto positions = glyphs.positions();
+            auto roleAt = [&](int source) {
+                auto it = std::lower_bound(
+                    tokens.cbegin(), tokens.cend(), source,
+                    [](const HighlightSpan &span, int i) { return span.start + span.length <= i; });
+                return it != tokens.cend() && it->start <= source ? int(it->role) : -1;
+            };
+            for (int first = 0; first < indexes.size();)
+            {
+                const int role = roleAt(indexes[first]);
+                int end = first + 1;
+                while (end < indexes.size() && roleAt(indexes[end]) == role)
+                    ++end;
+                painter->setPen(role >= 0 && theme[role].isValid() ? theme[role] : color);
+                glyphs.setRawData(ids.constData() + first, positions.constData() + first, end - first);
+                painter->drawGlyphRun(run.origin, glyphs);
+                first = end;
+            }
+        }
         for (const auto &decoration : run.decorations) {
             painter->setPen(QPen(color, decoration.thickness, Qt::SolidLine, Qt::FlatCap));
             painter->drawLine(decoration.line.translated(run.origin));

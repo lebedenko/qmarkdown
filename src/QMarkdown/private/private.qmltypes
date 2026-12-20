@@ -11,6 +11,13 @@ Module {
         Property { name: "contentHeight"; type: "double"; isReadonly: true; notify: "statusChanged" }
         Property { name: "exact"; type: "bool"; isReadonly: true; notify: "statusChanged" }
         Property { name: "pending"; type: "bool"; isReadonly: true; notify: "statusChanged" }
+        Signal { name: "retireControls" }
+        Signal { name: "controlsChanged" }
+        Method { name: "codeBlocks"; type: "QVariantList" }
+        Method { name: "syntax"; Parameter { name: "id"; type: "QString" } Parameter { name: "request"; type: "QObject"; isPointer: true } }
+        Method { name: "measure"; Parameter { name: "id"; type: "QString" } Parameter { name: "height"; type: "double" } }
+        Method { name: "resetMeasurements" }
+        Method { name: "pan"; Parameter { name: "id"; type: "QString" } Parameter { name: "offset"; type: "QPointF" } }
         Signal { name: "statusChanged" }
         Signal { name: "correction"; Parameter { name: "delta"; type: "double" } }
     }

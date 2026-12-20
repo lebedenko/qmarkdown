@@ -13,6 +13,185 @@ class SurfaceTest : public QObject
 {
     Q_OBJECT
   private slots:
+    void code_data()
+    {
+        selection_data();
+    }
+    void code()
+    {
+        QFETCH(bool, reader);
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(QByteArray("import QtQuick\nimport QMarkdown\n") +
+                              (reader ? "MarkdownReader { view" : "MarkdownView ") + R"({
+                codeBlockScrollBar: Component {
+                    Item {
+                        required property int orientation
+                        required property real position
+                        required property real size
+                        required property bool active
+                        required property var requestPosition
+                        objectName: orientation === Qt.Vertical ? "verticalBar" : "horizontalBar"
+                    }
+                }
+                codeBlockActions: Component {
+                    Item {
+                        objectName: "copyHeader"
+                        required property string codeText
+                        required property var requestCopy
+                        implicitHeight: 26
+                        function copy() { requestCopy() }
+                    }
+                }
+                codeBlockWrapEnabled: false
+                codeBlockLineNumbersVisible: true
+                codeBlockHeightLimitEnabled: true
+                codeBlockMinimumLines: 3
+                codeBlockMaximumLines: 3
+            })" + (reader ? "}" : ""),
+                          QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(240, 360);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY(root);
+        root->setParentItem(window.contentItem());
+        auto surface = root->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        const QString source = QString("abcdefghijklmnopqrstuvwxyz0123456789\n").repeated(20) + "needle\n";
+        root->setSize({240, 360});
+        auto host = reader ? root->property("view").value<QObject *>() : root.get();
+        host->setProperty("markdown", "~~~cpp\n" + source + "~~~\n");
+        window.show();
+        QTRY_VERIFY(surface->complete() && surface->exact() && !surface->snapshot()->prefetch);
+        QVERIFY(!surface->snapshot()->blocks.isEmpty());
+        auto first = surface->snapshot()->blocks.first();
+        auto vertical = root->findChild<QQuickItem *>("verticalBar");
+        auto horizontal = root->findChild<QQuickItem *>("horizontalBar");
+        QVERIFY(vertical && horizontal);
+        QVERIFY(vertical->property("size").toReal() < 1);
+        auto header = root->findChild<QQuickItem *>("copyHeader");
+        QVERIFY(header);
+        QSignalSpy copied(host, SIGNAL(codeBlockCopyRequested(QString)));
+        QVERIFY(QMetaObject::invokeMethod(header, "copy"));
+        QCOMPARE(copied.takeFirst().first().toString(), source);
+        QVERIFY(first.selectable.y() >= 26);
+        QVERIFY(first.gutter > 0);
+        QVERIFY(first.natural.height() > first.selectable.height());
+        QVERIFY(first.natural.width() > first.selectable.width());
+        const auto uploads = surface->uploads.load();
+        auto viewport = root->findChild<QQuickItem *>("codeViewport");
+        QVERIFY(viewport);
+        viewport->setProperty("contentX", 10.);
+        viewport->setProperty("contentY", 12.);
+        QVERIFY(QMetaObject::invokeMethod(viewport, "sourceReaderMoved"));
+        QTRY_VERIFY(surface->complete() &&
+                    surface->snapshot()->blocks.first().position.offset == QPointF(10, 12));
+        QCOMPARE(surface->uploads.load(), uploads);
+        QCOMPARE(surface->snapshot()->paints, 0);
+        QCOMPARE(surface->snapshot()->preparations, 0);
+        auto point = first.selectable.center().toPoint();
+        auto touch = QTest::createTouchDevice();
+        QTest::touchEvent(&window, touch).press(0, point, &window);
+        for (int i = 1; i < 7; ++i) {
+            QTest::touchEvent(&window, touch).move(0, point - QPoint(0, i * 8), &window);
+            QTest::qWait(10);
+        }
+        QTest::touchEvent(&window, touch).release(0, point - QPoint(0, 48), &window);
+        QTRY_VERIFY(surface->complete() && surface->snapshot()->blocks.first().position.offset.y() > 12);
+        state->setSelectionEnabled(true);
+        QVERIFY(state->beginSelection(surface, point, false));
+        auto offset = surface->snapshot()->blocks.first().position.offset.y();
+        state->dragSelection(surface, {qreal(point.x()), first.selectable.bottom() - 1});
+        QTRY_VERIFY(surface->snapshot()->blocks.first().position.offset.y() > offset);
+        state->cancelSelectionGesture();
+        QTRY_VERIFY(surface->complete());
+        header->setImplicitHeight(51);
+        QTRY_VERIFY(surface->complete() &&
+                    surface->snapshot()->blocks.first().selectable.top() == first.selectable.top() + 25);
+        header->setImplicitHeight(26);
+        QTRY_VERIFY(surface->complete() &&
+                    surface->snapshot()->blocks.first().selectable == first.selectable);
+        const auto plainUploads = surface->uploads.load();
+        SyntaxHighlightingProvider provider;
+        int requests = 0;
+        connect(&provider, &SyntaxHighlightingProvider::highlightRequested, &provider, [&](auto request) {
+            ++requests;
+            request->complete(engine.evaluate("[{start:0,length:20,role:0}]"));
+        });
+        state->setSyntaxHighlightingProvider(&provider);
+        state->setSyntaxHighlightingEnabled(true);
+        QTRY_COMPARE(requests, 1);
+        QTRY_VERIFY(surface->complete() && surface->uploads.load() > plainUploads);
+        const auto highlighted = surface->uploads.load();
+        state->syntaxTheme()->setKeywordColor(Qt::magenta);
+        QTRY_VERIFY(surface->complete() && surface->uploads.load() > highlighted);
+        QCOMPARE(requests, 1);
+        QCOMPARE(surface->snapshot()->preparations, 0);
+        QCOMPARE(surface->snapshot()->blocks.first().selectable, first.selectable);
+        state->setSearchActive(true);
+        state->setSearchQuery("needle");
+        QTRY_VERIFY(surface->snapshot()->blocks.first().position.offset.y() > 100);
+        state->setSearchActive(false);
+        auto stale = header->property("requestCopy").value<QJSValue>();
+        QVERIFY(stale.isCallable());
+        host->setProperty("markdown", QString("~~~\nabc\n~~~\n\n").repeated(500));
+        stale.call();
+        QCOMPARE(copied.size(), 0);
+        QTRY_VERIFY(surface->exact() && surface->complete() && surface->snapshot()->totalHeight > 10000);
+        const auto headers = root->findChildren<QQuickItem *>("copyHeader");
+        QVERIFY(!headers.isEmpty() && headers.size() < 30);
+        QCOMPARE(state->blocks()->rowCount(), 0);
+    }
+    void formulas_data()
+    {
+        selection_data();
+    }
+    void formulas()
+    {
+        QFETCH(bool, reader);
+        qputenv("QMARKDOWN_EXPERIMENTAL_TILES", "1");
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(reader ? "import QMarkdown\nMarkdownReader { width:320; height:400 }"
+                                 : "import QMarkdown\nMarkdownView { width:320; height:400 }",
+                          {});
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(320, 400);
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(component.create()));
+        root->setParentItem(window.contentItem());
+        auto surface = root->findChild<DocumentSurface *>();
+        auto state = surface->coordinator();
+        state->setMathEnabled(true);
+        state->setInlineMathEnabled(true);
+        state->setSelectionEnabled(true);
+        state->setMarkdown("inline $x^2$\n\n$$\ny^2\n$$\n\n~~~math\nz^2\n~~~");
+        window.show();
+        QTRY_VERIFY(surface->complete() && surface->snapshot()->blocks.size() == 3);
+        if (mathAvailable())
+        {
+            QTRY_VERIFY(surface->complete() && !surface->snapshot()->blocks.first().atoms.isEmpty() &&
+                        surface->snapshot()->blocks[1].lines.isEmpty() &&
+                        surface->snapshot()->blocks[2].lines.isEmpty());
+            auto atom = surface->snapshot()->blocks.first().atoms.first();
+            auto hit = surface->hitTest(surface, atom.rect.center());
+            QVERIFY(hit.atomic);
+            QCOMPARE(hit.length, 3);
+            QVERIFY(surface->hitTest(surface, surface->snapshot()->blocks[1].selectable.center()).atomic);
+        }
+        state->selectAll();
+        auto source = state->selectedText();
+        QVERIFY(source.contains("x^2"));
+        state->setSearchActive(true);
+        state->setSearchQuery("y^2");
+        QTRY_VERIFY(surface->complete() && surface->snapshot()->blocks.first().atoms.isEmpty() &&
+                    !surface->snapshot()->blocks[1].lines.isEmpty());
+        QCOMPARE(state->selectedText(), source);
+        state->setSearchActive(false);
+        if (mathAvailable()) QTRY_VERIFY(surface->snapshot()->blocks[1].lines.isEmpty());
+    }
     void links_data() { selection_data(); }
     void links()
     {
@@ -464,6 +643,16 @@ class SurfaceTest : public QObject
         QCOMPARE(surface->snapshot()->preparations, frame->preparations);
         QCOMPARE(surface->snapshot()->paints, frame->paints);
         QCOMPARE(surface->snapshot()->generation, frame->generation);
+
+        state->document()->resourcePolicy()->setAllowedFileRoots({});
+        QTRY_VERIFY(surface->complete() &&
+                    surface->snapshot()->blocks.last().kind != PresentationKind::Image);
+        QTRY_COMPARE(pixels(image, Qt::blue), 0);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(dir.filePath("sample.png")));
+        state->document()->resourcePolicy()->setAllowedFileRoots({QUrl::fromLocalFile(dir.path())});
+        QTRY_VERIFY(pixels(image, Qt::red) > 100);
+        QCOMPARE(surface->linkAt(surface, pictureBounds.center()), 0);
 
         state->setMarkdown("[before ![picture](sample.png) after](custom:photo)");
         QTRY_VERIFY(surface->complete() && surface->exact() &&

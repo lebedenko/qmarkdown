@@ -2477,3 +2477,87 @@ validation. No canonical provisioning failures remain.
 
 Repository checks passed with 99 Python tests and a clean `git diff --check`.
 The separate M1 desktop baseline remains outstanding before M5 qualification.
+
+## M4.4 — 2026-12-20
+
+The owner approved [code-block interactions, syntax highlighting and resource parity](m4.4.md).
+All acceptance runs were local. The tile path still requires
+`QMARKDOWN_EXPERIMENTAL_TILES=1`.
+
+### Interaction and rendering
+
+- The Qt 6.8.0 and 6.12.0 Release builds passed the complete surface suite under
+  Xvfb with OpenGL and Vulkan at 100%, 125%, 150% and 200% scale. All 16 runs
+  reported 17 passes each, including setup and cleanup. The suite exercises
+  both MarkdownView and MarkdownReader, link and selection overlays, navigation,
+  shared documents and window teardown.
+- Both hosts scrolled a clipped code block with both axes overflowing and
+  line numbers enabled. Resident movement added zero preparations, paints and
+  uploads. Checks covered two host bars, complete copy payloads, stale callbacks,
+  bounded headers over 500 blocks, Find reveal and theme changes with one host
+  provider request. A separate offscreen probe confirmed that panning one of
+  two views of a shared document left the other snapshot and the next block
+  unchanged on both SDKs.
+- The code-block tests exercised wheel, Shift-wheel, trackpad and outer handoff
+  with and without a parent wheel handler. The streaming cases covered bound
+  and appended source, plain and numbered code, pause, resume, reflow and
+  Find. Both legacy and tiled code-block suites passed three consecutive runs
+  per SDK after synchronizing the test with header publication and navigation.
+- Math checks covered inline and display atoms, fenced and standalone formulas,
+  selection text, Find source presentation and restoration. Pixel checks covered
+  linked image selection, mixed links, revocation, and replacement with a
+  different color at the same dimensions. The first stitching comparison exposed
+  missing baseline data in the synthetic recording. The fallback for recordings
+  without metrics restored exact pixel equality on both SDKs at all four scales.
+
+### Release benchmarks
+
+The M2 layout and M3 rendering gates passed on both SDKs. These are p95 values
+in milliseconds at 100% scale. The first Qt 6.8 Vulkan run during concurrent
+builds measured 508.01 ms for 1 MiB against the 500 ms limit. The table includes
+the full separate repeat for that backend. The 100 KiB limit was 200 ms.
+All warm preparation, paint and upload counters were zero, as were legacy
+delegate and obsolete-result counts.
+
+| Qt | Measurement | Mixed 100 KiB | Mixed 1 MiB | Dense 10 KiB |
+| --- | --- | ---: | ---: | ---: |
+| 6.8.0 | Layout | 11.21 | 58.75 | 24.07 |
+| 6.8.0 | Render offscreen | 23.33 | 103.84 | 34.95 |
+| 6.8.0 | Render OpenGL | 21.67 | 107.19 | 37.99 |
+| 6.8.0 | Render Vulkan | 20.63 | 102.55 | 41.34 |
+| 6.12.0 | Layout | 30.77 | 296.63 | 115.24 |
+| 6.12.0 | Render offscreen | 70.14 | 385.86 | 82.29 |
+| 6.12.0 | Render OpenGL | 22.77 | 109.24 | 38.53 |
+| 6.12.0 | Render Vulkan | 23.19 | 258.82 | 88.07 |
+
+### Additional local probes and regressions
+
+The first selection-edge probe found that the autoscroll walk skipped the
+registered viewport itself. After correcting the walk, the code test covered
+touch panning, internal selection-edge scrolling and dynamic header height
+changes. Both hosts passed this expanded test on all 16 SDK, backend and scale
+combinations. The final offscreen CTest runs passed 30/30 on each SDK.
+
+Separate math-disabled Release builds passed the focused code, formula and
+highlight tests on both SDKs. Initial scratch configurations mixed system Qt
+tools and SDK headers. Selecting the full SDK prefix resolved those failures.
+A Qt 6.12.0 build with KF6 SyntaxHighlighting enabled also passed the provider
+test. An additional offscreen C++ probe on both hosts confirmed that built-in
+C++ keyword colors changed pixels only in the clipped source area and a theme
+change repainted without preparing text.
+
+The graphics runs used Xvfb and synthetic input. Physical touch hardware,
+an external screen reader and owner visual acceptance were outside these runs.
+The separate M1 desktop baseline is still outstanding before M5.
+
+### Canonical local CI
+
+The first container runs caught the synthetic baseline issue and an early
+navigation assertion in the streaming test. Both `task ci-minimum` and
+`task ci-development` passed on the final implementation. Each SDK passed all
+39 project tests per combination of shared/static linkage and syntax off/on,
+QML lint and symbol checks. Each syntax setting passed 32 shared and 16 static
+relocated consumer tests. Both math-disabled linkage checks passed per SDK.
+Qt 6.12.0 also passed advisory benchmark JSON validation.
+
+`task check` passed with 99 Python tests. `git diff --check` passed.

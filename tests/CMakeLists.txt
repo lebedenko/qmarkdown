@@ -230,6 +230,9 @@ if(NOT BUILD_SHARED_LIBS)
     target_compile_definitions(qmarkdown-codeblocks-test PRIVATE QMARKDOWN_STATIC)
 endif()
 add_test(NAME qmarkdown-codeblocks COMMAND qmarkdown-codeblocks-test)
+add_test(NAME qmarkdown-tiled-codeblocks COMMAND qmarkdown-codeblocks-test streamedViewport wheelBoundaryHandoff)
+set_tests_properties(qmarkdown-tiled-codeblocks PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QMARKDOWN_EXPERIMENTAL_TILES=1;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
 set_tests_properties(qmarkdown-codeblocks PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "mathitem.h"
+#include "syntaxhighlighter.h"
 #include <QTextLayout>
 #include <QGlyphRun>
 #include <QLineF>
@@ -17,7 +18,8 @@ struct PreparedTextLayout {
     int characterAt(qreal x, qreal y) const;
     QRectF sourceRectangleAt(int position) const;
     int linkAt(qreal x, qreal y) const;
-    void paintForeground(QPainter *painter, const QColor *palette = nullptr) const;
+    void paintForeground(QPainter *painter, const QColor *palette = nullptr,
+                         const HighlightSpans &tokens = {}, const QColor *theme = nullptr) const;
     QRectF m_inkBounds;
     QVariantList m_references;
     bool m_deferReferenceColor = false;

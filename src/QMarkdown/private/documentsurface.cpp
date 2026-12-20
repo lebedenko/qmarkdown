@@ -46,7 +46,8 @@ struct Layers : QSGTransformNode {
 } // namespace
 QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
-    if (!frame || frame->tiles.isEmpty() || visibleRect.isEmpty()) {
+    if (picturesStale || !frame || frame->tiles.isEmpty() || visibleRect.isEmpty())
+    {
         delete old;
         return nullptr;
     }
@@ -56,7 +57,14 @@ QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     root->setMatrix(matrix);
     QVector<QByteArray> keys;
     for (auto &tile : frame->tiles)
-        keys.append(tile.key);
+        if (tile.clip.isEmpty()) keys.append(tile.key);
+        else
+        {
+            auto key = tile.key;
+            QDataStream stream(&key, QIODevice::Append);
+            stream << tile.translation << tile.clip;
+            keys.append(key);
+        }
     if (root->keys != keys) {
         root->clear();
         for (auto &tile : frame->tiles) {
@@ -74,9 +82,13 @@ QSGNode *DocumentSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             auto node = window()->createImageNode();
             node->setTexture(texture.get());
             node->setFiltering(QSGTexture::Nearest);
-            node->setSourceRect(QRectF(QPointF(TilePlanner::guard, TilePlanner::guard), tile.pixels.size()));
-            node->setRect(
-                QRectF(QPointF(tile.pixels.topLeft()) / tile.scale, QSizeF(tile.pixels.size()) / tile.scale));
+            QRectF dest(QPointF(tile.pixels.topLeft()) / tile.scale + tile.translation,
+                        QSizeF(tile.pixels.size()) / tile.scale);
+            auto clipped = tile.clip.isEmpty() ? dest : dest.intersected(tile.clip);
+            node->setSourceRect(QRectF(QPointF(TilePlanner::guard, TilePlanner::guard) +
+                                           (clipped.topLeft() - dest.topLeft()) * tile.scale,
+                                       clipped.size() * tile.scale));
+            node->setRect(clipped);
             (tile.foreground ? root->foreground : root->background)->appendChildNode(node);
         }
         root->keys = keys;
@@ -120,9 +132,15 @@ DocumentSurface::DocumentSurface()
         const auto host = view ? view->selectionViewport() : nullptr;
         const qreal before = host ? mapRectFromItem(host, host->boundingRect()).top() : visibleRect.top();
         frame = result;
+        picturesStale = false;
+        positions.insert(frame->revealed);
+        for (const auto &g : frame->blocks)
+            if (g.kind == PresentationKind::CodeBlock && g.exact) positions[g.identity] = g.position;
         refreshHighlights();
         if (hovering) refreshCursor();
         QPointer<DocumentSurface> guard(this);
+        if (frame->viewportExact || visibleRect.isEmpty()) emit controlsChanged();
+        if (!guard) return;
         emit statusChanged();
         if (!guard || !view || visibleRect.isEmpty() || host != view->selectionViewport() ||
             before != visibleRect.top())
@@ -336,7 +354,8 @@ void DocumentSurface::refreshHighlights()
         for (const auto &block : frame->blocks) {
             const auto clip = viewport.intersected(block.selectable);
             if (clip.isEmpty()) continue;
-            if (block.kind == PresentationKind::Image)
+            if (block.kind == PresentationKind::Image ||
+                (block.kind == PresentationKind::CodeBlock && block.lines.isEmpty()))
                 fragment(block.start, block.start + block.length, clip, true);
             else
                 for (const auto &cell : block.cells)
@@ -345,6 +364,75 @@ void DocumentSurface::refreshHighlights()
     };
     append(false);
     append(true);
+}
+QVariantList DocumentSurface::codeBlocks() const
+{
+    QVariantList result;
+    if (!frame || !view || visibleRect.isEmpty() || !view->document() ||
+        !view->document()->markdown().startsWith(view->document()->snapshot()->source))
+        return result;
+    for (const auto &g : frame->blocks)
+    {
+        if (g.kind != PresentationKind::CodeBlock || !g.exact) continue;
+        result.append(QVariantMap{{"key", QString::number(g.identity)},
+                                  {"rect", g.rect.translated(snap)},
+                                  {"viewport", g.selectable.translated(-g.rect.topLeft())},
+                                  {"extent", g.natural},
+                                  {"offset", g.position.offset},
+                                  {"lineHeight", g.lineHeight},
+                                  {"gutter", g.gutter},
+                                  {"source", g.source},
+                                  {"fenced", g.fenced},
+                                  {"language", g.language},
+                                  {"info", g.info},
+                                  {"formula", g.lines.isEmpty() && g.length > 0},
+                                  {"standalone", g.standalone},
+                                  {"inset", g.inset},
+                                  {"padding", g.padding}});
+    }
+    return result;
+}
+void DocumentSurface::syntax(QString id, QObject *request)
+{
+    const auto key = id.toULongLong();
+    auto syntax = qobject_cast<SyntaxRequest *>(request);
+    if (!syntax || syntax->spans().isEmpty())
+    {
+        if (!tokens.remove(key)) return;
+    }
+    else tokens[key] = syntax->spans();
+    invalidate();
+}
+void DocumentSurface::measure(QString id, qreal height)
+{
+    if (!qIsFinite(height) || height < 0) return;
+    auto key = id.toULongLong();
+    if (headers.value(key, QSizeF(0, 0)).height() == height) return;
+    headers[key] = QSizeF(0, height);
+    invalidate();
+}
+void DocumentSurface::resetMeasurements()
+{
+    if (headers.isEmpty()) return;
+    headers.clear();
+    invalidate();
+}
+void DocumentSurface::pan(QString id, QPointF offset)
+{
+    if (!view || !view->document() || !frame || !qIsFinite(offset.x()) || !qIsFinite(offset.y())) return;
+    for (const auto &g : frame->blocks)
+    {
+        if (g.identity != id.toULongLong() || g.kind != PresentationKind::CodeBlock) continue;
+        if (view->m_targetSearch && !view->m_revealSource && view->m_targetStart >= g.start &&
+            view->m_targetStart < g.start + g.length)
+            view->m_targetStart = -1;
+        auto &pos = positions[g.identity];
+        pos.anchor = -1;
+        pos.offset = offset;
+        pos.bottom = offset.y() >= g.natural.height() - g.selectable.height() - 1;
+        invalidate();
+        return;
+    }
 }
 void DocumentSurface::invalidate()
 {
@@ -363,6 +451,10 @@ void DocumentSurface::setZoom(qreal value)
 void DocumentSurface::setCoordinator(ViewState *state)
 {
     if (view == state) return;
+    cancelMath();
+    headers.clear();
+    tokens.clear();
+    positions.clear();
     if (view) {
         disconnect(view->linkController(), nullptr, this, nullptr);
         disconnect(view, nullptr, this, nullptr);
@@ -382,12 +474,32 @@ void DocumentSurface::setCoordinator(ViewState *state)
         links->rebuildCatalog();
         connect(view, &ViewState::selectionChanged, this, &DocumentSurface::refreshHighlights);
         connect(view, &ViewState::rangeRequested, this, &DocumentSurface::navigate);
+        connect(view, &ViewState::searchActiveChanged, this, [this] {
+            if (!formulas.isEmpty()) invalidate();
+        });
         connect(view, &ViewState::searchChanged, this, &DocumentSurface::refreshHighlights);
-        connect(view, &ViewState::publicationStarting, this, &DocumentSurface::invalidate);
+        connect(view, &ViewState::presentationReset, this, [this] {
+            if (view->document() &&
+                !view->document()->markdown().startsWith(view->document()->snapshot()->source))
+                emit retireControls();
+        });
+        connect(view, &ViewState::publicationStarting, this, [this](bool retained) {
+            if (!retained)
+            {
+                positions.clear();
+                headers.clear();
+                tokens.clear();
+            }
+            invalidate();
+        });
         connect(view, &ViewState::selectionViewportChanged, this, &DocumentSurface::invalidate);
         connect(view, &ViewState::codeBlockSettingsChanged, this, &DocumentSurface::invalidate);
         connect(view, &ViewState::styleChanged, this, &DocumentSurface::watchStyle);
-        connect(view, &ViewState::picturesChanged, this, &DocumentSurface::invalidate);
+        connect(view, &ViewState::picturesChanged, this, [this] {
+            // Revocation must retire visible pixels even if no new decode succeeds.
+            picturesStale = view->m_resources.images().isEmpty();
+            invalidate();
+        });
     }
     watchStyle();
     emit coordinatorChanged();
@@ -416,12 +528,79 @@ void DocumentSurface::watchStyle()
     }));
     auto h = s->headings();
     watch(s);
+    watch(s->math());
     watch(s->inlineCode());
     watch(s->codeBlock());
     watch(s->table());
     for (auto heading : {h->h1(), h->h2(), h->h3(), h->h4(), h->h5(), h->h6()})
         watch(heading);
     invalidate();
+}
+void DocumentSurface::cancelMath()
+{
+    for (const auto &job : std::as_const(formulas))
+        if (job.cancellation) *job.cancellation = true;
+    formulas.clear();
+    formulaKey.clear();
+}
+void DocumentSurface::addMath(LayoutRequest &r)
+{
+    const bool display = view->mathEnabled(), inlines = view->inlineMathEnabled();
+    if ((!display && !inlines) || !mathAvailable())
+    {
+        cancelMath();
+        return;
+    }
+    const auto math = view->style()->math();
+    const auto color = math->color();
+    QByteArray key;
+    QDataStream out(&key, QIODevice::WriteOnly);
+    out << r.document->documentId << r.document->revision << color << math->scale() << r.style.body;
+    for (const auto &font : r.style.headings)
+        out << font;
+    if (key != formulaKey)
+    {
+        cancelMath();
+        formulaKey = key;
+        auto schedule = [&](int offset, quint64 id, const QString &source, QFont font) {
+            const qreal size = QFontInfo(font).pixelSize() * math->scale();
+            FormulaRequest job;
+            job.displayId = id;
+            job.cancellation = requestMath(this, source, size, color, id ? MathMode::Display : MathMode::Text,
+                                           [this, offset](auto recording) {
+                                               if (!recording) return;
+                                               formulas[offset].result = std::move(recording);
+                                               invalidate();
+                                           });
+            if (job.cancellation) formulas.insert(offset, job);
+        };
+        auto visit = [&](auto &self, const auto &blocks) -> void {
+            for (const auto &b : blocks)
+            {
+                if (display && b.kind == PresentationKind::CodeBlock &&
+                    (b.displayMath || (b.codeFenced && b.language == QStringLiteral("math"))))
+                    schedule(b.selectionOffset, b.identity, b.text, r.style.body);
+                if (inlines)
+                {
+                    auto font =
+                        b.kind == PresentationKind::Heading ? r.style.headings[b.level - 1] : r.style.body;
+                    for (const auto &span : b.formulas)
+                        schedule(b.selectionOffset + span.start, 0, b.text.mid(span.start, span.length),
+                                 font);
+                }
+                self(self, b.children);
+            }
+        };
+        visit(visit, r.document->presentation.blocks);
+    }
+    if (view->searchActive()) return;
+    for (auto it = formulas.cbegin(); it != formulas.cend(); ++it)
+    {
+        if (!it->result) continue;
+        r.recordings.insert(it.key(), it->result);
+        if (it->displayId) r.objects.insert(it->displayId, it->result->size);
+        else r.formulas.insert(it.key(), it->result->size);
+    }
 }
 void DocumentSurface::sync()
 {
@@ -457,9 +636,11 @@ void DocumentSurface::sync()
     r.generation = ++serial;
     r.document = view->document() ? view->document()->snapshot() : nullptr;
     if (width() <= 0 || !r.document) {
+        cancelMath();
         frame.reset();
         updateAccessibility();
         layout.request({});
+        emit controlsChanged();
         update();
         emit statusChanged();
         return;
@@ -484,7 +665,15 @@ void DocumentSurface::sync()
     s.ratio = view->codeBlockHeightRatio();
     s.minimumLines = view->codeBlockMinimumLines();
     s.maximumLines = view->codeBlockMaximumLines();
+    r.tokens = tokens;
+    if (!tokens.isEmpty())
+        for (int i = 0; i < int(r.theme.size()); ++i)
+            r.theme[i] = view->syntaxTheme()->color(i);
+    r.actions = headers;
+    r.interactive = true;
+    r.positions = positions;
     view->addPictures(r);
+    addMath(r);
     layout.request(std::move(r));
     emit statusChanged();
 }

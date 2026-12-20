@@ -149,6 +149,7 @@ Item {
     property Component taskIndicator: null
     property bool taskIndicatorsReplaceBullets: false
     property Component codeBlockActions: null
+    onCodeBlockActionsChanged: if (surface) surface.resetMeasurements()
     property alias footnotesEnabled: viewState.footnotesEnabled
     property alias inlineMathEnabled: viewState.inlineMathEnabled
     property alias mathEnabled: viewState.mathEnabled
@@ -195,6 +196,56 @@ Item {
         width: root.width
         height: root.contentHeight
         replaceBullet: root.taskIndicatorsReplaceBullets
+        // Siblings keep native action controls in the Qt Quick accessibility tree.
+        property var hosts: ({})
+        property int publication: 0
+        Component {
+            id: control
+            TileControls {
+                coordinator: viewState
+                owner: surface
+                actions: root.codeBlockActions
+                onCopyRequested: function(text) { root.codeBlockCopyRequested(text) }
+            }
+        }
+        function clearHosts() {
+            for (const key in hosts) {
+                hosts[key].visible = false
+                hosts[key].destroy()
+            }
+            hosts = {}
+        }
+        Connections {
+            target: viewState
+            function onPublicationStarting(retained: bool) {
+                ++surface.publication
+                if (!retained) surface.clearHosts()
+            }
+        }
+        onRetireControls: {
+            ++publication
+            clearHosts()
+        }
+        onControlsChanged: {
+            const revision = publication
+            const next = {}
+            for (const block of codeBlocks()) {
+                const key = block.key
+                const item = hosts[key] || control.createObject(root, {block: block})
+                if (revision !== publication) {
+                    if (item) { item.visible = false; item.destroy() }
+                    for (const id in next) { next[id].visible = false; next[id].destroy() }
+                    return
+                }
+                if (item) {
+                    item.block = block
+                    next[key] = item
+                }
+                delete hosts[key]
+            }
+            clearHosts()
+            hosts = next
+        }
         onCorrection: function(delta) { root.scrollAdjustmentRequested(delta) }
     }
     Loader {

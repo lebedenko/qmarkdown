@@ -57,6 +57,10 @@ public:
     SyntaxHighlightingProvider *provider() const;
     void setProvider(SyntaxHighlightingProvider *value);
     QVariantList ranges() const;
+    HighlightSpans spans() const
+    {
+        return m_spans;
+    }
     void setSource(const QString &value);
     void setLanguage(const QString &value);
     void setEnabled(bool value);

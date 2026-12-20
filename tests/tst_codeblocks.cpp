@@ -113,12 +113,14 @@ private slots:
         QTRY_COMPARE(viewport->property("contentY").toReal(), 20.0);
         viewport->setProperty("contentY", bottom());
         append("following again\n");
+        QTRY_VERIFY(named(view.get(), "header")->property("codeText").toString().endsWith("following again\n"));
         QTRY_COMPARE(viewport->property("contentY").toReal(), bottom());
         view->setProperty("searchActive", true);
         view->setProperty("searchQuery", "short");
         QTRY_COMPARE(view->property("searchResultCount").toInt(), 1);
         QVERIFY(QMetaObject::invokeMethod(view.get(), "searchNext"));
         QTRY_COMPARE(viewport->property("contentY").toReal(), 0.0);
+        QTRY_VERIFY(!navigation.isEmpty());
         navigation.clear();
         append("after Find\n");
         QTest::qWait(20);
@@ -129,7 +131,7 @@ private slots:
         if (binding) view->setProperty("growingSource", source);
         else QVERIFY(QMetaObject::invokeMethod(view.get(), "appendMarkdown", Q_ARG(QString, QString("pending before disable\n"))));
         view->setProperty("streamingEnabled", false);
-        QTRY_VERIFY(named(view.get(), "codeSurface")->property("codeText").toString().contains("pending before disable"));
+        QTRY_VERIFY(named(view.get(), "header")->property("codeText").toString().contains("pending before disable"));
         QTRY_COMPARE(viewport->property("contentY").toReal(), bottom());
         view->setProperty("streamingEnabled", true);
         append("```\n");
@@ -140,8 +142,7 @@ private slots:
         QCOMPARE(viewport->property("contentY").toReal(), closedY);
         QCOMPARE(navigation.size(), 0);
         view->setProperty("markdown", "```cpp\nreplacement\n```");
-        QTRY_VERIFY(named(view.get(), "codeViewport"));
-        QTRY_COMPARE(named(view.get(), "codeViewport")->property("contentY").toReal(), 0.0);
+        QTRY_VERIFY((viewport = named(view.get(), "codeViewport")) && viewport->property("contentY").toReal() == 0);
     }
     void initialLongStreamStartsAtTop() {
         QQmlEngine engine; auto view = create(engine); QVERIFY(view);
@@ -281,7 +282,8 @@ Flickable {
         outer->setProperty("parentHandler", parentHandler);
         QQuickWindow window; window.resize(240, 300); outer->setParentItem(window.contentItem()); window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto *viewport = named(outer.get(), "codeViewport"); QVERIFY(viewport);
+        QTRY_VERIFY(named(outer.get(), "codeViewport"));
+        auto *viewport = named(outer.get(), "codeViewport");
         QTRY_VERIFY(viewport->height() > 0); QCoreApplication::processEvents();
         auto point = viewport->mapToScene(QPointF(20, viewport->height() / 2));
         QPointingDevice trackpad("test touchpad", 42, QInputDevice::DeviceType::TouchPad,
@@ -345,8 +347,8 @@ Flickable {
         outer->setProperty("contentY", 0);
         auto *reader = named(outer.get(), "reader"); QVERIFY(reader);
         reader->setProperty("markdown", "```\nshort\n```");
-        viewport = named(outer.get(), "codeViewport"); QVERIFY(viewport);
-        QTRY_VERIFY(viewport->property("contentHeight").toReal() <= viewport->height());
+        QTRY_VERIFY((viewport = named(outer.get(), "codeViewport")) &&
+                    viewport->property("contentHeight").toReal() <= viewport->height());
         wheel(); wheel(); wheel();
         QTRY_VERIFY(outer->property("contentY").toReal() > 0);
     }
