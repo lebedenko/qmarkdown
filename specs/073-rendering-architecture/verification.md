@@ -1,5 +1,94 @@
 # Actual verification
 
+## M5.1 native follow-up — 2026-12-21
+
+**FAIL.** The owner separately authorized the idle desktop session. Ten
+native cases failed both presentation criteria and two remain INCOMPLETE.
+The combined validator returned 1. The saved report reproduced exactly.
+Raw evidence, `session.json`, `report.json` and `matrix.md` remain under
+ignored `build/m51/native/`. The isolated results below remain unchanged.
+
+All four 100 KiB preflights passed in order. The traces independently
+matched 601, 601, 601 and 593 viewer requests to buffer attachments and
+commits, including each first exact frame. OpenGL used Intel Mesa Graphics
+(RPL-S) and Vulkan used the NVIDIA GeForce RTX 4080 Laptop GPU. Both Qt
+versions matched the reference viewport, scale, fonts, fixtures, runtime,
+module and monotonic clock. Hardware OpenGL was observed but no complete
+native case passed to replace an isolated software result.
+
+The runner retained four traces, 22 warmups and 100 complete measurements.
+Launch 127 exited with code 75 and `desktop interrupted` during the first
+measured Qt 6.12 Vulkan dense attempt. It recorded the expected identity
+and both traversal snapshots, then stopped before the sustained report.
+The common diagnostic cannot distinguish focus loss from a screen,
+geometry or refresh change. No retry or subsequent launch occurred.
+A fresh session requires separate authorization.
+
+### Native acceptance matrix
+
+Timing columns give p95 milliseconds from submission. The last two columns
+show minimum–maximum compliance across individual runs in percent, without
+pooling intervals. The independent layout gates below all passed.
+
+| Qt | API | KiB | Result | Exact | Swap | Presented | ≤1.1 periods | ≤2 periods |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 6.8.0 | OpenGL | 100 | FAIL | 31.51 | 34.47 | 43.18 | 0–77.49 | 53.09–89.72 |
+| 6.8.0 | OpenGL | 10 dense | FAIL | 50.46 | 53.19 | 59.71 | 0–0 | 53.92–56.43 |
+| 6.8.0 | OpenGL | 1024 | FAIL | 129.74 | 132.22 | 139.60 | 0–75.42 | 53.26–86.82 |
+| 6.8.0 | Vulkan | 100 | FAIL | 41.49 | 41.67 | 49.03 | 0–49.35 | 48.68–75.64 |
+| 6.8.0 | Vulkan | 10 dense | FAIL | 57.14 | 57.27 | 65.76 | 0–0 | 46.10–53.04 |
+| 6.8.0 | Vulkan | 1024 | FAIL | 131.29 | 131.39 | 138.84 | 0–49.15 | 49.48–75.61 |
+| 6.12.0 | OpenGL | 100 | FAIL | 39.34 | 41.87 | 50.42 | 0–89.37 | 53.09–92.94 |
+| 6.12.0 | OpenGL | 10 dense | FAIL | 44.97 | 48.58 | 57.66 | 0–0 | 53.26–56.76 |
+| 6.12.0 | OpenGL | 1024 | FAIL | 124.44 | 127.01 | 139.44 | 0–89.78 | 53.92–93.74 |
+| 6.12.0 | Vulkan | 100 | FAIL | 38.13 | 38.23 | 44.99 | 0–96.00 | 50.60–98.09 |
+| 6.12.0 | Vulkan | 10 dense | INCOMPLETE | — | — | — | — | — |
+| 6.12.0 | Vulkan | 1024 | INCOMPLETE | — | — | — | — | — |
+
+### Local verification
+
+The focused Hyprland display reported eDP-1, 2560 × 1600, 1.25 scale
+and 240.00101 Hz. Both Release drivers rebuilt against the retained
+instrumented modules. Revalidating the isolated attempts with exact mapped
+module and Qt Core paths reproduced the saved JSON report without rewriting
+it. The historical records contain paths and versions but no binary hashes.
+
+All 13 qualification tests and five shared desktop tests passed. Both SDKs
+passed the four offscreen layout, raster, tile cache and surface tests.
+Ruff, `task check` (99 tests), the storage check and whitespace check passed.
+
+### Findings
+
+Only two of 100 complete measurements met the 95% gate and none met
+the 99% gate. Every one of 64,124 measured presentations reported a
+4,166,649 ns period. No discards, missing feedback or nominal fallbacks
+occurred. Across runs, presentation p50 ranged from 4.167 to 8.334 ms,
+p95 from 4.169 to 12.500 ms and p99 from 8.334 to 16.665 ms. The longest
+gap was 16.669 ms. No sustained stalls, crashes or obsolete frames occurred.
+
+Sequence numbers advanced by two in 52,828 of 64,024 intervals. At the
+reported period, 8.334 ms exceeds the two-period limit by 702 ns. Timestamp
+precision near this boundary affects the second gate, but cannot explain
+the widespread first-gate misses. Median application swap intervals already
+exceeded 8 ms in 83 runs. Swap p95 ranged from 6.048 to 12.511 ms and
+the maximum was 17.309 ms. The evidence points to frequent two-refresh
+cadence across both devices. It does not isolate the responsible component.
+
+Resident reverse and sustained motion each added zero preparations, paints
+or texture requests. No evictions or visible-set exceptions occurred. Peak
+prepared, CPU and GPU cache bytes were 6,316,020, 21,300,480 and 17,040,384.
+Peak RSS was 436,464 KiB. Peak queue depth was one, with at most 71 visual
+items and zero ordinary delegates. All applicable first-frame limits passed.
+
+### Proposed corrective work
+
+In a separately approved diagnostic, compare the viewer's swap-triggered
+update loop with a continuously animated minimal Qt Quick control on the
+same display. Correlate update requests, synchronization, swap and commit
+times to locate the missed refreshes before proposing renderer changes.
+Record the specific desktop signal on future interruptions. Keep the
+approved thresholds unchanged. No renderer or compositor changes were made.
+
 ## M5.1 absolute qualification — 2026-12-21
 
 **INCOMPLETE.** The [approved protocol](m5.1.md) produced six PASS layout

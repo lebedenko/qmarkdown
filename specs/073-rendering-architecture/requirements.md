@@ -5,6 +5,10 @@
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).
 Native execution requires a separate idle session. Historical comparisons are supplementary.
 
+The approved native follow-up requires all twelve hardware cases, including
+per-run compositor compliance. Stop on invalid evidence or desktop interruption.
+Keep every absolute limit and the temporary visible-set exception.
+
 ## M1 scope amendment — 2026-12-21
 
 The owner approved [reduced legacy coverage](m1-desktop.md). Retain existing

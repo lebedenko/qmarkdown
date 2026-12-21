@@ -125,19 +125,110 @@ class Qualification(unittest.TestCase):
         m.update(missing=1)
         gates.pacing(m, self.failed, self.missing)
         self.assertEqual(gates.verdict(self.failed, self.missing), "INCOMPLETE")
-        m.update(compliance=[0.949, 0.989], stalls=1)
+        m.update(missing=0, compliance=[0.949, 0.989], stalls=1)
         gates.pacing(m, self.failed, self.missing)
         self.assertEqual(len(self.failed), 3)
         self.assertEqual(gates.verdict(self.failed, self.missing), "FAIL")
 
     def test_association(self):
-        (self.root / "stdout").write_text('{}\n{}\n{"frames":[{}]}')
-        trace = "{Default Queue} wp_presentation#1.feedback(wl_surface#2, id)\nwl_surface#2.attach(wl_buffer#3)\nwl_surface#2.commit()\n"
-        (self.root / "stderr").write_text(trace * 2)
-        self.assertEqual(gates.association(self.root, extra_feedback=1), 2)
-        (self.root / "stderr").write_text(trace * 2 + trace)
-        with self.assertRaises(ValueError):
-            gates.association(self.root, extra_feedback=1)
+        data = {"frames": [{}], "surfaceId": 2, "observerId": 1, "requests": [4, 5]}
+        (self.root / "stdout").write_text("{}\n{}\n" + json.dumps(data))
+        trace = "wp_presentation#1.feedback(wl_surface#2, new id wp_presentation_feedback#4)\nwl_surface#2.attach(wl_buffer#3)\nwl_surface#2.commit()\n"
+        full = trace + trace.replace("#4", "#5")
+        (self.root / "stderr").write_text(full)
+        self.assertEqual(gates.association(self.root), 2)
+        for bad in (
+            full + trace,
+            full.replace("#4", "#6"),
+            full.replace("attach", "damage"),
+            full.replace("surface#2", "surface#8"),
+        ):
+            (self.root / "stderr").write_text(bad)
+            with self.assertRaises(ValueError):
+                gates.association(self.root)
+
+    @patch.object(run, "compatible")
+    @patch.object(run, "validate_native", return_value="GPU")
+    @patch.object(run, "association")
+    @patch.object(run, "attempt")
+    def test_session(self, attempt, association, validate, compatible):
+        attempt.return_value = (self.root, "clean")
+        run.session(self.root)
+        calls = [c.args[1:5] for c in attempt.call_args_list]
+        self.assertEqual(calls[:4], [(v, a, 102400, "trace") for v, a in run.PAIRS])
+        self.assertEqual(len(calls), 148)
+        self.assertEqual(association.call_count, 4)
+        self.assertEqual(len(set(calls)), 148)
+
+    def test_early_stop(self):
+        for error in (ValueError("association"), KeyboardInterrupt()):
+            with (
+                patch.object(run, "compatible"),
+                patch.object(
+                    run, "attempt", return_value=(self.root, "clean")
+                ) as attempt,
+                patch.object(run, "validate_native", return_value="GPU"),
+                patch.object(run, "association", side_effect=[1, error]),
+                self.assertRaises(type(error)),
+            ):
+                run.session(self.root)
+            self.assertEqual(attempt.call_count, 2)
+            state = json.loads((self.root / "session.json").read_text())
+            self.assertEqual(state["status"], "interrupted")
+            self.assertEqual(len(state["completed"]), 1)
+            self.assertEqual(
+                json.loads((self.root / "report.json").read_text())["status"],
+                "INCOMPLETE",
+            )
+
+    def test_native_coverage(self):
+        t = {"compositionNs": 1, "reverse": {"elapsedNs": 8}}
+        frames = [
+            {
+                "serial": i,
+                "submissionNs": ns,
+                "swapNs": ns + 1,
+                "presentation": "presented",
+                "presentedNs": ns + 20,
+                "sequence": i + 1,
+                "refreshNs": 4166650,
+            }
+            for i, ns in enumerate(range(2000000000, 7000000000, 100000000))
+        ]
+        r = {
+            "originNs": 1,
+            "motionOffsetNs": 9,
+            "monotonic": True,
+            "requests": list(range(1, len(frames) + 2)),
+            "first": {
+                "presentation": "presented",
+                "presentedNs": 3,
+                "sequence": 0,
+                "refreshNs": 0,
+            },
+            "sustained": {"elapsedNs": 7000000010},
+            "frames": frames,
+        }
+        self.assertFalse(gates.native_motion(r, t)["edgeStall"])
+        frames[-1]["presentation"] = "discarded"
+        self.assertTrue(gates.native_motion(r, t)["edgeStall"])
+        for state in ("discarded", "missing"):
+            r["first"]["presentation"] = state
+            with self.assertRaisesRegex(ValueError, "first presentation"):
+                gates.native_motion(r, t)
+
+    def test_missing_feedback(self):
+        row = {
+            "kind": "hardware",
+            "obsolete": 0,
+            "stale": False,
+            "motion": {"missing": 1},
+        }
+        with (
+            patch.object(gates, "read", return_value=row),
+            self.assertRaisesRegex(ValueError, "missing feedback"),
+        ):
+            gates.validate_native(self.root, "clean", "6.8.0", "opengl", 102400)
 
     def test_timeout_and_crash(self):
         self.assertEqual(
@@ -162,6 +253,7 @@ class Qualification(unittest.TestCase):
     def test_native_stops_without_relaunch(self):
         with (
             patch.object(run, "BASE", self.root),
+            patch.object(run, "compatible"),
             patch.object(run, "attempt", return_value=(self.root, "timeout")) as launch,
             patch.object(run.resource, "setrlimit"),
             patch.object(run.signal, "signal"),
@@ -174,7 +266,16 @@ class Qualification(unittest.TestCase):
         launch.assert_called_once()
 
     def test_monitor_change(self):
-        monitor = {"focused": True, "name": "panel", "scale": 1.25, "refreshRate": 240}
+        monitor = {
+            "focused": True,
+            "name": "eDP-1",
+            "width": 2560,
+            "height": 1600,
+            "activeWorkspace": {},
+            "specialWorkspace": {},
+            "scale": 1.25,
+            "refreshRate": 240,
+        }
         with patch.object(run.subprocess, "check_output") as read:
             read.return_value = json.dumps([monitor])
             run.display(self.root)

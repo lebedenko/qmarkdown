@@ -1,6 +1,7 @@
 #include "layoutfixture.h"
 #include "private/documentsurface.h"
 #include "private/layoutscheduler.h"
+#include <cstdlib>
 #include <QFontInfo>
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -125,14 +126,27 @@ int main(int argc, char **argv) {
          {"hash", QString(QCryptographicHash::hash(source.toUtf8(), QCryptographicHash::Sha256).toHex())}});
     QObject::disconnect(init);
     ::Presentation observer;
+    auto proxyId = [](auto *proxy) {
+        return qint64(wl_proxy_get_id(reinterpret_cast<wl_proxy *>(proxy)));
+    };
+    QJsonArray requests;
     if (native) {
         observer.init(window);
-        if (!observer.object || !observer.clockKnown || observer.clock != CLOCK_MONOTONIC ||
+        if (!observer.surface || !observer.object || !observer.clockKnown || observer.clock != CLOCK_MONOTONIC ||
             !window.isActive())
             return 3;
-        QObject::connect(&window, &QWindow::activeChanged, &app, [&] {
+        auto interrupted = [] {
+            qWarning("desktop interrupted");
+            std::_Exit(75);
+        };
+        QObject::connect(&window, &QWindow::screenChanged, &app, interrupted);
+        QObject::connect(&window, &QWindow::widthChanged, &app, interrupted);
+        QObject::connect(&window, &QWindow::heightChanged, &app, interrupted);
+        QObject::connect(window.screen(), &QScreen::geometryChanged, &app, interrupted);
+        QObject::connect(window.screen(), &QScreen::refreshRateChanged, &app, interrupted);
+        QObject::connect(&window, &QWindow::activeChanged, &app, [&window, interrupted] {
             if (!window.isActive())
-                qFatal("desktop interrupted");
+                interrupted();
         });
     }
     std::deque<Frame> frames;
@@ -172,6 +186,7 @@ int main(int argc, char **argv) {
     QEventLoop loop;
     QTimer deadline;
     deadline.setSingleShot(true);
+    deadline.setTimerType(Qt::PreciseTimer);
     QObject::connect(&deadline, &QTimer::timeout, &app, [] { qFatal("swap timeout"); });
     std::atomic<bool> pending = false;
     std::atomic<quint64> swapped = 0;
@@ -188,6 +203,8 @@ int main(int argc, char **argv) {
             armed = pending.exchange(false);
             exact = 0;
             auto f = surface->snapshot();
+            if (native && window.effectiveDevicePixelRatio() != 1.25)
+                std::_Exit(75);
             if (!revision || !f)
                 return;
             if (!f->tiles.isEmpty() && (f->revision != revision ||
@@ -217,8 +234,10 @@ int main(int argc, char **argv) {
                 feedback = &frames.emplace_back();
             if (feedback) {
                 feedback->submission = ns;
-                if (native)
+                if (native) {
                     observer.request(*feedback);
+                    requests.append(proxyId(feedback->feedback));
+                }
             }
         },
         Qt::DirectConnection);
@@ -255,6 +274,16 @@ int main(int argc, char **argv) {
     state->setMarkdown(source);
     auto submitted = timer.nsecsElapsed();
     wait(settled);
+    if (native) {
+        QElapsedTimer response;
+        response.start();
+        while (initial.feedback && response.elapsed() < 500)
+            app.processEvents(QEventLoop::AllEvents, 5);
+        if (initial.row["presentation"] != "presented") {
+            report(initial.row);
+            return 5;
+        }
+    }
     auto snapshot = [&] {
         return QJsonObject{{"paints", paints},
                            {"preparations", preparations},
@@ -292,6 +321,7 @@ int main(int argc, char **argv) {
             {"initial", start},
             {"forward", forward},
             {"reverse", reverse}});
+    const auto motionOffset = timer.nsecsElapsed();
     motion.start();
     tracking = true;
     while (motion.nsecsElapsed() < end) {
@@ -299,7 +329,7 @@ int main(int argc, char **argv) {
         reader->setProperty("contentY", qMin(pos, 2 * travel - pos));
         pending = true;
         window.update();
-        deadline.start(native ? 2000 : 15000);
+        deadline.start(native && motion.nsecsElapsed() >= warmup ? 100 : native ? 2000 : 15000);
         loop.exec();
         deadline.stop();
     }
@@ -322,6 +352,11 @@ int main(int argc, char **argv) {
     report({{"frames", rows},
             {"sustained", snapshot()},
             {"first", initial.row},
+            {"motionOffsetNs", motionOffset},
+            {"requests", requests},
+            {"surfaceId", native ? proxyId(observer.surface) : 0},
+            {"observerId", native ? proxyId(observer.object) : 0},
+            {"monotonic", observer.clockKnown && observer.clock == CLOCK_MONOTONIC},
             {"originNs", qint64(now.tv_sec) * 1000000000 + now.tv_nsec},
             {"items", visual},
             {"delegates", delegates},

@@ -5,6 +5,11 @@
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).
 Native execution requires a separate idle session. Historical comparisons are supplementary.
 
+The owner approved harness hardening, local tests and combined evidence
+reporting. After separate idle authorization run all four traces, then 24
+warmups and 120 samples only if every trace passes. Record any stop and
+investigate before seeking a new session. Renderer changes are excluded.
+
 ## M1 scope amendment — 2026-12-21
 
 The owner approved [reduced legacy coverage](m1-desktop.md). Retain existing

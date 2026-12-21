@@ -7,7 +7,14 @@ import resource
 import signal
 import subprocess
 
-from acceptance import association, check, reference_screen, validate_native
+from acceptance import (
+    association,
+    check,
+    reference_screen,
+    report,
+    validate_native,
+    write_report,
+)
 from prepare import BASE, ROOT, VERSIONS
 
 # The prepare module adds the shared desktop helpers to the import path.
@@ -19,9 +26,22 @@ def display(root):
     monitors = json.loads(
         subprocess.check_output(["hyprctl", "monitors", "-j"], timeout=2)
     )
-    screen = next(m for m in monitors if m["focused"])
+    focused = [m for m in monitors if m["focused"]]
+    check(len(focused) == 1, "focused display")
+    screen = focused[0]
     saved = root / "display.json"
-    info = {k: screen[k] for k in ("name", "scale", "refreshRate")}
+    info = {
+        k: screen[k]
+        for k in (
+            "name",
+            "scale",
+            "refreshRate",
+            "width",
+            "height",
+            "activeWorkspace",
+            "specialWorkspace",
+        )
+    }
     if saved.exists():
         check(json.loads(saved.read_text()) == info, "display changed")
     else:
@@ -45,6 +65,7 @@ def attempt(root, v, api, size=0, index=0, native=False, trace=False):
         QT_QPA_PLATFORM="wayland" if native else "xcb" if size else "offscreen",
     )
     env.pop("QT_SCALE_FACTOR", None)
+    env.pop("WAYLAND_DEBUG", None)
     if trace:
         env["WAYLAND_DEBUG"] = "client"
     if size:
@@ -54,6 +75,8 @@ def attempt(root, v, api, size=0, index=0, native=False, trace=False):
     else:
         command = [dest / "tests/qmarkdown-layout-benchmark", "--dejavu"]
     status = supervise(command, path, env, timeout=20 if native else 60)
+    if native and status == "clean":
+        display(root)
     print(path.name, status, flush=True)
     return path, status
 
@@ -70,21 +93,75 @@ def main():
         parser.error("use a new directory name under build/m51")
     root = BASE / args.name
     root.mkdir()
-    if not native:
-        for v in VERSIONS:
-            attempt(root, v, "layout")
+    if native:
+        session(root)
+        return
+    for v in VERSIONS:
+        attempt(root, v, "layout")
     for v, api in PAIRS:
-        if native:
-            path, status = attempt(root, v, api, 102400, "trace", True, True)
-            validate_native(path, status, v, api, 102400)
-            association(path, extra_feedback=1)
         for size in SIZES:
             for i in range(-2, 10):
-                path, status = attempt(root, v, api, size, i, native)
-                if native:
-                    validate_native(path, status, v, api, size)
-                elif status != "clean":
+                _, status = attempt(root, v, api, size, i)
+                if status != "clean":
                     break
+
+
+def compatible():
+    isolated = BASE / "isolated"
+    check(
+        report(isolated) == json.loads((isolated / "report.json").read_text()),
+        "isolated evidence changed",
+    )
+    for v in VERSIONS:
+        for folder in (BASE / v, BASE / v / "driver"):
+            cache = (folder / "CMakeCache.txt").read_text().splitlines()
+            check(
+                "CMAKE_BUILD_TYPE:STRING=Release" in cache
+                and f"CMAKE_PREFIX_PATH:UNINITIALIZED={ROOT}/build/qt-{v}" in cache,
+                "Release SDK",
+            )
+
+
+def session(root):
+    state = {"status": "running", "completed": []}
+
+    def save():
+        temp = root / "session.tmp"
+        temp.write_text(json.dumps(state, indent=2))
+        temp.replace(root / "session.json")
+
+    def launch(v, api, size, index):
+        state["current"] = f"{v}-{api}-{size}-{index}"
+        save()
+        trace = index == "trace"
+        path, status = attempt(root, v, api, size, index, True, trace)
+        device = validate_native(path, status, v, api, size)
+        if trace:
+            association(path)
+            devices[v, api] = device
+        else:
+            check(device == devices[v, api], "device changed")
+        state["completed"].append(state.pop("current"))
+        save()
+
+    devices = {}
+    try:
+        save()
+        compatible()
+        for v, api in PAIRS:
+            launch(v, api, 102400, "trace")
+        for v, api in PAIRS:
+            for size in SIZES:
+                for i in range(-2, 10):
+                    launch(v, api, size, i)
+        state["status"] = "complete"
+    except (Exception, KeyboardInterrupt) as error:
+        state.update(status="interrupted", reason=str(error) or type(error).__name__)
+        raise
+    finally:
+        save()
+        result = report(BASE / "isolated", root)
+        write_report(root, result)
 
 
 if __name__ == "__main__":
