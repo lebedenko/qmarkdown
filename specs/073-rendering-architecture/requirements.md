@@ -1,5 +1,13 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.12 native repeat — 2026-12-21
+
+The owner separately authorized one [Stage 2 session](m5.12.md#stage-2--one-authorized-session) and offline evaluation under the original decision criteria. M5.1 remains failed.
+
+## M5.12 publication reproducibility — 2026-12-21
+
+The owner approved [Stage 1](m5.12.md). Stage 1 authorizes isolated verification and offline comparison only. Preserve the M5.11 workload, binaries, instrumentation and acceptance limits. M5.1 remains failed.
+
 ## M5.11 native C/D comparison — 2026-12-21
 
 The owner authorized [Stage 2](m5.11.md#native-comparison) for one reference desktop session, offline analysis and documentation. Apply both pacing limits and the 100 ms stall limit to each measurement. Preserve content freshness, exact alignment and work. M5.1 remains failed.

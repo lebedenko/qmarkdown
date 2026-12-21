@@ -1,5 +1,13 @@
 # Mapped tasks
 
+## M5.12 native repeat — 2026-12-21
+
+Completed the separately authorized publication-02 session once, replayed both sessions twice and recorded [the decision](verification.md#m512-native-repeat--2026-12-21). Retain C. No additional session is authorized.
+
+## M5.12 publication reproducibility — 2026-12-21
+
+The owner approved [Stage 1](m5.12.md). Implemented schedule and replay guards, tested paired sensitivity, ran four isolated Vulkan processes and recorded [verification](verification.md#m512-publication-reproducibility--2026-12-21). The new 125% pair had no intervention opportunity. Stage 1 ended at the separate authorization checkpoint.
+
 ## M5.11 native C/D comparison — 2026-12-21
 
 Completed the separately authorized [Stage 2](m5.11.md#native-comparison). Ran publication-01 once, verified both protocol preflights, replayed twice, compared analyses byte for byte and recorded [results](verification.md#m511-native-cd-comparison--2026-12-21). Any additional desktop run requires separate approval.

@@ -1,5 +1,161 @@
 # Actual verification
 
+## M5.12 native repeat — 2026-12-21
+
+**Retain C. M5.1 remains failed.** In the separately authorized
+[repeat](m5.12.md#stage-2--one-authorized-session), D lost both median
+paired comparisons and passed one process against three for C. D gained
+a pass in pair 3 and lost passes in 0, 4 and 6. All nine D failures missed
+the two-period limit despite uninterrupted cadence. Do not advance D
+to production design. Cadence prevention remains unresolved.
+
+### Execution and replay
+
+Publication-02 completed once in about 251 seconds. The DC preflights
+verified feedback association for 1,201 D and 1,170 C commits. CD then
+DC warmups and five DC/CD measurement blocks followed. Strictly increasing
+origins confirmed the reversed order of all 26 fresh processes. The
+[pinned binaries](#m511-cd-readiness--2026-12-21), reference workload,
+focused eDP-1 display, workspace 6 and Wayland Vulkan GPU checks passed.
+No interruption, retry, discarded or missing feedback, overflow, stall
+over 100 ms or correctness regression occurred. Historical reader-01
+measurements remain separate.
+
+Both independent analyses replayed both native sessions and matched
+byte for byte. Local storage totals 90 MiB for the new capture under
+build/m52 and 34 MiB for build/m512.
+
+| Evidence | SHA-256 |
+|---|---|
+| publication-02/report.json | `8a0935b54a07c4fa02da8478b5dfac82407920b188def3cac1bd441e4883ffdd` |
+| comparison-1.json and comparison-2.json | `82db158e5e0728f873e7b6186f3838555dd0a7b28a70178521556754e81d39e8` |
+
+### Presentation
+
+Fractions describe pooled intervals. Use matched processes within
+sessions to assess reproducibility.
+
+| Session | Policy | Passes | Within 1.1 | Within two | Misses 1.1 / two | Skips |
+|---|---|---:|---:|---:|---:|---:|
+| 01 | C | 4/10 | 95.258% | 97.647% | 542 / 269 | 561 |
+| 01 | D | 7/10 | 98.105% | 99.184% | 223 / 96 | 223 |
+| 02 | C | 3/10 | 92.012% | 96.258% | 886 / 415 | 898 |
+| 02 | D | 1/10 | 97.212% | 98.610% | 325 / 162 | 334 |
+
+Differences are D minus C in percentage points, ordered by the 1.1
+and two-period limits. Both median signs reversed between launch
+orders in the repeat. Neither order won consistently across thresholds.
+
+| Set | Pairs | Passes C / D | Median differences | Aggregate differences |
+|---|---:|---:|---:|---:|
+| 01 | 10 | 4 / 7 | +0.9065 / +0.3843 | +2.8471 / +1.5378 |
+| 02 | 10 | 3 / 1 | −0.0021 / −0.0904 | +5.2007 / +2.3522 |
+| 02 CD | 5 | 0 / 1 | −0.1749 / +0.0790 | +10.7199 / +4.9855 |
+| 02 DC | 5 | 3 / 0 | +0.1706 / −0.3413 | +0.2126 / −0.0311 |
+| 02 without pair 7 | 9 | 3 / 1 | −0.1749 / −0.2597 | −0.0773 / +0.0185 |
+| Both | 20 | 7 / 8 | +0.3135 / +0.3404 | +4.0016 / +1.9359 |
+| Both without 02 pair 7 | 19 | 7 / 8 | +0.1706 / +0.3332 | +1.4542 / +0.8149 |
+| Both uninterrupted | 18 | 7 / 7 | +0.1286 / +0.2061 | +0.2639 / +0.1984 |
+
+The combined aggregate advantage survived every single omission. Within
+the repeat only removal of pair 7 reversed the fast aggregate gain.
+That pair contributed 570 of 564 net saved refreshes (600 C versus 30 D).
+The other nine pairs together cost D six skips. Both policies failed
+pair 7. Pooling sessions would hide the failed replication.
+
+### Cadence, freshness and work
+
+Repeat C had nine uninterrupted runs and one mixed run. D had ten
+uninterrupted runs. Neither had a persistently alternating process.
+In pair 7, C switched at tick 9 after eight ordinary gaps. An eligible
+publication raised a request before submission and preceded the second
+delivery. All 835 second deliveries and extra renders came from this
+run. D had zero of either. Only two mixed C onsets across both sessions
+limit evidence of prevention.
+
+All 49,563 synchronizations passed validation. Traversal preparations,
+paints and uploads matched at 6/20/16 with zero resident work. Early
+requests, layouts, assignments and suppressions each matched changed
+ticks (15,666 C and 16,467 D). C handled 8,762 eligible publications
+immediately. All ten D measurements exercised coalescing. Of 9,974
+opportunities, 9,065 deferred and 909 replaced pending publications.
+Early requests consumed 9,055 and stops resolved ten. Neither policy
+had a timer fallback.
+
+| Policy | Composed samples | Median ms | p95 ms | p99 ms | Max ms |
+|---|---:|---:|---:|---:|---:|
+| C | 819 | 2.881 | 3.912 | 5.736 | 6.945 |
+| D | 909 | 2.871 | 3.654 | 6.490 | 7.789 |
+
+D improved median and p95 delay but increased p99 and maximum in this
+sample. Different eligible populations limit interpretation. Exact
+composition, alignment and settlement held. No pending publication
+remained. The failed pacing replication determines the recommendation.
+
+## M5.12 publication reproducibility — 2026-12-21
+
+[Stage 1](m5.12.md) only. The runner is prepared for a separate decision
+on publication-02. No native process ran. **M5.1 remains failed.**
+No new conclusion about reproducibility or cadence prevention is possible.
+
+### Isolated smoke
+
+All four supervised publication-dc-smoke-01 processes exited cleanly on
+Xvfb/xcb Vulkan with the RTX 4080 Laptop GPU. Replay verified the reversed
+order and matched the saved report. Second deliveries equalled extra
+renders in each row. No timer fallback occurred.
+
+| Scale | Policy | Syncs | Changes | Eligible | Deferred / replaced | Taken / stopped | Extra | Cadence |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| 100% | D | 432 | 174 | 324 | 162 / 162 | 157 / 5 | 11 | Mixed |
+| 100% | C | 447 | 186 | 344 | 0 / 0 | 0 / 0 | 13 | Mixed |
+| 125% | D | 440 | 97 | 0 | 0 / 0 | 0 / 0 | 96 | Persistently alternating |
+| 125% | C | 375 | 64 | 0 | 0 / 0 | 0 / 0 | 63 | Persistently alternating |
+
+D exercised coalescing at 100%. Both 125% processes alternated from the
+start and offered no eligible publications. Fresh 125% intervention
+coverage remains unproven. The separate retained M5.11 Qt 6.12.0 Vulkan
+125% reference replay verified 89 deferrals and 89 replacements.
+All four new processes passed alignment, composition and settlement
+checks with zero resident work. Traversal preparations, paints and
+uploads matched at 6/8/6 and 6/20/16 respectively.
+
+### Retained baseline
+
+Replayed all 80 matrix captures and the complete reader-01 and
+publication-01 sessions. The original M5.11 analysis checksum matched.
+All 26 publication-01 origins followed the prescribed order. Only its
+ten measured pairs enter these differences in percentage points (D minus C).
+
+| Pairs | Pass gain | Median 1.1 | Median two | Aggregate 1.1 | Aggregate two |
+|---|---:|---:|---:|---:|---:|
+| All ten | 3 | 0.906 | 0.384 | 2.847 | 1.538 |
+| CD | 2 | 1.039 | 0.348 | 5.184 | 2.738 |
+| DC | 1 | 0.774 | 0.421 | 0.596 | 0.383 |
+| Nine uninterrupted | 2 | 0.774 | 0.348 | 0.601 | 0.376 |
+
+Both aggregate gains survived every individual omission. Pair 4 had
+the largest cadence and skip differences. Pair 7 lost both fractions,
+and pair 6 lost a pass. D still failed three times. There was only
+one mixed C onset. Historical reader-01 is excluded from these estimates.
+
+### Checks and identities
+
+Passed 104 qualification tests including eight new tests, five desktop
+tests, Ruff lint and format, documentation, storage, whitespace and
+`task check`. The complete two-session path has synthetic coverage only.
+The unchanged Release binaries matched the [M5.11 SHA-256 values](#m511-cd-readiness--2026-12-21)
+for viewer, module and Qt Core. Retained matrix and reader reports also
+matched that record. New captures occupy 1.9 MiB under build/m52 and
+analyses occupy 33 MiB under build/m512.
+
+| Evidence | SHA-256 |
+|---|---|
+| Smoke report | `3031bdfaf46e012eb800c39558b63e3a1b200036c3df596f77ca702657477ad2` |
+| publication-01 report | `a38c8ffd0d9c698f91b622ed842790ece487081f212aaa032d6db41debf32ffb` |
+| original.json | `4dbc7ab17bd8580a99b188f51689f6711c7b1130ee7a44faf6aa670d873ced7a` |
+| baseline.json | `8e425e25370a70bac04166d32bf0ceb8333f7f0507e8259a55aa3c85a58ed604` |
+
 ## M5.11 native C/D comparison — 2026-12-21
 
 **Advance D for further evaluation. M5.1 remains failed.** The owner

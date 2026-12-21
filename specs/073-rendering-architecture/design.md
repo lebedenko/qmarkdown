@@ -1,5 +1,13 @@
 # Evaluation design
 
+## M5.12 native repeat — 2026-12-21
+
+The authorized [Stage 2 comparison](m5.12.md) requires both paired medians to favor D in each session. Evaluate launch order and the effect of each pair separately. Keep cadence prevention distinct from pacing reproducibility.
+
+## M5.12 publication reproducibility — 2026-12-21
+
+The owner approved [Stage 1](m5.12.md). Reverse every launch pair using the existing reader scheduler. Verify monotonic origins and compare paired processes within sessions, keeping historical C separate.
+
 ## M5.11 native C/D comparison — 2026-12-21
 
 The owner authorized [one native C/D session](m5.11.md#native-comparison). Compare ten pairs in alternating order, separate the historical C baseline, and examine uninterrupted pairs independently of cadence transitions. Evaluate the paired gains alongside publication delay and counterexamples. No shipping change is authorized.

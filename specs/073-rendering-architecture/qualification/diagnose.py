@@ -261,11 +261,13 @@ def collect(
     timing_policy=False,
     reader_ac=False,
     publication_cd=False,
+    publication_dc=False,
 ):
     check(
         sum(
             (
                 publication_cd,
+                publication_dc,
                 reader_ac,
                 updates,
                 startup,
@@ -277,12 +279,15 @@ def collect(
         <= 1,
         "conflicting schedules",
     )
-    comparison = cd if publication_cd else ac
-    reader_schedule = reader_ac or publication_cd
+    publication = publication_cd or publication_dc
+    comparison = cd if publication else ac
+    reader_schedule = reader_ac or publication
     if reader_schedule:
         check(pair == TARGET and not paired, "invalid reader schedule")
     jobs = list(
-        comparison.jobs(native)
+        cd.jobs(native, publication_dc)
+        if publication
+        else ac.jobs(native)
         if reader_schedule
         else schedule(
             native, pair, paired, startup or updates, alignment, phase, timing_policy
@@ -292,8 +297,11 @@ def collect(
     options = {"updates": True} if updates else {}
     startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
-    if publication_cd:
-        result.update(schedule=cd.SCHEDULE, binaries=cd.BINARIES)
+    if publication:
+        result.update(
+            schedule=cd.DC_SCHEDULE if publication_dc else cd.SCHEDULE,
+            binaries=cd.BINARIES,
+        )
         options["publication_cd"] = True
     elif reader_schedule:
         result.update(schedule="reader-ac-v1", binaries=ac.BINARIES)
@@ -312,6 +320,7 @@ def collect(
     if pair is not None:
         result.update(pair=pair, expectedAttempts=len(jobs))
     devices = {CONFIGS[TARGET]: GPU} if paired or (startup and native) else {}
+    previous_origin = 0
     traversal = {}
     started = time.monotonic()
 
@@ -359,6 +368,8 @@ def collect(
                     **options,
                 )
             row = analyze(path, native, *args, startup=startup, **options)
+            if publication_dc:
+                previous_origin = cd.origin(path, previous_origin)
             result["attempts"][key] = row
             if reader_schedule:
                 work = row["reader"]["traversal"]
@@ -394,6 +405,7 @@ def replay(root):
         root,
         saved["native"],
         pair=saved.get("pair"),
+        publication_dc=saved.get("schedule") == cd.DC_SCHEDULE,
         publication_cd=saved.get("schedule") == cd.SCHEDULE,
         reader_ac=saved.get("schedule") == "reader-ac-v1",
         paired=saved.get("schedule") == "paired-v1",
@@ -405,6 +417,7 @@ def replay(root):
     )
     if saved.get("schedule") in (
         cd.SCHEDULE,
+        cd.DC_SCHEDULE,
         "reader-ac-v1",
         "alignment-v1",
         "alignment-phase-v1",
@@ -438,6 +451,7 @@ def compare(roots):
                 "alignment-phase-v1",
                 "alignment-timing-v1",
                 cd.SCHEDULE,
+                cd.DC_SCHEDULE,
                 "reader-ac-v1",
             ),
             "startup is mode A only",
@@ -480,6 +494,7 @@ def frame_analysis(root, phases=False):
             "alignment-phase-v1",
             "alignment-timing-v1",
             cd.SCHEDULE,
+            cd.DC_SCHEDULE,
             "reader-ac-v1",
         ),
         "use --alignment-analysis",
@@ -583,6 +598,7 @@ def main():
     capture_group.add_argument("--alignment", action="store_true")
     capture_group.add_argument("--alignment-phase", action="store_true")
     capture_group.add_argument("--alignment-timing", action="store_true")
+    capture_group.add_argument("--publication-dc", action="store_true")
     capture_group.add_argument("--publication-cd", action="store_true")
     capture_group.add_argument("--reader-ac", action="store_true")
     group = parser.add_mutually_exclusive_group()
@@ -598,9 +614,11 @@ def main():
     group.add_argument("--alignment-timing-analysis", action="store_true")
     group.add_argument("--reader-ac-analysis", action="store_true")
     group.add_argument("--publication-cd-analysis", action="store_true")
+    group.add_argument("--publication-reproducibility-analysis", action="store_true")
     args = parser.parse_args()
     probes = (
-        args.publication_cd
+        args.publication_dc
+        or args.publication_cd
         or args.reader_ac
         or args.updates
         or args.alignment
@@ -608,7 +626,8 @@ def main():
         or args.alignment_timing
     )
     if (args.startup or probes) and (
-        args.publication_cd_analysis
+        args.publication_reproducibility_analysis
+        or args.publication_cd_analysis
         or args.reader_ac_analysis
         or args.alignment_analysis
         or args.deadline_analysis
@@ -658,6 +677,13 @@ def main():
                 sort_keys=True,
             )
         )
+        return
+    if args.publication_reproducibility_analysis:
+        from publication_reproducibility import compare_sessions
+
+        if args.names != ["publication-01", "publication-02"]:
+            parser.error("expected publication-01 publication-02")
+        print(json.dumps(compare_sessions(OUTPUT), sort_keys=True))
         return
     if args.publication_cd_analysis:
         if len(args.names) != 1:
@@ -712,9 +738,18 @@ def main():
         parser.error("reader-01 reserved for authorized native A/C")
     if (root.name == "publication-01") != (native and args.publication_cd):
         parser.error("publication-01 reserved and required for authorized native C/D")
-    if args.publication_cd:
+    if (root.name == "publication-02") != (native and args.publication_dc):
+        parser.error("publication-02 reserved and required for authorized native D/C")
+    if args.publication_dc or args.publication_cd:
         root.mkdir(parents=True)
-        collect(root, native, True, TARGET, publication_cd=True)
+        collect(
+            root,
+            native,
+            True,
+            TARGET,
+            publication_cd=args.publication_cd,
+            publication_dc=args.publication_dc,
+        )
         return
     if args.reader_ac:
         root.mkdir(parents=True)

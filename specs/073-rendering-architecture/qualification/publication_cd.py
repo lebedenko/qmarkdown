@@ -8,6 +8,7 @@ from acceptance import check
 from prepare_publication import BASE
 
 SCHEDULE = "publication-cd-v1"
+DC_SCHEDULE = "publication-dc-v1"
 POLICY = {"C": "every", "D": "coalesced"}
 BINARIES = {
     "m511/6.12.0/pacing-driver/viewer": "f8b33cfbe45e6c51928d9756b47561a5fcaea4e1de1f4d95461c6ebb6e95ddd8",
@@ -20,8 +21,14 @@ def build():
     ac.build(BASE, BINARIES, {"M511_PUBLICATION"})
 
 
-def jobs(native):
-    return ac.jobs(native, POLICY)
+def jobs(native, reverse=False):
+    return ac.jobs(native, {k: POLICY[k] for k in "DC"} if reverse else POLICY)
+
+
+def origin(path, previous):
+    value = json.loads((path / "stdout").read_text().splitlines()[2])["originNs"]
+    check(type(value) is int and value > previous, "publication launch order")
+    return value
 
 
 def evidence(t, raw, variant, scale, result, native):
