@@ -44,6 +44,10 @@ The owner approved the [isolated experiment](m5.11.md) only. Exercise the privat
 
 The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Test synthetic ordering, content, feedback and timing edges. Replay four reports, enforce cadence and miss totals, compare two independent outputs and run local Python, Ruff and repository checks. Record counterexamples and propose one experiment for separate approval.
 
+## M5.9 native comparison — 2026-12-21
+
+The owner approved one [native A/C session](m5.9.md#native-session), offline analysis and documentation. Completed reader-01 once, replayed the report twice, compared independent analyses byte for byte and recorded correctness, transitions, pacing and recovery. Retain C for further study. Any further native session or production work requires separate approval. See [results](verification.md#m59-native-comparison--2026-12-21).
+
 ## M5.9 A/C readiness — 2026-12-21
 
 The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.

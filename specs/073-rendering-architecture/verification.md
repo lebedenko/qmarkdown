@@ -1113,6 +1113,127 @@ Documentation, storage, whitespace and `task check` passed.
 C remains a candidate. M5.1 remains failed. The proposed scheduling
 experiment requires separate approval.
 
+## M5.9 native comparison — 2026-12-21
+
+**Retain C as a candidate. M5.1 remains failed.** C preserved alignment
+and doubled uninterrupted runs from four to eight. Pacing passes rose
+from two to three. This single session does not establish a reliable
+pacing improvement or justify shipping C.
+
+The owner approved one [reference session](m5.9.md#native-session),
+offline comparison and documentation. At dcb26aa, reader-01 completed
+both traced preflights, four warmups and all 20 measurements in order
+without interruption, rebuild or retry. Both replays matched the saved
+report. Two independent analyses including all 90 historical measurements
+matched byte for byte. Ignored evidence under build/ comprises
+m52/reader-01 (68 MiB) and m59/reader-01-{a,b}.json (47 MiB each).
+
+| Evidence | SHA-256 |
+|---|---|
+| report.json | `c7797ba22f3f88b52544eb75680a50800962adbb1595ee3ad6ae60ec3c1ca40a` |
+| Each analysis | `714f98b794c1dd71d9422747b9daac8e9a13461c493ef05f048f5736efee604c` |
+
+### Renderer correctness
+
+A issued 12,331 ordinary alignment updates and no early requests.
+C paired all 15,464 changed motion ticks with an early request, consumption
+and suppression of the corresponding alignment update. No missed C starts,
+incorrect suppressions or stale revisions occurred. Both recorded one
+layout and one assigned revision per change. A had 17,865 painted, 1,205
+retained and 91 absent matrix states across 19,161 syncs. C had 18,954
+painted and 93 absent across 19,047 syncs. No retained C state was observed.
+Every traversal took 6 preparations, 20 paints and 16 uploads. Resident
+motion added zero of each.
+
+### Cadence and presentation
+
+Each row covers ten processes. U means uninterrupted, P persistently
+alternating and M mixed. Early counts second deliveries preceding both
+the next advance and publication at motion start. Pass requires ≥95%
+within 1.1 periods, ≥99% within two and no stall over 100 ms in the
+same process. Percentages pool intervals separately. All groups had zero
+stalls. Native A/C feedback was complete with no discards.
+
+| Session and policy | U/P/M | Early | Pass | Intervals | ≤1.1T % | ≤2T % | Skipped refreshes |
+|---|---|---:|---:|---:|---:|---:|---:|
+| M5.6 control | 4/6/0 | 6 | 3 | 8264 | 55.84 | 79.57 | 3722 |
+| M5.6 treatment | 10/0/0 | 0 | 2 | 11710 | 97.63 | 98.72 | 280 |
+| M5.7 control | 6/4/0 | 4 | 1 | 9336 | 72.46 | 86.80 | 2652 |
+| M5.7 firstonly | 4/5/1 | 5 | 0 | 8720 | 63.33 | 82.90 | 3268 |
+| M5.7 skipfirst | 9/0/1 | 0 | 4 | 11514 | 95.95 | 98.12 | 477 |
+| M5.7 suppress | 9/0/1 | 0 | 5 | 11655 | 97.21 | 98.76 | 336 |
+| M5.8 control | 2/8/0 | 7 | 2 | 7088 | 32.77 | 68.02 | 4901 |
+| M5.8 earlyfirst | 10/0/0 | 0 | 2 | 11617 | 96.86 | 98.47 | 373 |
+| M5.8 skipfirst | 10/0/0 | 0 | 3 | 11667 | 97.24 | 98.60 | 324 |
+| M5.9 control | 4/5/1 | 5 | 2 | 8720 | 63.26 | 83.17 | 3270 |
+| M5.9 every | 8/0/2 | 0 | 3 | 10891 | 90.23 | 95.41 | 1098 |
+
+The five early A starts were precisely the persistent runs. A8 switched
+from one to two render frames per change at tick 1424, C0 at tick 5 and
+C2 at tick 1243. All three stayed alternating through the end. At each
+transition publication preceded the second delivery, which still came
+before the next advance. Covering the start did not prevent later changes.
+M5.8 earlyfirst sustained uninterrupted cadence in all ten runs and had
+better pooled compliance than C, despite one fewer process passing.
+
+Each cell gives cadence, counts within 1.1T / within 2T / total and verdict.
+Every uninterrupted failure missed only the two-period target.
+
+| Pair | A control | C every |
+|---:|---|---|
+| 0 | U 1161 / 1173 / 1180 PASS | M 0 / 314 / 591 FAIL |
+| 1 | P 0 / 316 / 594 FAIL | U 1171 / 1183 / 1185 PASS |
+| 2 | U 1149 / 1162 / 1174 FAIL | M 760 / 879 / 973 FAIL |
+| 3 | U 1151 / 1165 / 1175 PASS | U 1171 / 1180 / 1185 PASS |
+| 4 | U 1129 / 1151 / 1164 FAIL | U 1107 / 1127 / 1153 FAIL |
+| 5 | P 0 / 314 / 593 FAIL | U 1157 / 1167 / 1177 PASS |
+| 6 | P 0 / 315 / 590 FAIL | U 1107 / 1128 / 1153 FAIL |
+| 7 | P 0 / 330 / 594 FAIL | U 1142 / 1155 / 1170 FAIL |
+| 8 | M 926 / 997 / 1062 FAIL | U 1109 / 1130 / 1154 FAIL |
+| 9 | P 0 / 329 / 594 FAIL | U 1103 / 1128 / 1150 FAIL |
+
+### Timing and recovery
+
+A had 1,736 two-refresh intervals within the limit, 1,404 just over
+and 64 spanning at least three refreshes. C had 564, 466 and 34.
+Using the [signed decomposition](m5.9.md#retained-analysis), the first
+increase of at least half a period among A's 1,468 misses was submission
+spacing in 1,413, swap progression in one and remaining delay in 52.
+Two were distributed. For C the corresponding counts were 372, one,
+127 and zero.
+
+The two mixed C runs account for 371 of 500 misses. Submission spacing
+led in 368. Of the 371, 339 had no substantial latency rise followed by
+long submission spacing, 31 had a rise followed by long spacing and one
+ended at the boundary. Among uninterrupted C runs, **post-swap delay**
+led in 125 of 129 misses, with submission spacing leading in four.
+Of the 125 latency rises, 112 were followed by long submission spacing
+and 13 by shorter spacing. The other four had one long and three shorter
+follow-ups. All 42 uninterrupted A misses began with post-swap delay,
+35 followed by long spacing. These timestamps cannot assign GPU or
+compositor responsibility.
+
+Nearest ranks in milliseconds, rounded after classification. Gap covers
+all presented intervals. The other rows cover only gaps over two periods.
+S, W and P denote submission, swap and presentation.
+
+| Policy and sample | Metric | p50 | p95 | p99 | Max |
+|---|---|---:|---:|---:|---:|
+| A (8720) | ΔP | 4.1670 | 8.3350 | 8.3360 | 16.6680 |
+| A (1468) | ΔS | 8.3446 | 8.8294 | 12.4258 | 12.8739 |
+| A (1468) | ΔS − T | 4.1779 | 4.6628 | 8.2592 | 8.7072 |
+| A (1468) | Δ(W − S) | -0.0031 | 0.7615 | 3.9597 | 4.9604 |
+| A (1468) | Δ(P − W) | 0.0179 | 3.8372 | 4.2649 | 7.9670 |
+| A (1465) | Next ΔS | 8.3398 | 9.5835 | 12.6689 | 17.0118 |
+| C (10891) | ΔP | 4.1670 | 8.3330 | 8.3350 | 12.5020 |
+| C (500) | ΔS | 8.2593 | 8.8043 | 11.9581 | 12.9179 |
+| C (500) | ΔS − T | 4.0926 | 4.6376 | 7.7914 | 8.7512 |
+| C (500) | Δ(W − S) | 0.0069 | 1.0590 | 3.7643 | 4.4226 |
+| C (500) | Δ(P − W) | 0.1025 | 4.2827 | 4.6949 | 8.3232 |
+| C (499) | Next ΔS | 8.3323 | 11.9581 | 12.7726 | 12.9652 |
+
+Documentation, storage and whitespace checks passed. `task check` passed all 99 tests.
+
 ## M5.9 A/C readiness — 2026-12-21
 
 **M5.1 remains failed.** Recommend separate approval for the

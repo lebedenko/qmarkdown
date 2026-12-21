@@ -44,6 +44,10 @@ The owner approved the [isolated experiment](m5.11.md) only. Keep layout, highli
 
 The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Analyze all 110 retained measurements offline. Explain the six transitions and compare uninterrupted presentation skips independently of the exact deadline. Preserve capture formats, replay and thresholds. M5.1 remains failed.
 
+## M5.9 native comparison — 2026-12-21
+
+The owner approved one [native A/C session](m5.9.md#native-session), offline analysis and documentation. Require zero stale alignment, incorrect suppression or additional resident work. Apply both pacing limits and the stall limit per measurement. C passed correctness and improved cadence, but only three measurements passed pacing. See [results](verification.md#m59-native-comparison--2026-12-21).
+
 ## M5.9 A/C readiness — 2026-12-21
 
 The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.

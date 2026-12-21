@@ -44,6 +44,10 @@ The owner approved the [isolated experiment](m5.11.md) only. Compare M5.9 every-
 
 The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Join request and generation evidence to the render timeline. Compare ten changed ticks on either side of each onset with consecutive gaps and persistent starts. Reuse signed nanosecond decomposition and compare five neighboring presentations on each side within process and by policy.
 
+## M5.9 native comparison — 2026-12-21
+
+The owner approved one [native A/C session](m5.9.md#native-session), offline analysis and documentation. Reuse the verified prototype at dcb26aa for the balanced 26-process schedule. Compare 20 measurements with the 90 retained measurements. Separate mixed and uninterrupted runs when interpreting signed timing components because the dominant delay differs by cadence. See [results](verification.md#m59-native-comparison--2026-12-21).
+
 ## M5.9 A/C readiness — 2026-12-21
 
 The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.
