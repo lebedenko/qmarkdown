@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import resource
 import signal
 import time
@@ -19,9 +20,10 @@ from acceptance import (
     sample,
     verdict,
 )
+from alignment import describe, indicators, validate_alignment
 from pacing import correlations, timing
 from prepare_updates import BASE as UPDATE_BASE
-from run import PAIRS, attempt, compatible, interrupt
+from run import ALIGN_BASE, PAIRS, attempt, compatible, interrupt
 from startup import capture, summary
 from updates import timeline, validate_trace
 
@@ -39,12 +41,18 @@ def configurations(native, pair):
     return CONFIGS if pair is None else {pair: CONFIGS[pair]}
 
 
-def schedule(native, pair=None, paired=False, startup=False):
-    if startup:
+def schedule(native, pair=None, paired=False, startup=False, alignment=False):
+    check(not (startup and alignment), "conflicting schedules")
+    if startup or alignment:
         check(pair == TARGET and not paired, "invalid startup schedule")
         indices = ["trace", "-2", "-1", *map(str, range(10))] if native else ["0"]
-        for index in indices:
-            yield *CONFIGS[TARGET], "A", index
+        for i, index in enumerate(indices):
+            if alignment:
+                variants = ("control", "treatment")
+                for variant in variants[::-1] if i % 2 else variants:
+                    yield *CONFIGS[TARGET], "A", index + "-" + variant
+            else:
+                yield *CONFIGS[TARGET], "A", index
         return
     check(not paired or (native and pair == TARGET), "invalid paired schedule")
     for v, api in configurations(native, pair).values():
@@ -70,11 +78,22 @@ def clean(path):
         raise ValueError(str(status))
 
 
-def analyze(path, native, v, api, mode, index, startup=False, updates=False):
+def analyze(
+    path, native, v, api, mode, index, startup=False, updates=False, variant=None
+):
     clean(path)
+    if variant:
+        index = index.rsplit("-", 1)[0]
     meta, t, r = map(json.loads, (path / "stdout").read_text().splitlines())
     check(meta["mode"] == mode, "mode")
-    kind = identity(meta, v, api, 102400, native, UPDATE_BASE if updates else BASE)
+    kind = identity(
+        meta,
+        v,
+        api,
+        102400,
+        native,
+        ALIGN_BASE if variant else UPDATE_BASE if updates else BASE,
+    )
     result = {"device": meta["device"], "kind": kind, "status": "SMOKE"}
     if not native:
         check(not r["requests"] and not r["monotonic"], "isolated feedback")
@@ -95,6 +114,15 @@ def analyze(path, native, v, api, mode, index, startup=False, updates=False):
             kind == "hardware" and meta["screen"] == reference_screen(path.parent),
             "hardware/display",
         )
+        if variant:
+            lines = (path / "stderr").read_text(errors="replace").splitlines()
+            check(
+                all(
+                    index == "trace" and re.match(r"^\[[0-9:.]+\] ", line)
+                    for line in lines
+                ),
+                "unexpected native diagnostic output",
+            )
         if index == "trace":
             result["commits"] = association(path)
         else:
@@ -112,20 +140,33 @@ def analyze(path, native, v, api, mode, index, startup=False, updates=False):
     if startup:
         result["startup"] = capture(t, r, native)
     check(("updateTrace" in r) == updates, "update selection")
+    check(("alignment" in r) == bool(variant), "alignment selection")
     if updates:
-        result["updates"] = validate_trace(r)
+        result["updates"] = validate_trace(r, bool(variant))
+    if variant:
+        result["alignment"] = validate_alignment(r, variant, meta["dpr"])
     return result
 
 
 def collect(
-    root, native, launch=False, pair=None, paired=False, startup=False, updates=False
+    root,
+    native,
+    launch=False,
+    pair=None,
+    paired=False,
+    startup=False,
+    updates=False,
+    alignment=False,
 ):
-    check(not (updates and startup), "conflicting schedules")
+    check(sum((updates, startup, alignment)) <= 1, "conflicting schedules")
+    jobs = list(schedule(native, pair, paired, startup or updates, alignment))
+    updates = updates or alignment
     options = {"updates": True} if updates else {}
     startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
-    jobs = list(schedule(native, pair, paired, startup))
-    if startup:
+    if alignment:
+        result["schedule"] = "alignment-v1"
+    elif startup:
         result["schedule"] = "updates-v1" if updates else "startup-v1"
     if paired:
         result["schedule"] = "paired-v1"
@@ -142,6 +183,8 @@ def collect(
     try:
         for number, args in enumerate(jobs, 1):
             v, api, mode, index = args
+            if alignment:
+                options["variant"] = index.rsplit("-", 1)[1]
             key = name(*args)
             path = root / key
             result["current"] = key
@@ -164,7 +207,7 @@ def collect(
                     102400,
                     index,
                     native,
-                    index == "trace",
+                    index == "trace" or index.startswith("trace-"),
                     mode,
                     startup,
                     **options,
@@ -201,8 +244,16 @@ def replay(root):
         pair=saved.get("pair"),
         paired=saved.get("schedule") == "paired-v1",
         startup=saved.get("schedule") == "startup-v1",
+        alignment=saved.get("schedule") == "alignment-v1",
         updates=saved.get("schedule") == "updates-v1",
     )
+    if saved.get("schedule") == "alignment-v1":
+        check(
+            result["status"] == "complete"
+            and {p.name for p in root.iterdir() if p.is_dir()}
+            == set(result["attempts"]),
+            "incomplete or mixed alignment capture",
+        )
     check(result == saved, "report changed")
     return result
 
@@ -217,7 +268,7 @@ def compare(roots):
             "expected complete native session",
         )
         check(
-            report.get("schedule") not in ("startup-v1", "updates-v1"),
+            report.get("schedule") not in ("startup-v1", "updates-v1", "alignment-v1"),
             "startup is mode A only",
         )
         attempts = report["attempts"]
@@ -251,6 +302,7 @@ def frame_analysis(root, phases=False):
         (report["native"] or phases) and report["status"] == "complete",
         "expected complete native session",
     )
+    check(report.get("schedule") != "alignment-v1", "use --alignment-analysis")
     runs = {}
     for job in schedule(
         report["native"],
@@ -304,6 +356,41 @@ def update_analysis(root):
     return runs
 
 
+def alignment_analysis(root):
+    report = replay(root)
+    check(
+        report.get("schedule") == "alignment-v1" and report["status"] == "complete",
+        "expected complete alignment session",
+    )
+    comparison = {"control": {}, "treatment": {}}
+    runs = {}
+    for job in schedule(report["native"], TARGET, alignment=True):
+        key = name(*job)
+        row = report["attempts"][key]
+        raw = json.loads((root / key / "stdout").read_text().splitlines()[2])
+        result = describe(raw, row)
+        runs[key] = result
+        if job[-1].rsplit("-", 1)[0].isdigit():
+            comparison[result["variant"]][key] = indicators(result)
+    if report["native"]:
+        baseline = root.parent / "updates-01"
+        saved = replay(baseline)
+        check(
+            saved["native"]
+            and saved.get("schedule") == "updates-v1"
+            and saved["status"] == "complete",
+            "M5.5 baseline",
+        )
+        comparison["updates-01"] = {}
+        for i in range(10):
+            key = name(*CONFIGS[TARGET], "A", i)
+            raw = json.loads((baseline / key / "stdout").read_text().splitlines()[2])
+            comparison["updates-01"][key] = indicators(
+                describe(raw, saved["attempts"][key])
+            )
+    return {"native": report["native"], "comparison": comparison, "runs": runs}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="+")
@@ -312,6 +399,7 @@ def main():
     capture_group = parser.add_mutually_exclusive_group()
     capture_group.add_argument("--startup", action="store_true")
     capture_group.add_argument("--updates", action="store_true")
+    capture_group.add_argument("--alignment", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
@@ -319,9 +407,11 @@ def main():
     group.add_argument("--frames", action="store_true")
     group.add_argument("--phases", action="store_true")
     group.add_argument("--update-analysis", action="store_true")
+    group.add_argument("--alignment-analysis", action="store_true")
     args = parser.parse_args()
-    if (args.startup or args.updates) and (
-        args.update_analysis
+    if (args.startup or args.updates or args.alignment) and (
+        args.alignment_analysis
+        or args.update_analysis
         or args.pair
         or args.paired
         or args.replay
@@ -329,15 +419,22 @@ def main():
         or args.frames
         or args.phases
     ):
-        parser.error("--startup or --updates selects its own launch schedule")
+        parser.error(
+            "--startup, --alignment or --updates selects its own launch schedule"
+        )
     if args.paired and args.pair != TARGET:
         parser.error("--paired requires --pair " + TARGET)
     if args.pair and not args.authorized_idle_wayland:
         parser.error("--pair requires --authorized-idle-wayland")
     if any(Path(n).name != n or n in ("", "..") for n in args.names):
         parser.error("expected directory names under build/m52")
-    if args.startup or args.updates:
+    if args.startup or args.updates or args.alignment:
         args.pair = TARGET
+    if args.alignment_analysis:
+        if args.pair or args.paired or len(args.names) != 1:
+            parser.error("expected one alignment session")
+        print(json.dumps(alignment_analysis(OUTPUT / args.names[0]), sort_keys=True))
+        return
     if args.update_analysis:
         print(
             json.dumps(
@@ -370,27 +467,43 @@ def main():
     native = args.authorized_idle_wayland
     if native:
         compatible()
-    base = UPDATE_BASE if args.updates else BASE
-    jobs = schedule(native, args.pair, args.paired, args.startup or args.updates)
+    base = ALIGN_BASE if args.alignment else UPDATE_BASE if args.updates else BASE
+    jobs = schedule(
+        native, args.pair, args.paired, args.startup or args.updates, args.alignment
+    )
     for v in {job[0] for job in jobs}:
         driver = base / v / "pacing-driver"
-        for path in (driver, driver.parent) if args.updates else (driver,):
+        for path in (
+            (driver, driver.parent) if args.updates or args.alignment else (driver,)
+        ):
             cache = (path / "CMakeCache.txt").read_text().splitlines()
             check(
                 "CMAKE_BUILD_TYPE:STRING=Release" in cache
                 and f"CMAKE_PREFIX_PATH:UNINITIALIZED={ROOT}/build/qt-{v}" in cache,
                 "Release SDK",
             )
-            if args.updates and path == driver:
+            if (args.updates or args.alignment) and path == driver:
                 check(
                     any(
-                        line.startswith("M55_UPDATES:") and line.endswith("=ON")
+                        line.startswith(
+                            "M56_ALIGNMENT:" if args.alignment else "M55_UPDATES:"
+                        )
+                        and line.endswith("=ON")
                         for line in cache
                     ),
                     "missing update probes",
                 )
     root.mkdir(parents=True)
-    collect(root, native, True, args.pair, args.paired, args.startup, args.updates)
+    collect(
+        root,
+        native,
+        True,
+        args.pair,
+        args.paired,
+        args.startup,
+        args.updates,
+        args.alignment,
+    )
 
 
 if __name__ == "__main__":

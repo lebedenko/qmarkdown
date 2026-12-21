@@ -74,10 +74,10 @@ def probes(hook):
         )
 
 
-def build():
-    source = BASE / "source"
-    instrument(source, probes)
-    dest = BASE / SDK
+def build(base=BASE, hooks=probes, *viewer_flags):
+    source = base / "source"
+    instrument(source, hooks)
+    dest = base / SDK
     for src, path, target in (
         (source, dest, "QMarkdownPlugin"),
         (HERE, dest / "pacing-driver", "viewer"),
@@ -92,6 +92,7 @@ def build():
                 "-B",
                 path,
                 "-DCMAKE_BUILD_TYPE=Release",
+                *(viewer_flags if src == HERE else ()),
                 f"-DCMAKE_PREFIX_PATH={ROOT}/build/qt-{SDK}",
                 "-DM55_UPDATES=ON" if src == HERE else "-DBUILD_TESTING=ON",
             ],

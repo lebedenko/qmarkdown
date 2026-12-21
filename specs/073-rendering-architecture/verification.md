@@ -1,5 +1,324 @@
 # Actual verification
 
+## M5.6 native pixel alignment experiment — 2026-12-21
+
+**M5.1 remains failed.** Suppression eliminated intervening renders in this
+sample. Only two treatments passed pacing and every treatment briefly
+retained stale alignment. Keep the production update.
+
+### Session and integrity
+
+The owner approved [section 5](m5.6.md) separately. One alignment-01
+session ran for 242.2 s at b1f6476 with the existing instrumented build,
+without rebuild, interruption or retry. Qt 6.12.0 Release, Wayland Vulkan A,
+NVIDIA GeForce RTX 4080 Laptop GPU, focused eDP-1 at 2560 × 1600, 125%,
+240.001 Hz. Each fresh process used 100 KiB, 480 × 640, 720 logical px/s,
+2 s warmup and 5 s measurement.
+
+Both protocol traces associated correctly. Control ran first for trace,
+treatment for warmup −2, control for −1, then treatment first for even
+measurement pairs and control first for odd pairs. All 26 exits were clean.
+Both replays validated identity, device, 60 forward and 60 reverse steps,
+motion boundaries, bounded GUI and render events, generation and publication
+IDs, matrix revisions and authoritative rows. All 25,276 measured frames
+had presentation feedback, including 8,274 control and 11,720 treatment
+frames in the twenty main runs. Zero missing, discarded, fallback, overflow
+or stalls over 100 ms. The retained updates-01 replay passed. Two analyses
+compared byte for byte equal. Captures remain in ignored `build/m52/alignment-01`
+(55 MiB), reports in `build/m56` (226 MiB including the build).
+
+### Cadence and pacing
+
+B denotes updates-01, C contemporary control and T treatment. Each row is
+an independent process. Eight baseline processes alternated and two passed.
+Six controls alternated and three passed. Both historical patterns recur,
+including the same startup transition. Ten runs per group cannot distinguish
+a change in their frequency due to instrumentation from launch variability.
+C1 also shows that uninterrupted reader cadence can miss the two-period limit.
+
+No sync intervened between reverse completion and tick one. First is the
+zero-based serial at tick one. The first ten serials are first + k × delta
+for k = 0…9. Every gap kept that delta through the last tick. Delta two
+means one extra render per gap. W/M/tail counts gaps by following submission.
+Durations are nearest-rank p50/p95/p99/max in ms. Compliance uses unrounded
+intervals against 95% within 1.1 periods and 99% within two, independently
+with zero stalls above 100 ms. All treatments cleared the first threshold.
+Only T1 and T5 cleared the second.
+
+| Run | Ticks/renders | First/delta | W/M/tail | Submission ms | Presentation ms | Compliance % | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B0 | 830/1913 | 253/2 | 239/590/0 | 8.353/10.000/12.683/12.861 | 8.333/8.335/12.501/12.502 | 0.00/52.29 | FAIL |
+| B1 | 1675/1929 | 253/1 | 478/1195/1 | 4.159/4.499/5.254/8.277 | 4.167/4.168/4.169/8.334 | 99.58/99.83 | PASS |
+| B2 | 836/1925 | 253/2 | 239/596/0 | 8.348/8.799/12.495/12.771 | 8.333/8.335/12.499/12.501 | 0.00/53.78 | FAIL |
+| B3 | 834/1921 | 253/2 | 239/594/0 | 8.339/8.909/12.591/12.855 | 8.333/8.335/12.500/12.502 | 0.00/52.95 | FAIL |
+| B4 | 835/1925 | 255/2 | 239/595/0 | 8.348/8.853/12.356/12.953 | 8.333/8.335/12.500/12.502 | 0.00/54.88 | FAIL |
+| B5 | 834/1921 | 253/2 | 239/594/0 | 8.349/8.932/12.693/12.930 | 8.333/8.335/12.500/12.502 | 0.00/54.81 | FAIL |
+| B6 | 838/1929 | 253/2 | 239/597/1 | 8.344/8.772/10.944/12.611 | 8.333/8.335/12.498/12.503 | 0.00/55.37 | FAIL |
+| B7 | 837/1928 | 254/2 | 239/596/1 | 8.329/8.790/12.282/16.627 | 8.333/8.335/12.500/16.665 | 0.00/54.29 | FAIL |
+| B8 | 1650/1904 | 253/1 | 478/1170/1 | 4.180/5.548/7.892/12.635 | 4.167/4.169/8.333/12.501 | 97.52/99.14 | PASS |
+| B9 | 829/1911 | 253/2 | 239/589/0 | 8.345/9.787/12.609/13.002 | 8.333/8.336/12.501/12.502 | 0.00/52.72 | FAIL |
+| C0 | 1667/1921 | 253/1 | 478/1187/1 | 4.164/4.556/6.611/8.396 | 4.167/4.168/8.333/8.334 | 98.90/99.49 | PASS |
+| C1 | 1637/1891 | 253/1 | 478/1157/1 | 4.175/6.014/8.291/12.605 | 4.167/4.169/8.335/12.501 | 96.37/98.27 | FAIL |
+| C2 | 838/1930 | 254/2 | 239/597/1 | 8.342/8.752/11.142/12.699 | 8.333/8.335/12.498/12.502 | 0.00/52.52 | FAIL |
+| C3 | 1661/1915 | 253/1 | 478/1181/1 | 4.167/4.564/7.956/8.365 | 4.167/4.168/8.333/8.335 | 98.39/99.07 | PASS |
+| C4 | 835/1923 | 253/2 | 239/594/1 | 8.345/8.905/12.464/13.040 | 8.333/8.335/12.501/12.502 | 0.00/55.65 | FAIL |
+| C5 | 831/1915 | 253/2 | 239/590/1 | 8.321/9.778/12.674/13.268 | 8.333/8.335/12.501/12.502 | 0.00/54.33 | FAIL |
+| C6 | 837/1927 | 253/2 | 239/596/1 | 8.348/8.904/12.256/12.994 | 8.333/8.335/12.499/12.502 | 0.00/53.11 | FAIL |
+| C7 | 838/1929 | 253/2 | 239/598/0 | 8.347/8.738/9.809/12.633 | 8.333/8.335/8.336/12.500 | 0.00/54.10 | FAIL |
+| C8 | 1664/1918 | 253/1 | 478/1184/1 | 4.170/4.599/8.030/8.653 | 4.167/4.168/8.333/8.335 | 98.65/99.49 | PASS |
+| C9 | 830/1913 | 253/2 | 239/590/0 | 8.353/9.742/12.616/12.822 | 8.333/8.335/12.501/12.502 | 0.00/52.97 | FAIL |
+| T0 | 1649/1903 | 253/1 | 478/1169/1 | 4.177/5.040/8.295/8.614 | 4.167/4.168/8.334/8.335 | 97.35/98.80 | FAIL |
+| T1 | 1674/1928 | 253/1 | 478/1194/1 | 4.161/4.498/5.083/8.628 | 4.167/4.168/4.169/8.334 | 99.50/99.75 | PASS |
+| T2 | 1643/1897 | 253/1 | 478/1163/1 | 4.182/5.919/8.308/12.621 | 4.167/4.169/8.334/12.500 | 96.99/98.36 | FAIL |
+| T3 | 1651/1905 | 253/1 | 478/1171/1 | 4.164/4.781/8.253/8.878 | 4.167/4.169/8.334/8.335 | 97.52/98.97 | FAIL |
+| T4 | 1652/1906 | 253/1 | 478/1172/1 | 4.170/4.684/8.218/8.472 | 4.167/4.169/8.334/8.335 | 97.61/98.46 | FAIL |
+| T5 | 1665/1919 | 253/1 | 478/1185/1 | 4.168/4.533/8.113/8.499 | 4.167/4.168/8.333/8.335 | 98.73/99.41 | PASS |
+| T6 | 1658/1912 | 253/1 | 478/1178/1 | 4.170/4.644/8.120/8.515 | 4.167/4.168/8.334/8.335 | 98.13/98.81 | FAIL |
+| T7 | 1648/1904 | 255/1 | 478/1168/1 | 4.176/4.679/8.235/8.676 | 4.167/4.169/8.334/8.335 | 97.26/98.46 | FAIL |
+| T8 | 1642/1896 | 253/1 | 478/1162/1 | 4.178/5.766/8.234/8.781 | 4.167/4.169/8.334/8.335 | 96.73/98.54 | FAIL |
+| T9 | 1638/1892 | 253/1 | 478/1158/1 | 4.181/5.978/8.390/8.884 | 4.167/4.169/8.335/8.336 | 96.37/97.58 | FAIL |
+
+### Motion timing
+
+Every first swap was short. Ticks 2–10 were all long for delta two and
+all short for delta one. S/L counts short/long swaps across motion, with
+short strictly below half a refresh (nominal 240 Hz without feedback).
+Extra means between armed ticks. Tick 1 shows motion to sync start and
+swap duration. GUI phases and submission intervals use adjacent measured
+armed frames. Update→sync starts at completion of the explicit request.
+
+| Run | Tick 1 sync/swap ms | Armed S/L | Extra S/L | Armed swap ms | Extra swap ms | GUI update→sync ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| B0 | 4.183/0.049 | 3/827 | 3/826 | 3.970/4.340/6.009/8.386 | 3.937/4.396/7.869/8.429 | 4.013/4.653/8.069/8.479 |
+| B1 | 4.074/0.051 | 1675/0 | 0/0 | 0.204/0.283/0.324/0.413 | – | 3.599/4.088/4.713/7.774 |
+| B2 | 4.185/0.042 | 2/834 | 1/834 | 3.961/4.313/5.201/8.149 | 3.947/4.294/5.204/8.291 | 4.006/4.361/6.037/8.282 |
+| B3 | 3.960/0.053 | 1/833 | 1/832 | 3.969/4.295/5.748/8.047 | 3.927/4.268/5.670/8.230 | 3.999/4.401/8.027/8.282 |
+| B4 | 4.219/0.054 | 2/833 | 2/832 | 3.969/4.352/5.634/8.378 | 3.935/4.303/5.821/8.278 | 4.006/4.399/6.124/8.379 |
+| B5 | 4.158/0.045 | 4/830 | 1/832 | 3.969/4.325/5.580/8.340 | 3.941/4.324/5.551/8.282 | 4.028/4.416/6.076/8.266 |
+| B6 | 4.360/0.068 | 1/837 | 2/835 | 3.964/4.261/5.224/8.159 | 3.935/4.257/4.412/7.944 | 4.018/4.351/4.528/8.064 |
+| B7 | 4.153/0.123 | 1/836 | 0/836 | 3.964/4.306/4.435/7.991 | 3.933/4.261/5.245/11.796 | 4.013/4.361/5.862/11.831 |
+| B8 | 4.279/0.040 | 1650/0 | 0/0 | 0.207/0.294/0.340/0.518 | – | 3.664/4.821/7.321/11.728 |
+| B9 | 4.074/0.084 | 1/828 | 0/828 | 3.969/4.393/7.683/8.390 | 3.923/4.334/8.011/8.423 | 4.008/4.543/8.145/8.498 |
+| C0 | 4.206/0.047 | 1667/0 | 0/0 | 0.206/0.296/0.344/0.461 | – | 3.562/4.117/5.951/7.980 |
+| C1 | 4.085/0.155 | 1637/0 | 0/0 | 0.206/0.293/0.339/0.505 | – | 3.705/5.231/7.735/12.160 |
+| C2 | 4.221/0.060 | 2/836 | 1/836 | 3.959/4.281/4.432/8.063 | 3.945/4.264/4.694/8.382 | 4.015/4.368/5.648/8.518 |
+| C3 | 3.964/0.046 | 1661/0 | 0/0 | 0.201/0.294/0.349/0.972 | – | 3.577/4.165/7.121/8.038 |
+| C4 | 3.898/0.074 | 2/833 | 2/832 | 3.959/4.350/5.616/8.244 | 3.950/4.323/5.669/8.221 | 4.031/4.435/7.950/8.338 |
+| C5 | 4.341/0.110 | 2/829 | 1/829 | 3.952/4.379/6.046/8.258 | 3.964/4.350/7.754/8.701 | 4.022/4.453/8.234/8.804 |
+| C6 | 4.080/0.044 | 1/836 | 0/836 | 3.959/4.377/4.860/8.114 | 3.927/4.307/4.804/8.060 | 4.002/4.416/5.444/8.172 |
+| C7 | 4.203/0.086 | 1/837 | 0/837 | 3.972/4.313/4.604/6.217 | 3.939/4.256/4.594/8.109 | 4.013/4.351/5.235/8.149 |
+| C8 | 4.025/0.085 | 1664/0 | 0/0 | 0.199/0.284/0.345/0.471 | – | 3.711/4.208/6.758/8.385 |
+| C9 | 4.082/0.064 | 2/828 | 1/828 | 3.982/4.388/5.835/8.292 | 3.933/4.309/6.680/8.469 | 4.023/4.468/7.984/8.574 |
+| T0 | 5.464/0.041 | 1649/0 | 0/0 | 0.207/0.289/0.339/0.523 | – | 3.651/4.408/7.718/8.329 |
+| T1 | 3.981/0.076 | 1674/0 | 0/0 | 0.203/0.295/0.360/0.499 | – | 3.589/4.114/4.476/8.221 |
+| T2 | 4.516/0.067 | 1643/0 | 0/0 | 0.207/0.301/0.369/0.487 | – | 3.574/4.982/7.624/12.085 |
+| T3 | 4.380/0.080 | 1651/0 | 0/0 | 0.216/0.299/0.350/0.453 | – | 3.542/4.198/7.700/8.284 |
+| T4 | 3.971/0.043 | 1652/0 | 0/0 | 0.211/0.296/0.347/0.591 | – | 3.556/4.233/7.456/8.182 |
+| T5 | 4.347/0.035 | 1665/0 | 0/0 | 0.214/0.292/0.350/0.539 | – | 3.527/4.091/7.046/8.105 |
+| T6 | 4.476/0.066 | 1658/0 | 0/0 | 0.204/0.285/0.329/0.424 | – | 3.651/4.253/7.489/8.114 |
+| T7 | 4.024/0.043 | 1648/0 | 0/0 | 0.213/0.295/0.348/0.885 | – | 3.572/4.184/7.691/8.238 |
+| T8 | 4.410/0.050 | 1642/0 | 0/0 | 0.214/0.306/0.370/0.436 | – | 3.579/4.824/7.531/8.409 |
+| T9 | 4.143/0.056 | 1638/0 | 0/0 | 0.203/0.295/0.357/0.456 | – | 3.637/5.325/7.895/8.437 |
+
+Sync and render durations cover motion in ms. Wake ends at GUI return,
+advance ends at request and update measures the request itself.
+
+| Run | Armed sync | Armed render | Extra sync | Extra render | Wake | Return→advance | Advance | Update |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B0 | 0.023/0.037/0.046/0.153 | 0.091/0.138/0.165/0.230 | 0.025/0.051/0.069/0.090 | 0.091/0.131/0.156/0.236 | 0.204/0.334/0.393/0.888 | 0.002/0.003/0.004/0.012 | 0.012/0.018/0.026/0.036 | 0.001/0.001/0.001/0.003 |
+| B1 | 0.023/0.041/0.059/0.092 | 0.085/0.123/0.143/0.230 | – | – | 0.201/1.007/1.787/2.759 | 0.002/0.002/0.003/0.019 | 0.006/0.014/0.019/0.038 | 0.001/0.001/0.001/0.018 |
+| B2 | 0.023/0.037/0.054/0.183 | 0.092/0.136/0.174/0.257 | 0.025/0.049/0.070/0.135 | 0.091/0.130/0.157/0.297 | 0.203/0.323/0.371/0.457 | 0.002/0.003/0.003/0.008 | 0.011/0.017/0.023/0.037 | 0.001/0.001/0.001/0.015 |
+| B3 | 0.024/0.038/0.051/0.099 | 0.094/0.138/0.167/0.288 | 0.026/0.053/0.074/0.180 | 0.094/0.142/0.168/0.245 | 0.193/0.320/0.352/0.446 | 0.002/0.003/0.003/0.006 | 0.012/0.017/0.025/0.120 | 0.001/0.001/0.001/0.004 |
+| B4 | 0.021/0.038/0.048/0.072 | 0.088/0.140/0.177/0.398 | 0.024/0.052/0.077/0.142 | 0.088/0.141/0.164/0.294 | 0.208/0.340/0.400/0.669 | 0.002/0.003/0.004/0.016 | 0.012/0.018/0.029/0.040 | 0.001/0.001/0.001/0.012 |
+| B5 | 0.023/0.037/0.047/0.063 | 0.090/0.134/0.155/0.298 | 0.024/0.049/0.069/0.296 | 0.090/0.133/0.159/0.236 | 0.188/0.311/0.415/0.452 | 0.002/0.003/0.004/0.012 | 0.011/0.017/0.023/0.042 | 0.001/0.001/0.002/0.010 |
+| B6 | 0.023/0.036/0.048/0.073 | 0.092/0.138/0.162/0.250 | 0.025/0.047/0.064/0.136 | 0.091/0.135/0.168/0.211 | 0.189/0.299/0.356/0.575 | 0.002/0.003/0.003/0.012 | 0.012/0.017/0.023/0.035 | 0.001/0.001/0.001/0.007 |
+| B7 | 0.023/0.037/0.045/0.113 | 0.091/0.137/0.172/0.264 | 0.025/0.048/0.068/0.086 | 0.090/0.130/0.154/0.181 | 0.180/0.316/0.369/0.463 | 0.002/0.003/0.003/0.010 | 0.011/0.016/0.020/0.035 | 0.001/0.001/0.001/0.003 |
+| B8 | 0.023/0.043/0.063/0.103 | 0.083/0.125/0.147/0.232 | – | – | 0.110/0.968/1.823/2.589 | 0.002/0.002/0.003/0.051 | 0.006/0.015/0.021/0.042 | 0.001/0.001/0.001/0.009 |
+| B9 | 0.023/0.036/0.044/0.098 | 0.092/0.137/0.157/0.237 | 0.026/0.053/0.071/0.108 | 0.093/0.135/0.156/0.190 | 0.217/0.325/0.391/0.706 | 0.002/0.003/0.004/0.027 | 0.012/0.018/0.025/0.035 | 0.001/0.001/0.001/0.001 |
+| C0 | 0.023/0.042/0.060/0.159 | 0.084/0.128/0.148/0.278 | – | – | 0.251/1.188/1.717/2.557 | 0.001/0.002/0.003/0.013 | 0.006/0.014/0.019/0.111 | 0.001/0.001/0.001/0.012 |
+| C1 | 0.023/0.042/0.058/0.143 | 0.085/0.127/0.151/0.241 | – | – | 0.040/1.036/1.899/3.007 | 0.002/0.003/0.004/0.024 | 0.007/0.016/0.019/0.030 | 0.001/0.001/0.001/0.012 |
+| C2 | 0.023/0.038/0.066/0.171 | 0.091/0.135/0.161/0.320 | 0.025/0.052/0.071/0.139 | 0.092/0.134/0.159/0.259 | 0.191/0.316/0.371/0.448 | 0.002/0.003/0.003/0.020 | 0.013/0.019/0.024/0.043 | 0.001/0.001/0.002/0.007 |
+| C3 | 0.023/0.043/0.063/0.099 | 0.082/0.124/0.147/0.204 | – | – | 0.216/1.012/1.814/2.683 | 0.002/0.002/0.003/0.028 | 0.007/0.016/0.020/0.068 | 0.001/0.001/0.001/0.008 |
+| C4 | 0.023/0.037/0.050/0.125 | 0.092/0.132/0.155/0.286 | 0.024/0.050/0.065/0.103 | 0.090/0.130/0.159/0.308 | 0.185/0.298/0.380/0.469 | 0.002/0.003/0.004/0.019 | 0.012/0.019/0.023/0.031 | 0.001/0.001/0.001/0.010 |
+| C5 | 0.022/0.040/0.052/0.107 | 0.090/0.142/0.173/0.273 | 0.023/0.051/0.064/0.116 | 0.086/0.136/0.180/0.293 | 0.196/0.320/0.370/0.439 | 0.002/0.003/0.003/0.036 | 0.012/0.018/0.026/0.045 | 0.001/0.001/0.001/0.003 |
+| C6 | 0.023/0.040/0.060/0.133 | 0.092/0.138/0.174/0.306 | 0.025/0.053/0.078/0.130 | 0.091/0.133/0.156/0.272 | 0.202/0.325/0.401/0.500 | 0.002/0.003/0.004/0.010 | 0.012/0.019/0.025/0.062 | 0.001/0.001/0.001/0.011 |
+| C7 | 0.023/0.038/0.052/0.086 | 0.091/0.131/0.157/0.183 | 0.025/0.051/0.065/0.201 | 0.092/0.137/0.170/0.240 | 0.200/0.315/0.377/0.431 | 0.002/0.003/0.004/0.018 | 0.012/0.019/0.025/0.044 | 0.001/0.001/0.001/0.016 |
+| C8 | 0.022/0.042/0.063/0.130 | 0.081/0.119/0.144/0.236 | – | – | 0.024/0.681/1.448/1.947 | 0.001/0.002/0.003/0.008 | 0.006/0.015/0.020/0.030 | 0.001/0.001/0.001/0.007 |
+| C9 | 0.023/0.036/0.047/0.139 | 0.090/0.133/0.157/0.170 | 0.025/0.049/0.065/0.082 | 0.091/0.133/0.154/0.232 | 0.190/0.322/0.396/1.083 | 0.002/0.003/0.004/0.021 | 0.012/0.018/0.024/0.038 | 0.001/0.001/0.001/0.021 |
+| T0 | 0.022/0.042/0.068/0.153 | 0.084/0.125/0.153/0.208 | – | – | 0.095/0.859/1.684/2.815 | 0.002/0.002/0.003/0.017 | 0.007/0.016/0.021/0.059 | 0.001/0.001/0.001/0.009 |
+| T1 | 0.023/0.045/0.064/0.114 | 0.082/0.131/0.155/0.254 | – | – | 0.200/1.031/1.839/2.818 | 0.001/0.002/0.003/0.126 | 0.006/0.016/0.020/0.035 | 0.001/0.001/0.001/0.007 |
+| T2 | 0.023/0.045/0.066/0.110 | 0.084/0.127/0.153/0.311 | – | – | 0.258/1.064/1.898/3.014 | 0.001/0.002/0.003/0.015 | 0.006/0.016/0.022/0.060 | 0.001/0.001/0.001/0.002 |
+| T3 | 0.024/0.045/0.065/0.127 | 0.088/0.130/0.153/0.348 | – | – | 0.279/1.032/1.884/4.149 | 0.001/0.002/0.003/0.014 | 0.006/0.015/0.018/0.029 | 0.001/0.001/0.001/0.007 |
+| T4 | 0.023/0.042/0.062/0.113 | 0.086/0.126/0.154/0.266 | – | – | 0.272/1.040/1.722/2.388 | 0.001/0.002/0.003/0.012 | 0.006/0.015/0.018/0.087 | 0.001/0.001/0.001/0.018 |
+| T5 | 0.024/0.043/0.064/0.125 | 0.087/0.124/0.143/0.244 | – | – | 0.285/1.163/1.731/3.000 | 0.001/0.002/0.003/0.007 | 0.006/0.015/0.020/0.103 | 0.001/0.001/0.001/0.005 |
+| T6 | 0.023/0.043/0.067/0.138 | 0.083/0.125/0.144/0.248 | – | – | 0.124/1.000/1.651/4.066 | 0.001/0.002/0.003/0.017 | 0.007/0.015/0.021/0.031 | 0.001/0.001/0.001/0.007 |
+| T7 | 0.024/0.043/0.066/0.191 | 0.088/0.128/0.153/0.271 | – | – | 0.252/1.099/1.805/2.075 | 0.001/0.002/0.003/0.008 | 0.006/0.015/0.020/0.065 | 0.001/0.001/0.001/0.007 |
+| T8 | 0.024/0.044/0.063/0.115 | 0.087/0.129/0.154/0.306 | – | – | 0.269/1.129/1.714/2.156 | 0.001/0.002/0.003/0.042 | 0.006/0.015/0.019/0.034 | 0.001/0.001/0.001/0.007 |
+| T9 | 0.023/0.042/0.060/0.093 | 0.083/0.121/0.154/0.256 | – | – | 0.158/0.995/1.674/2.100 | 0.001/0.002/0.003/0.020 | 0.006/0.015/0.022/0.103 | 0.001/0.001/0.001/0.027 |
+
+### Requests and content
+
+Each C and T tick assigned one revision. C executed every alignment call
+(5,007 clear→pending and 6,631 clear→clear across measurements including
+their warmup and tail). T suppressed all 16,520, exclusively during motion,
+all clear→clear. ↑ counts clear→pending transitions among requests from
+motion start in armed and intervening candidate windows, deduplicated by
+timestamp. Pub gives publication calls and transitions. Extras A/P/none
+counts windows with alignment or publication raising pending or no surface
+candidate. Windows can overlap. Lag counts requested generations ahead
+of composed content and repeat counts unchanged painted publication IDs.
+Last gives requested/published/composed generations and published/painted
+IDs at the last armed sync.
+
+| Run | Align ↑ | Pub calls/↑ | Extras A/P/none | Armed lag/repeat | Extra lag/repeat | Last R/P/C | Last pub/paint |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B0 | 829 | 1658/1 | 828/1/0 | 830/829 | 1/1 | 954/953/953 | 1914/1914 |
+| B1 | 1 | 3348/860 | 0/0/0 | 1675/1 | 0/0 | 1799/1798/1798 | 3604/3604 |
+| B2 | 835 | 1670/1 | 834/1/0 | 836/835 | 1/1 | 960/959/959 | 1926/1926 |
+| B3 | 833 | 1666/1 | 832/1/0 | 834/833 | 1/1 | 958/957/957 | 1922/1922 |
+| B4 | 834 | 1668/2 | 833/1/0 | 835/834 | 1/1 | 959/958/958 | 1924/1924 |
+| B5 | 833 | 1666/1 | 832/1/0 | 834/833 | 1/1 | 958/957/957 | 1922/1922 |
+| B6 | 837 | 1674/2 | 836/1/0 | 838/837 | 1/1 | 962/961/961 | 1930/1930 |
+| B7 | 836 | 1672/2 | 835/1/0 | 837/836 | 1/1 | 961/960/960 | 1928/1928 |
+| B8 | 1 | 3298/813 | 0/0/0 | 1650/1 | 0/0 | 1774/1773/1773 | 3554/3554 |
+| B9 | 828 | 1656/2 | 827/1/0 | 829/828 | 1/1 | 953/952/952 | 1912/1912 |
+| C0 | 1 | 3332/913 | 0/0/0 | 1667/1 | 0/0 | 1791/1790/1790 | 3588/3588 |
+| C1 | 1 | 3272/728 | 0/0/0 | 1637/1 | 0/0 | 1761/1760/1760 | 3528/3528 |
+| C2 | 837 | 1674/2 | 836/1/0 | 838/837 | 1/1 | 962/961/961 | 1930/1930 |
+| C3 | 1 | 3320/808 | 0/0/0 | 1661/1 | 0/0 | 1785/1784/1784 | 3576/3576 |
+| C4 | 834 | 1668/2 | 833/1/0 | 835/834 | 1/1 | 959/958/958 | 1924/1924 |
+| C5 | 830 | 1660/2 | 829/1/0 | 831/830 | 1/1 | 955/954/954 | 1916/1916 |
+| C6 | 836 | 1672/1 | 835/1/0 | 837/836 | 1/1 | 961/960/960 | 1928/1928 |
+| C7 | 837 | 1674/2 | 836/1/0 | 838/837 | 1/1 | 962/961/961 | 1930/1930 |
+| C8 | 1 | 3326/558 | 0/0/0 | 1664/1 | 0/0 | 1788/1787/1787 | 3582/3582 |
+| C9 | 829 | 1658/2 | 828/1/0 | 830/829 | 1/1 | 954/953/953 | 1914/1914 |
+| T0 | 0 | 3296/739 | 0/0/0 | 1649/1 | 0/0 | 1773/1772/1772 | 3552/3552 |
+| T1 | 0 | 3346/853 | 0/0/0 | 1674/1 | 0/0 | 1798/1797/1797 | 3602/3602 |
+| T2 | 0 | 3284/821 | 0/0/0 | 1643/1 | 0/0 | 1767/1766/1766 | 3540/3540 |
+| T3 | 0 | 3300/969 | 0/0/0 | 1651/1 | 0/0 | 1775/1774/1774 | 3556/3556 |
+| T4 | 0 | 3302/1044 | 0/0/0 | 1652/1 | 0/0 | 1776/1775/1775 | 3558/3558 |
+| T5 | 0 | 3328/952 | 0/0/0 | 1665/1 | 0/0 | 1789/1788/1788 | 3584/3584 |
+| T6 | 0 | 3314/881 | 0/0/0 | 1658/1 | 0/0 | 1782/1781/1781 | 3570/3570 |
+| T7 | 0 | 3294/850 | 0/0/0 | 1648/1 | 0/0 | 1772/1771/1771 | 3550/3550 |
+| T8 | 0 | 3282/1007 | 0/0/0 | 1642/1 | 0/0 | 1766/1765/1765 | 3538/3538 |
+| T9 | 0 | 3274/835 | 0/0/0 | 1638/1 | 0/0 | 1762/1761/1761 | 3530/3530 |
+
+Of 5,003 intervening control renders, 4,997 had an alignment transition
+and six a publication transition. Each alternating control had one extra
+with repeated content. Publication still raised pending under suppression
+without restoring alternation. No extra lacked a surface candidate.
+The experiment implicates alignment invalidation in entering or sustaining
+the slower cadence. It cannot separate those two effects because suppression
+began before tick one. Pending flags cannot identify Qt's internal decision.
+
+### Alignment by synchronization
+
+A/R/P counts absent, retained and newly painted nodes by sync start before
+motion, during warmup, measurement and tail. Trace and negative indices
+include preflight and warmup launches. The two detailed reports index each
+requested and applied revision and offset by render serial under
+`runs → alignment → sync`. Absent nodes have no applied revision.
+
+| Run | Events | Pre-motion A/R/P | W A/R/P | M A/R/P | Tail A/R/P | Stale % of W | Logical/physical px | Recovery ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ctrace | 20662 | 9/120/124 | 0/1/479 | 0/0/1200 | 0/0/2 | 0.000 | 0/0 | – |
+| C-2 | 20640 | 9/120/124 | 0/1/479 | 0/0/1198 | 0/0/2 | 0.000 | 0/0 | – |
+| C-1 | 20486 | 10/119/124 | 0/1/479 | 0/0/1184 | 0/0/2 | 0.000 | 0/0 | – |
+| C0 | 32170 | 9/120/124 | 0/0/479 | 0/0/1187 | 0/0/2 | 0.000 | 0/0 | – |
+| C1 | 31630 | 9/120/124 | 0/0/479 | 0/0/1157 | 0/0/2 | 0.000 | 0/0 | – |
+| C2 | 20600 | 9/120/125 | 0/1/479 | 0/0/1194 | 0/0/2 | 0.000 | 0/0 | – |
+| C3 | 32062 | 9/120/124 | 0/0/479 | 0/0/1181 | 0/0/2 | 0.000 | 0/0 | – |
+| C4 | 20530 | 9/120/124 | 0/1/479 | 0/0/1188 | 0/0/2 | 0.000 | 0/0 | – |
+| C5 | 20442 | 9/120/124 | 0/1/479 | 0/0/1180 | 0/0/2 | 0.000 | 0/0 | – |
+| C6 | 20574 | 9/120/124 | 0/1/479 | 0/0/1192 | 0/0/2 | 0.000 | 0/0 | – |
+| C7 | 20596 | 9/120/124 | 0/1/479 | 0/0/1195 | 0/0/1 | 0.000 | 0/0 | – |
+| C8 | 32116 | 9/120/124 | 0/0/479 | 0/0/1184 | 0/0/2 | 0.000 | 0/0 | – |
+| C9 | 20420 | 9/120/124 | 0/1/479 | 0/0/1179 | 0/0/1 | 0.000 | 0/0 | – |
+| Ttrace | 31846 | 9/120/124 | 0/1/478 | 0/0/1169 | 0/0/2 | 0.209 | 0.0003067/0.0003834 | 4.0740 |
+| T-2 | 31720 | 10/120/123 | 0/1/478 | 0/0/1162 | 0/0/2 | 0.209 | 0.0005558/0.0006948 | 4.1082 |
+| T-1 | 31688 | 9/120/125 | 0/1/478 | 0/0/1160 | 0/0/2 | 0.209 | 0.0005004/0.0006255 | 4.0879 |
+| T0 | 31846 | 9/120/124 | 0/1/478 | 0/0/1169 | 0/0/2 | 0.209 | 0.0005486/0.0006858 | 2.8433 |
+| T1 | 32296 | 10/120/123 | 0/1/478 | 0/0/1194 | 0/0/2 | 0.209 | 0.0003982/0.0004977 | 4.2823 |
+| T2 | 31738 | 9/120/124 | 0/1/478 | 0/0/1163 | 0/0/2 | 0.209 | 0.0004190/0.0005238 | 3.7905 |
+| T3 | 31882 | 9/120/124 | 0/1/478 | 0/0/1171 | 0/0/2 | 0.209 | 0.0003089/0.0003861 | 3.9973 |
+| T4 | 31900 | 9/120/124 | 0/1/478 | 0/0/1172 | 0/0/2 | 0.209 | 0.0004910/0.0006138 | 4.2704 |
+| T5 | 32134 | 9/120/124 | 0/1/478 | 0/0/1185 | 0/0/2 | 0.209 | 0.0003182/0.0003978 | 3.9238 |
+| T6 | 32008 | 9/120/124 | 0/1/478 | 0/0/1178 | 0/0/2 | 0.209 | 0.0004507/0.0005634 | 3.8537 |
+| T7 | 31836 | 10/120/125 | 0/1/478 | 0/0/1168 | 0/0/2 | 0.209 | 0.0004118/0.0005148 | 4.2505 |
+| T8 | 31720 | 9/120/124 | 0/1/478 | 0/0/1162 | 0/0/2 | 0.209 | 0.0002203/0.0002754 | 4.5217 |
+| T9 | 31648 | 9/119/125 | 0/1/478 | 0/0/1158 | 0/0/2 | 0.209 | 0.0003125/0.0003906 | 4.4805 |
+
+Every present revision matched except at tick one of each T process
+(one stale sync per warmup, rate over all warmup syncs above). All other
+phases and controls had zero mismatches. Each exception retained revision
+0 against request 1 on an armed frame with the previous publication still
+painted and the requested generation ahead. Tick two painted newer content
+and restored alignment. No streak exceeded one sync or remained unresolved.
+Each individual recovery is its own p50/p95/p99/max. Across ten measured
+launches recovery was 3.9973/4.5217/4.5217/4.5217 ms, with maxima of
+0.0005486 logical and 0.0006858 physical px. Including preflight and warmups
+the maxima were 0.0005558 and 0.0006948 px. These tiny native errors do
+not establish visible jitter. The isolated test below found larger errors.
+
+### Recommendation and checks
+
+Investigate applying the alignment matrix to retained content during the
+already requested sync. Separately isolate first-tick invalidation from
+recurring updates and examine the two-period misses even at delta one.
+Any corrective experiment and fresh qualification require separate approval.
+
+Passed 42 qualification and five shared desktop tests, Ruff lint and format,
+`task check` (99 tests), documentation links, storage policy and whitespace.
+No production changes or new qualification.
+
+## M5.6 pixel alignment scheduling isolation — 2026-12-21
+
+The owner approved [sections 1–4](m5.6.md). **M5.1 remains failed.**
+The isolated treatment showed stale retained alignment. Native results are recorded above. No production call was changed.
+
+### Isolated verification
+
+Built one Qt 6.12.0 Release executable and instrumented copy in
+`build/m56`. The sandbox blocked the initial X server connection. Private
+Xvfb displays outside the sandbox supported both variants on Vulkan A
+with the RTX 4080 Laptop GPU. The following results come from
+`build/m52/m56-smoke-01`.
+
+| Observation | Control | Treatment |
+|---|---:|---:|
+| GUI events | 5,863 | 5,637 |
+| Calculations and completed synchronizations | 454 | 450 |
+| Absent / painted / retained | 4 / 330 / 120 | 4 / 313 / 133 |
+| Motion ticks and assignments | 207 | 192 |
+| Alignment requests executed / suppressed | 207 / 0 | 0 / 192 |
+| Matched authoritative measurement rows | 165 | 160 |
+| Mismatched offsets | 0 | 13 |
+
+Both fresh processes completed 60 forward and 60 reverse steps before
+the motion switch. Event order, publication and generation IDs, matrix
+revisions and measured timestamps reconciled without overflow. Treatment
+mismatches each lasted one synchronization. Maximum displacement was
+0.7021 logical and physical pixels at DPR 1. Recovery p50 was 6.259 ms.
+P95, p99 and maximum were 6.907 ms. These isolated observations establish
+a correctness risk and cannot establish native pacing or causality.
+
+### Checks and readiness
+
+- Replayed the smoke report and produced two byte-identical offline analyses.
+  All seven retained native reports replayed unchanged, including pilot,
+  confirmations A–C, paired, startup and updates. The comparison code read
+  all ten updates-01 measurements. Eight had 589–597 intervening renders
+  in measurement gaps and two had none.
+- Built ordinary Release viewers against both M5.1 copies in separate
+  Qt 6.8.0 and 6.12.0 compatibility directories. All 16 OpenGL/Vulkan
+  A–D Xvfb attempts passed and replayed with the existing viewers
+  (`m56-compat-01`) and the rebuilt viewers (`m56-compat-02`).
+- Passed 42 qualification and five shared desktop tests, Ruff lint and
+  format checks, `task check` (99 tests), documentation links, storage
+  policy and `git diff --check`.
+- Raw evidence remains under ignored build storage. The subsequent session used the
+  separately approved [native commands](m5.6.md).
+
 ## M5.5 native update scheduling — 2026-12-21
 
 **M5.1 remains failed.** Only A1 and A8 passed. Pixel alignment is the

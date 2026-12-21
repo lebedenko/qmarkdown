@@ -85,6 +85,10 @@ int main(int argc, char **argv) {
 #ifdef M55_UPDATES
     updates = app.arguments().value(3) == "--updates";
 #endif
+#ifdef M56_ALIGNMENT
+    const auto variant = app.arguments().value(3);
+    updates = variant == "--control" || variant == "--treatment";
+#endif
     const bool capture = updates || app.arguments().value(3) == "--startup";
     if (app.arguments().size() > 3 && (!capture || mode != "A" || app.arguments().size() != 4))
         return 2;
@@ -487,6 +491,12 @@ int main(int argc, char **argv) {
     motion.start();
     if (probe)
         probe->motion = probe->clock.durationTo(motion).count();
+#ifdef M56_ALIGNMENT
+    if (trace) {
+        surface->suppressAlignment = variant == "--treatment";
+        trace->mark("beginMotion", surface->suppressAlignment);
+    }
+#endif
     tracking = true;
     if (animated) {
         QObject::connect(&tick, &AnimationTick::advance, &app, advance);
@@ -516,6 +526,12 @@ int main(int argc, char **argv) {
             deadline.stop();
         }
     }
+#ifdef M56_ALIGNMENT
+    if (trace) {
+        surface->suppressAlignment = false;
+        trace->mark("endMotion");
+    }
+#endif
     tracking = false;
     if (native) {
         QTimer::singleShot(500, &loop, &QEventLoop::quit);
@@ -561,6 +577,11 @@ int main(int argc, char **argv) {
     if (probe)
         result["startup"] = probe->record(warmup, end);
 #ifdef M55_UPDATES
+#ifdef M56_ALIGNMENT
+    if (trace)
+        result["alignment"] = trace->alignment(variant.mid(2), window.effectiveDevicePixelRatio(),
+                                               result["startup"].toObject()["renders"].toArray().size());
+#endif
     if (trace)
         result["updateTrace"] = trace->record(result["startup"].toObject()["renders"].toArray().size());
 #endif

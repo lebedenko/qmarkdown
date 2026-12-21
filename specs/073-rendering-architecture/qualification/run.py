@@ -16,6 +16,7 @@ from acceptance import (
     write_report,
 )
 from prepare import BASE, ROOT, VERSIONS
+from prepare_alignment import BASE as ALIGN_BASE
 from prepare_updates import BASE as UPDATE_BASE
 
 # The prepare module adds the shared desktop helpers to the import path.
@@ -63,10 +64,11 @@ def attempt(
     mode=None,
     startup=False,
     updates=False,
+    variant=None,
 ):
     if native:
         display(root)
-    dest = (UPDATE_BASE if updates else BASE) / v
+    dest = (ALIGN_BASE if variant else UPDATE_BASE if updates else BASE) / v
     sdk = ROOT / f"build/qt-{v}"
     path = root / (f"{v}-layout" if not size else f"{v}-{api}-{size}-{index}")
     if mode:
@@ -88,7 +90,14 @@ def attempt(
         command = [dest / "driver/viewer", str(size)]
         if mode:
             command = [dest / "pacing-driver/viewer", str(size), mode]
-        if updates or startup:
+        if variant:
+            check(
+                (v, api, mode) == ("6.12.0", "vulkan", "A")
+                and variant in ("control", "treatment"),
+                "alignment mode",
+            )
+            command.append("--" + variant)
+        elif updates or startup:
             command.append("--updates" if updates else "--startup")
         if not native:
             command = ["xvfb-run", "-a", *command]

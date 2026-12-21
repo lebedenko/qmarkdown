@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.6 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.6.md) only. Isolate the motion alignment request and measure both scheduling and retained alignment. The owner separately approved [section 5](m5.6.md) for one alignment-01 session, offline analysis and documentation under unchanged thresholds. M5.1 remains failed.
+
 ## M5.5 approval — 2026-12-21
 
 The owner initially approved [sections 1–4](m5.5.md) only. Account for every render and distinguish new layout generations from repeated content. Preserve M5.1 thresholds and historical replay. The owner separately approved [section 5](m5.5.md) on 2026-12-21 for one updates-01 session, offline analysis and documentation. Compare both cadence patterns and retain ambiguous scheduling evidence under unchanged pacing thresholds. M5.1 remains failed.

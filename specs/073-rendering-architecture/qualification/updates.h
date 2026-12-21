@@ -21,8 +21,38 @@ struct UpdateCapture {
     std::vector<Event> events;
     std::vector<Generation> generations;
 
+#ifdef M56_ALIGNMENT
+    struct Matrix {
+        quint64 revision, applied, paints;
+        QPointF requested, offset;
+        bool present;
+    };
+    std::vector<Matrix> matrices;
+    std::vector<QPointF> assignments;
+
+    QJsonObject alignment(const QString &variant, double dpr, qsizetype count) const {
+        QJsonArray sync, offsets;
+        for (const auto &p : assignments)
+            offsets.append(QJsonArray{p.x(), p.y()});
+        for (qsizetype i = 0; i < count; ++i) {
+            const auto &m = matrices[i];
+            QJsonArray row{qint64(m.revision), m.requested.x(), m.requested.y(), qint64(m.paints)};
+            if (m.present)
+                row.append(QJsonArray{qint64(m.applied), m.offset.x(), m.offset.y()});
+            else
+                row.append(QJsonValue::Null);
+            sync.append(row);
+        }
+        return {{"variant", variant}, {"dpr", dpr}, {"assignments", offsets}, {"sync", sync}};
+    }
+#endif
+
     UpdateCapture(StartupCapture &s, QQuickWindow &window)
         : startup(s), state(QWindowPrivate::get(&window)), generations(s.renders.size()) {
+#ifdef M56_ALIGNMENT
+        matrices.resize(s.renders.size());
+        assignments.reserve(131072);
+#endif
         events.reserve(131072);
         QObject::connect(&window, &QQuickWindow::afterAnimating, &window, [this] { mark("animating"); });
     }
@@ -36,12 +66,25 @@ struct UpdateCapture {
     }
 
     void attach(QQuickWindow &window, QMarkdownPrivate::DocumentSurface *surface) {
+#ifdef M56_ALIGNMENT
+        surface->trace = [this, surface](const char *name, quint64 value) {
+            mark(name, value);
+            if (qstrcmp(name, "assigned") == 0 && assignments.size() < 131072)
+                assignments.push_back(surface->requestedSnap());
+        };
+#else
         surface->trace = [this](const char *name, quint64 value) { mark(name, value); };
+#endif
         QObject::connect(
             &window, &QQuickWindow::afterSynchronizing, surface,
             [this, surface] {
                 if (startup.current == &startup.unmatched)
                     return;
+#ifdef M56_ALIGNMENT
+                matrices[startup.count - 1] = {
+                    surface->revisionSnap, surface->matrixRevision, surface->matrices,
+                    surface->requestedSnap(), surface->appliedSnap, surface->hasMatrix};
+#endif
                 const auto frame = surface->snapshot();
                 generations[startup.count - 1] = {
                     surface->requestedGeneration(), frame ? frame->generation : 0,

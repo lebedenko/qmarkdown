@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.6 approval — 2026-12-21
+
+[Sections 1–4](m5.6.md) authorize a shared diagnostic binary with a motion-only switch, bounded decision and matrix probes, and per-process analysis against updates-01. The separately approved section 5 uses the validated Release copy and balanced native pairs. Check control reproducibility before interpreting suppression.
+
 ## M5.5 approval — 2026-12-21
 
 The owner initially approved [sections 1–4](m5.5.md) only. Use bounded GUI and render traces in a separate build copy. Correlate window pending state, surface requests and actual composition on the startup clock. Keep overlapping explanations. The owner separately approved [section 5](m5.5.md) on 2026-12-21 for one updates-01 session, offline analysis and documentation. Use the existing Release probes and M5.4 reference groups. Interpret pending transitions only at window level. M5.1 remains failed.

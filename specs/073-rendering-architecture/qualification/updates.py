@@ -120,7 +120,7 @@ CALLS = {
 MOTION = ("setter", "set", "explicit", "updated")
 
 
-def validate_trace(raw):
+def validate_trace(raw, alignment=False):
     """Called after startup.capture has matched all authoritative rows."""
     trace, s = raw["updateTrace"], raw["startup"]
     events, generations = trace["events"], trace["generations"]
@@ -130,6 +130,7 @@ def validate_trace(raw):
         "event count",
     )
     check(len(generations) == len(s["renders"]), "generation count")
+    calls = {**CALLS, "suppressed": "surfaceReturn"} if alignment else CALLS
     previous = 0
     stack = []
     motion = []
@@ -147,9 +148,16 @@ def validate_trace(raw):
         )
         previous = ns
         counts[name] += 1
-        if name in CALLS:
-            stack.append((CALLS[name], value))
-        elif name in CALLS.values():
+        if name in calls:
+            stack.append((calls[name], value))
+        elif alignment and name in (
+            "beginMotion",
+            "endMotion",
+            "calculate",
+            "assigned",
+        ):
+            continue
+        elif name in calls.values():
             check(stack and stack.pop() == (name, value), "unpaired event")
         else:
             check(
