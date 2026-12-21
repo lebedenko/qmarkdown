@@ -51,7 +51,9 @@ def display(root):
     reference_screen(root)
 
 
-def attempt(root, v, api, size=0, index=0, native=False, trace=False, mode=None):
+def attempt(
+    root, v, api, size=0, index=0, native=False, trace=False, mode=None, startup=False
+):
     if native:
         display(root)
     dest = BASE / v
@@ -76,6 +78,8 @@ def attempt(root, v, api, size=0, index=0, native=False, trace=False, mode=None)
         command = [dest / "driver/viewer", str(size)]
         if mode:
             command = [dest / "pacing-driver/viewer", str(size), mode]
+        if startup:
+            command.append("--startup")
         if not native:
             command = ["xvfb-run", "-a", *command]
     else:

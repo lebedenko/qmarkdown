@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.4 approval — 2026-12-21
+
+[Swap-triggered reader startup](m5.4.md) sections 1–3 were approved by the owner. Section 3 maps R1–R3 to offline analysis, capture, tests and isolated readiness. Native execution requires separate approval.
+
 ## M5.3 approval — 2026-12-21
 
 The owner approved [Vulkan frame pacing isolation](m5.3.md) for offline and isolated work. Replay and analyze retained evidence (§1), implement the paired option (§2), test and record isolated readiness (§3), then apply §4 subject to separate authorization (§5).

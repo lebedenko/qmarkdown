@@ -1,5 +1,221 @@
 # Actual verification
 
+## M5.4 native startup session — 2026-12-21
+
+The owner approved [section 4](m5.4.md) for one idle desktop session,
+offline analysis and documentation. **M5.1 remains failed.** Only A2 and
+A9 passed. The first persistent difference appeared immediately after the
+first motion swap. Every slow process rendered once without a reader tick
+between every two reader ticks. The three fast processes never did.
+
+### Session integrity
+
+Ran `build/m52/startup-01` once in about 120 seconds with no interruption,
+retry or settings change. Qt 6.12.0 Release, native Wayland Vulkan A,
+NVIDIA GeForce RTX 4080 Laptop GPU, eDP-1 at 2560 × 1600, 125%, 240.001 Hz.
+Used 100 KiB, 480 × 640, 720 logical px/s, 2 s warmup and 5 s measured.
+All 13 fresh processes completed the startup-v1 schedule. Protocol
+association passed (586 commits, 585 measured frames). The preflight and
+first warmup missed pacing, the second warmup passed.
+
+Two offline replays matched the saved report. Startup, frame and historical
+phase outputs were byte-identical across two runs each. Replay checked
+clock offsets, boundary and event order, buffer bounds and overflow,
+one render per positive tick, capture completion and agreement with the
+authoritative measurement rows. Tick zero identifies unarmed renders.
+Raw captures and generated analyses remain in the ignored session directory.
+
+### Independent pacing results
+
+The two percentage columns require ≥95% and ≥99% respectively. All ten
+had zero stalls over 100 ms, missing or discarded feedback and refresh
+fallbacks. S/L counts short/long swaps split at half a refresh period.
+Sequence counts give deltas 1/2/3/4. Latency runs from submission to
+presentation in ms, p50/p95/p99/max.
+
+| Run | Score | Shown | S/L | ≤1.1 (%) | ≤2 (%) | Sequence counts | Latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | FAIL | 592 | 1/591 | 0.00 | 53.47 | 0/575/16/0 | 11.6317/12.0826/15.8190/16.0232 |
+| A1 | FAIL | 589 | 0/589 | 0.00 | 52.21 | 0/566/22/0 | 11.6644/12.2088/16.0255/16.2934 |
+| A2 | PASS | 1195 | 1195/0 | 99.50 | 99.75 | 1188/6/0/0 | 7.6335/7.9697/8.3286/11.9241 |
+| A3 | FAIL | 594 | 1/593 | 0.00 | 52.95 | 0/581/12/0 | 11.6219/12.0302/15.7635/16.2186 |
+| A4 | FAIL | 593 | 0/593 | 0.00 | 52.36 | 0/577/15/0 | 11.6771/12.1231/15.8982/16.3467 |
+| A5 | FAIL | 588 | 0/588 | 0.00 | 52.13 | 0/563/23/1 | 11.7361/12.5501/16.0030/19.4836 |
+| A6 | FAIL | 592 | 5/587 | 0.00 | 54.48 | 0/574/17/0 | 11.6623/12.1448/15.8771/16.1364 |
+| A7 | FAIL | 1147 | 1147/0 | 95.38 | 97.64 | 1093/53/0/0 | 7.6061/9.4604/11.8122/12.0688 |
+| A8 | FAIL | 591 | 1/590 | 0.00 | 53.05 | 0/572/18/0 | 11.6654/12.1315/15.8670/16.3807 |
+| A9 | PASS | 1182 | 1182/0 | 98.39 | 99.15 | 1162/19/0/0 | 7.6238/7.9442/11.7118/11.9755 |
+
+### Onset by render serial
+
+Before motion, S/L uses nominal 240 Hz. Columns group submissions by
+capture boundaries. No submission fell between reversal completion and
+motion. Every complete 100 ms window aligned to either traversal start
+had a short majority across both eventual groups.
+
+| Run | Exposure | Composition | Settling | Forward | Reverse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 | 3/4 | 3/0 | 0/2 | 117/4 | 120/0 |
+| A1 | 4/4 | 3/0 | 0/2 | 118/2 | 120/0 |
+| A2 | 3/4 | 3/0 | 0/2 | 117/4 | 120/0 |
+| A3 | 3/5 | 3/0 | 0/2 | 118/2 | 117/4 |
+| A4 | 3/5 | 3/0 | 0/2 | 120/0 | 120/0 |
+| A5 | 3/5 | 3/0 | 0/2 | 120/0 | 120/0 |
+| A6 | 4/4 | 3/0 | 0/2 | 120/0 | 120/0 |
+| A7 | 5/3 | 3/0 | 1/2 | 115/6 | 120/0 |
+| A8 | 3/5 | 3/0 | 0/2 | 120/0 | 120/0 |
+| A9 | 2/5 | 3/0 | 0/2 | 115/6 | 117/4 |
+
+All 210 motion windows were complete. The first three 100 ms windows
+already had the same dominant class and corresponding median cadence
+within each process. This held through all 20 warmup windows and the
+first measurement window. Warmup uses nominal 240 Hz, measured ticks use
+feedback. The table gives the first tick's serial, swap durations for
+that and the next two **render serials**, median reader submission
+intervals for windows starting at 0/100/200/2000 ms, and the full measured
+median request-to-sync time. Times are ms. Transition serials alternate
+long then short starting from a short first tick, counting only armed ticks.
+
+| Run | First | Three swaps | Window medians | Request to sync | Transitions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 | 253 | 0.068/4.048/4.040 | 8.319/8.419/8.310/8.316 | 4.005232 | 255, 1097, 1099 |
+| A1 | 253 | 0.070/4.052/3.855 | 8.349/8.299/8.275/8.369 | 3.99994 | 255 |
+| A2 | 253 | 0.133/0.042/0.050 | 4.159/4.137/4.163/4.148 | 3.664689 | — |
+| A3 | 254 | 0.120/3.491/3.970 | 8.392/8.304/8.320/8.306 | 3.996766 | 256, 1486, 1488 |
+| A4 | 253 | 0.040/3.967/3.956 | 8.445/8.289/8.327/8.317 | 4.035406 | 255 |
+| A5 | 253 | 0.069/4.209/4.379 | 8.316/8.371/8.338/8.377 | 4.028454 | 255 |
+| A6 | 253 | 0.066/3.971/4.078 | 8.405/8.320/8.309/8.295 | 4.02766 | 255, 1301, 1303, 1633, 1635, 1753, 1755, 1777, 1779, 1841, 1843 |
+| A7 | 255 | 0.090/0.069/0.063 | 4.214/4.197/4.188/4.178 | 3.561007 | — |
+| A8 | 253 | 0.108/4.602/2.894 | 8.213/8.380/8.335/8.324 | 4.012295 | 255, 1769, 1771 |
+| A9 | 254 | 0.033/0.092/0.078 | 4.124/4.184/4.114/4.172 | 3.604083 | — |
+
+For A0/A1/A3–A6/A8 the next sync began 0.009–0.026 ms after
+the first swap, before GUI return. This unarmed render had a long swap.
+Tick two followed two serials after tick one. For A2/A7/A9 the next sync
+began 3.478–4.291 ms later and carried tick two. These serial strides
+persisted across every adjacent motion pair. Each of the eight later
+short excursions in slow processes lasted one tick. Inspection of the
+neighboring frames showed a 5.37–5.99 ms intervening unarmed swap before
+the short tick, a 9.837–10.686 ms incoming reader interval and a
+5.904–6.500 ms outgoing interval. None changed the stride.
+
+### Five-second timing distributions
+
+Each cell gives p50/p95/p99/max in ms for adjacent measured reader ticks.
+Swap spans submission to frameSwapped. Wake ends at GUI return, loop at
+advance, advance at update entry and call at update return. Wait ends at
+the following armed sync. Gap spans sync end to render start. Render ends
+at submission. Interval spans the entire pair. Percentiles need not add.
+
+| Run | Swap | Wake | Loop | Advance | Call |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 | 3.9635/4.4090/6.6150/8.2420 | 0.2032/0.3228/0.3768/0.5017 | 0.0019/0.0029/0.0063/0.0272 | 0.0128/0.0184/0.0228/0.0319 | 0.0007/0.0010/0.0013/0.0131 |
+| A1 | 3.9946/4.6675/8.2052/8.4118 | 0.1896/0.3132/0.3613/0.4551 | 0.0019/0.0029/0.0044/0.0191 | 0.0125/0.0183/0.0225/0.0352 | 0.0006/0.0010/0.0012/0.0032 |
+| A2 | 0.2017/0.2939/0.3504/0.5052 | 0.1084/0.8017/1.6217/2.3958 | 0.0014/0.0023/0.0028/0.0148 | 0.0064/0.0151/0.0188/0.0349 | 0.0006/0.0009/0.0011/0.0165 |
+| A3 | 3.9689/4.3541/6.2459/8.5201 | 0.1995/0.3111/0.3658/0.4744 | 0.0019/0.0029/0.0035/0.0288 | 0.0129/0.0187/0.0235/0.0313 | 0.0007/0.0010/0.0016/0.0150 |
+| A4 | 3.9620/4.3669/6.0212/8.2180 | 0.1795/0.3114/0.3772/0.4557 | 0.0019/0.0030/0.0035/0.0090 | 0.0115/0.0180/0.0235/0.0842 | 0.0006/0.0009/0.0014/0.0074 |
+| A5 | 3.9880/4.3708/7.7618/8.2715 | 0.1768/0.2961/0.3381/0.4230 | 0.0018/0.0028/0.0033/0.0238 | 0.0114/0.0180/0.0235/0.0408 | 0.0006/0.0009/0.0011/0.0018 |
+| A6 | 3.9589/4.3936/5.9300/8.2254 | 0.1834/0.3165/0.3673/0.9493 | 0.0018/0.0027/0.0037/0.0137 | 0.0116/0.0179/0.0219/0.0384 | 0.0006/0.0009/0.0011/0.0050 |
+| A7 | 0.2194/0.3007/0.3587/0.4421 | 0.2808/1.2391/1.7650/3.0080 | 0.0016/0.0025/0.0031/0.0084 | 0.0065/0.0156/0.0192/0.0545 | 0.0006/0.0009/0.0011/0.0200 |
+| A8 | 3.9860/4.4364/7.7398/8.2849 | 0.1917/0.3209/0.3717/0.4594 | 0.0019/0.0030/0.0037/0.0143 | 0.0122/0.0186/0.0260/0.1144 | 0.0006/0.0009/0.0011/0.0023 |
+| A9 | 0.2138/0.2945/0.3674/0.4376 | 0.1927/0.9953/1.8086/2.6056 | 0.0015/0.0024/0.0032/0.0160 | 0.0064/0.0153/0.0196/0.0308 | 0.0006/0.0009/0.0010/0.0102 |
+
+| Run | Wait | Sync | Gap | Render | Interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 | 4.0046/4.4570/7.8287/8.5997 | 0.0223/0.0345/0.0417/0.1114 | 0.0283/0.0438/0.0583/0.0866 | 0.0911/0.1350/0.1691/0.2901 | 8.3400/8.9794/12.4442/13.2242 |
+| A1 | 3.9990/4.4875/7.9313/8.4447 | 0.0229/0.0332/0.0440/0.0579 | 0.0279/0.0414/0.0506/0.0627 | 0.0910/0.1321/0.1535/0.3120 | 8.3507/9.4566/12.7073/12.8991 |
+| A2 | 3.6636/4.0941/4.3967/7.8829 | 0.0219/0.0423/0.0599/0.1118 | 0.0259/0.0403/0.0478/0.1586 | 0.0808/0.1193/0.1378/0.2165 | 4.1693/4.4891/4.9003/8.3639 |
+| A3 | 3.9963/4.3919/5.9534/8.4277 | 0.0229/0.0346/0.0441/0.1134 | 0.0293/0.0442/0.0555/0.1733 | 0.0932/0.1355/0.1711/0.2968 | 8.3348/8.7969/12.2903/12.7608 |
+| A4 | 4.0346/4.4376/6.4417/8.5177 | 0.0220/0.0355/0.0438/0.1418 | 0.0281/0.0436/0.0547/0.2395 | 0.0886/0.1362/0.1595/0.2962 | 8.3379/8.9215/12.6294/12.9885 |
+| A5 | 4.0279/4.5191/8.1303/12.3662 | 0.0220/0.0341/0.0429/0.0502 | 0.0275/0.0443/0.0568/0.0986 | 0.0889/0.1335/0.1600/0.2011 | 8.3515/9.8880/12.5164/16.3428 |
+| A6 | 4.0268/4.4544/8.1639/8.3322 | 0.0233/0.0353/0.0460/0.0554 | 0.0290/0.0452/0.0585/0.0776 | 0.0926/0.1334/0.1700/0.3194 | 8.3355/8.9927/12.4977/12.9919 |
+| A7 | 3.5602/5.6032/7.8492/8.2790 | 0.0240/0.0467/0.0707/0.1157 | 0.0286/0.0422/0.0533/0.1863 | 0.0886/0.1283/0.1513/0.2143 | 4.1817/6.2269/8.3170/8.6389 |
+| A8 | 4.0116/4.4068/6.2340/8.5446 | 0.0224/0.0385/0.0534/0.0706 | 0.0281/0.0457/0.0614/0.2446 | 0.0901/0.1408/0.1688/0.1787 | 8.3570/9.5862/12.4797/12.8515 |
+| A9 | 3.6039/4.1594/7.3066/8.0937 | 0.0230/0.0440/0.0623/0.1618 | 0.0271/0.0404/0.0558/0.1836 | 0.0867/0.1245/0.1454/0.2885 | 4.1652/4.5236/8.1577/8.6481 |
+
+### Historical comparison and next investigation
+
+Compared each row above with the [historical measurements](#historical-mode-a-baseline).
+In confirm-c-01 only A2 was fast (4.166 ms), with four slow medians
+of 8.339–8.346 ms. In paired-01 A1/A4 were fast (4.164–4.168 ms)
+and A0/A2/A3 slow (8.330–8.354 ms). Startup A2/A7/A9 retained the
+fast pattern at 4.165–4.182 ms and the other seven the slow pattern at
+8.335–8.357 ms. No material cadence shift is apparent with capture.
+Like paired A4, startup A7 missed the two-period target despite short swaps.
+
+Median submission-to-swap accounts for roughly 3.8 ms of the 4.17 ms
+difference (3.959–3.995 versus 0.202–0.219 ms). Request to armed sync
+adds roughly 0.4 ms (3.997–4.035 versus 3.561–3.665 ms), close to the
+historical split. Update calls took under 0.001 ms at the median.
+GUI wake times overlap and reader advancement contributes only microseconds.
+
+For one follow-up, trace the source and ordering of Qt update requests
+around the first swap-triggered GUI advance and the intervening unarmed
+sync on Vulkan. Determine what schedules that render before changing the
+scheduler. Its association with long swaps does not establish causation,
+GPU execution time, compositor queue depth or Qt's pending-update state.
+No correction or requalification was authorized.
+
+## M5.4 startup baseline and isolated readiness — 2026-12-21
+
+The owner approved [M5.4 sections 1–3](m5.4.md). **M5.1 remains failed.**
+No native startup session ran. Section 4 requires separate authorization.
+
+### Historical mode A baseline
+
+Replayed all five native sessions against their saved reports (32 attempts
+each). For each Qt 6.12.0 Vulkan A measurement below, checked the number
+of shown frames, short plus long counts, N − 1 phase sums and the verdict
+against both recorded compliance fractions and stalls. Times are per-process
+medians in ms. GUI is swap to next advance. Advance ends at explicit update
+entry. Wait includes the update call through sync start. Gap spans sync end
+to render start. Interval spans consecutive submissions.
+
+| Session | Run | Score | Frames | Short | Swap | GUI | Advance | Wait | Sync | Gap | Render | Interval |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| confirm-c-01 | A0 | FAIL | 596 | 0 | 3.972 | 0.209 | 0.013 | 4.002 | 0.023 | 0.028 | 0.092 | 8.342 |
+| confirm-c-01 | A1 | FAIL | 593 | 1 | 3.954 | 0.216 | 0.013 | 4.000 | 0.023 | 0.029 | 0.092 | 8.344 |
+| confirm-c-01 | A2 | PASS | 1181 | 1181 | 0.207 | 0.230 | 0.006 | 3.601 | 0.023 | 0.026 | 0.083 | 4.166 |
+| confirm-c-01 | A3 | FAIL | 596 | 1 | 3.958 | 0.192 | 0.012 | 4.033 | 0.022 | 0.027 | 0.088 | 8.339 |
+| confirm-c-01 | A4 | FAIL | 593 | 1 | 3.961 | 0.197 | 0.012 | 4.026 | 0.022 | 0.029 | 0.090 | 8.346 |
+| paired-01 | A0 | FAIL | 595 | 2 | 3.966 | 0.192 | 0.013 | 4.019 | 0.022 | 0.028 | 0.092 | 8.354 |
+| paired-01 | A1 | PASS | 1183 | 1183 | 0.216 | 0.190 | 0.006 | 3.626 | 0.023 | 0.027 | 0.086 | 4.164 |
+| paired-01 | A2 | FAIL | 597 | 1 | 3.956 | 0.214 | 0.013 | 4.003 | 0.023 | 0.030 | 0.095 | 8.338 |
+| paired-01 | A3 | FAIL | 593 | 1 | 3.970 | 0.192 | 0.012 | 4.028 | 0.022 | 0.028 | 0.088 | 8.330 |
+| paired-01 | A4 | FAIL | 1166 | 1166 | 0.206 | 0.097 | 0.006 | 3.674 | 0.023 | 0.026 | 0.082 | 4.168 |
+
+The largest median difference was in submission-to-swap duration. The
+all-short processes also reached sync sooner after requesting an update.
+The swap-to-advance medians were all at most 0.230 ms. Historical rows
+cannot separate GUI wakeup from loop overhead or show when cadence diverged.
+
+In confirm-c-01, A1/A3/A4 each had one isolated short swap. Median
+long-to-short submission intervals ranged from 10.235 to 10.770 ms and
+short-to-long from 5.944 to 6.373 ms across those processes. In paired-01,
+A0 had two isolated short swaps and A2/A3 one each. Corresponding ranges
+were 10.208–10.351 and 6.382–6.547 ms. None became a sustained fast run.
+The all-short paired A4 failure still rules out using swap class as a
+substitute for pacing compliance.
+
+
+### Isolated checks
+
+- Built the Release pacing viewer with Qt 6.12.0 and 6.8.0. Xvfb could
+  not open its display inside the sandbox. Ran the isolated checks outside
+  it. Fixed the startup selector's isolated SDK lookup and covered it with
+  a regression test.
+- Qt 6.12.0 Vulkan `m54-capture-01` replayed with 206 motion ticks,
+  249 unarmed renders and 164 matching measured rows. Two `--phases`
+  invocations covering this capture and both baseline sessions produced
+  byte-identical JSON. Capture disabled, all 16 `m54-smoke-01` cases
+  completed and replayed across both SDKs, both APIs and A–D.
+- Passed 31 qualification and five shared desktop Python tests, Ruff lint
+  and formatting, `task check` (99 tests), documentation, storage and
+  whitespace checks. Raw outputs remain under ignored `build/m52/`.
+
+Ready for a separately authorized startup experiment. Xvfb cannot establish
+native presentation behavior or the effect of instrumentation on cadence.
+
 ## Paired Vulkan session
 
 On 2026-12-21 the owner authorized one idle desktop session, offline analysis

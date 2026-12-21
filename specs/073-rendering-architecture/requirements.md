@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.4 approval — 2026-12-21
+
+[Swap-triggered reader startup](m5.4.md) sections 1–3 were approved by the owner. Section 1 requires per-process attribution of the cadence difference while preserving acceptance and replay. Native execution requires separate approval.
+
 ## M5.3 approval — 2026-12-21
 
 The owner approved [Vulkan frame pacing isolation](m5.3.md) for offline and isolated work. Sections 1–2 require per-run frame correlations across 80 measurements and a controlled Qt 6.12 Vulkan comparison. Preserve acceptance and all historical evidence.

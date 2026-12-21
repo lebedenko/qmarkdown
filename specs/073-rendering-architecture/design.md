@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.4 approval — 2026-12-21
+
+[Swap-triggered reader startup](m5.4.md) sections 1–3 were approved by the owner. Section 2 defines the offline baseline, optional startup timestamps and per-process analysis. Native execution requires separate approval.
+
 ## M5.3 approval — 2026-12-21
 
 The owner approved [Vulkan frame pacing isolation](m5.3.md) for offline and isolated work. Sections 1–2 define the diagnostic half-period split, clock alignment and fixed paired order. Reuse M5.2 validation and identify the new schedule for replay.

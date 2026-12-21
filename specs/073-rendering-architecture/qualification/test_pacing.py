@@ -221,7 +221,7 @@ class Pacing(unittest.TestCase):
 
     @patch.object(diagnose, "analyze")
     def test_incompatible_devices(self, analyze):
-        def row(path, native, version, *args):
+        def row(path, native, version, *args, startup=False):
             return {"status": "PASS", "device": version}
 
         analyze.side_effect = row

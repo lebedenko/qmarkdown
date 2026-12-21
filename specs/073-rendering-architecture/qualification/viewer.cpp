@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <rhi/qrhi.h>
 #include "observer.h"
+#include "startup.h"
 using namespace QMarkdownPrivate;
 
 class AnimationTick : public QObject {
@@ -77,7 +78,13 @@ int main(int argc, char **argv) {
                       QUrl());
     if (!component.isReady())
         qFatal("%s", qPrintable(component.errorString()));
+    const bool capture = app.arguments().value(3) == "--startup";
+    if (app.arguments().size() > 3 && (!capture || mode != "A" || app.arguments().size() != 4))
+        return 2;
+    std::unique_ptr<StartupCapture> probe;
     QQuickWindow window;
+    if (capture)
+        probe = std::make_unique<StartupCapture>(window);
     window.resize(480, 640);
     int bytes = app.arguments().at(1).toInt();
     auto source = workload(bytes, bytes == 10240);
@@ -246,6 +253,8 @@ int main(int argc, char **argv) {
             if (tracking)
                 frame.syncEnd = motion.nsecsElapsed();
             armed = pending.exchange(false);
+            if (probe && armed)
+                probe->current->tick = frame.tick;
             if (native && window.effectiveDevicePixelRatio() != 1.25) {
                 qWarning("desktop interrupted: effectiveDevicePixelRatio changed");
                 std::_Exit(75);
@@ -287,6 +296,15 @@ int main(int argc, char **argv) {
                 if (!mode.isEmpty())
                     stamps.push_back(frame);
             }
+            if (probe && armed) {
+                // Use the same signal timestamps as the authoritative measurement.
+                const auto offset = probe->motion;
+                auto &r = *probe->current;
+                r.sync = offset + frame.syncStart;
+                r.synced = offset + frame.syncEnd;
+                r.render = offset + frame.renderStart;
+                r.submission = offset + ns;
+            }
             if (feedback) {
                 feedback->submission = ns;
                 if (native) {
@@ -308,6 +326,10 @@ int main(int argc, char **argv) {
             if (exact)
                 swapped = exact;
             if (armed && tracking) {
+                if (probe) {
+                    probe->current->swap = probe->motion + ns;
+                    probe->completed = probe->count;
+                }
                 lastSwap = ns;
                 if (!animated || ns >= end) {
                     if (animated)
@@ -333,6 +355,8 @@ int main(int argc, char **argv) {
     timespec now{};
     clock_gettime(CLOCK_MONOTONIC, &now);
     timer.start();
+    if (probe)
+        probe->document = probe->clock.durationTo(timer).count();
     if (control)
         window.update();
     else
@@ -412,9 +436,17 @@ int main(int argc, char **argv) {
         pending = true;
         gui.request = motion.nsecsElapsed();
         window.update();
+        if (probe) {
+            auto updated = motion.nsecsElapsed();
+            if (probe->updates.size() == probe->updates.capacity())
+                qFatal("startup update overflow");
+            probe->updates.push_back({gui.advance, gui.request, updated});
+        }
     };
     const auto motionOffset = timer.nsecsElapsed();
     motion.start();
+    if (probe)
+        probe->motion = probe->clock.durationTo(motion).count();
     tracking = true;
     if (animated) {
         QObject::connect(&tick, &AnimationTick::advance, &app, advance);
@@ -439,6 +471,8 @@ int main(int argc, char **argv) {
             advance();
             deadline.start(native && motion.nsecsElapsed() >= warmup ? 100 : native ? 2000 : 15000);
             loop.exec();
+            if (probe)
+                probe->updates.back().returned = motion.nsecsElapsed();
             deadline.stop();
         }
     }
@@ -467,23 +501,26 @@ int main(int argc, char **argv) {
     }
     rusage usage{};
     getrusage(RUSAGE_SELF, &usage);
-    report({{"frames", rows},
-            {"sustained", snapshot()},
-            {"first", initial.row},
-            {"motionOffsetNs", motionOffset},
-            {"requests", requests},
-            {"surfaceId", native ? proxyId(observer.surface) : 0},
-            {"observerId", native ? proxyId(observer.object) : 0},
-            {"monotonic", observer.clockKnown && observer.clock == CLOCK_MONOTONIC},
-            {"originNs", qint64(now.tv_sec) * 1000000000 + now.tv_nsec},
-            {"items", visual},
-            {"delegates", delegates},
-            {"obsolete", obsolete},
-            {"cpu", cpu},
-            {"gpu", gpu},
-            {"prepared", prepared},
-            {"queue", LayoutScheduler::peakQueue()},
-            {"rssKiB", qint64(usage.ru_maxrss)}});
+    QJsonObject result{{"frames", rows},
+                       {"sustained", snapshot()},
+                       {"first", initial.row},
+                       {"motionOffsetNs", motionOffset},
+                       {"requests", requests},
+                       {"surfaceId", native ? proxyId(observer.surface) : 0},
+                       {"observerId", native ? proxyId(observer.object) : 0},
+                       {"monotonic", observer.clockKnown && observer.clock == CLOCK_MONOTONIC},
+                       {"originNs", qint64(now.tv_sec) * 1000000000 + now.tv_nsec},
+                       {"items", visual},
+                       {"delegates", delegates},
+                       {"obsolete", obsolete},
+                       {"cpu", cpu},
+                       {"gpu", gpu},
+                       {"prepared", prepared},
+                       {"queue", LayoutScheduler::peakQueue()},
+                       {"rssKiB", qint64(usage.ru_maxrss)}};
+    if (probe)
+        result["startup"] = probe->record(warmup, end);
+    report(result);
     return 0;
 }
 

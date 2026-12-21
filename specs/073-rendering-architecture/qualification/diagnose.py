@@ -21,6 +21,7 @@ from acceptance import (
 )
 from pacing import correlations, timing
 from run import PAIRS, attempt, compatible, interrupt
+from startup import capture, summary
 
 OUTPUT = ROOT / "build/m52"
 PILOT = ("6.12.0", "opengl")
@@ -36,7 +37,13 @@ def configurations(native, pair):
     return CONFIGS if pair is None else {pair: CONFIGS[pair]}
 
 
-def schedule(native, pair=None, paired=False):
+def schedule(native, pair=None, paired=False, startup=False):
+    if startup:
+        check(pair == TARGET and not paired, "invalid startup schedule")
+        indices = ["trace", "-2", "-1", *map(str, range(10))] if native else ["0"]
+        for index in indices:
+            yield *CONFIGS[TARGET], "A", index
+        return
     check(not paired or (native and pair == TARGET), "invalid paired schedule")
     for v, api in configurations(native, pair).values():
         if native:
@@ -61,7 +68,7 @@ def clean(path):
         raise ValueError(str(status))
 
 
-def analyze(path, native, v, api, mode, index):
+def analyze(path, native, v, api, mode, index, startup=False):
     clean(path)
     meta, t, r = map(json.loads, (path / "stdout").read_text().splitlines())
     check(meta["mode"] == mode, "mode")
@@ -99,17 +106,22 @@ def analyze(path, native, v, api, mode, index):
         result.update(
             motion=m, status=verdict(failed, missing), failures=sorted(failed | missing)
         )
+    check(("startup" in r) == startup, "startup selection")
+    if startup:
+        result["startup"] = capture(t, r, native)
     return result
 
 
-def collect(root, native, launch=False, pair=None, paired=False):
+def collect(root, native, launch=False, pair=None, paired=False, startup=False):
     result = {"native": native, "attempts": {}, "status": "running"}
-    jobs = list(schedule(native, pair, paired))
+    jobs = list(schedule(native, pair, paired, startup))
+    if startup:
+        result["schedule"] = "startup-v1"
     if paired:
         result["schedule"] = "paired-v1"
     if pair is not None:
         result.update(pair=pair, expectedAttempts=len(jobs))
-    devices = {CONFIGS[TARGET]: GPU} if paired else {}
+    devices = {CONFIGS[TARGET]: GPU} if paired or (startup and native) else {}
     started = time.monotonic()
 
     def save():
@@ -135,8 +147,10 @@ def collect(root, native, launch=False, pair=None, paired=False):
                     f"{number}/{len(jobs)} {key} elapsed {elapsed:.0f}s remaining {eta}",
                     flush=True,
                 )
-                attempt(root, v, api, 102400, index, native, index == "trace", mode)
-            row = analyze(path, native, *args)
+                attempt(
+                    root, v, api, 102400, index, native, index == "trace", mode, startup
+                )
+            row = analyze(path, native, *args, startup=startup)
             result["attempts"][key] = row
             check(
                 devices.setdefault((v, api), row["device"]) == row["device"],
@@ -167,6 +181,7 @@ def replay(root):
         saved["native"],
         pair=saved.get("pair"),
         paired=saved.get("schedule") == "paired-v1",
+        startup=saved.get("schedule") == "startup-v1",
     )
     check(result == saved, "report changed")
     return result
@@ -181,6 +196,7 @@ def compare(roots):
             report["native"] and report["status"] == "complete",
             "expected complete native session",
         )
+        check(report.get("schedule") != "startup-v1", "startup is mode A only")
         attempts = report["attempts"]
         for pair, (v, api) in configurations(True, report.get("pair")).items():
             check(pair not in sessions, "duplicate configuration")
@@ -206,19 +222,36 @@ def compare(roots):
             print(mode, *runs, sep="  ")
 
 
-def frame_analysis(root):
+def frame_analysis(root, phases=False):
     report = replay(root)
     check(
-        report["native"] and report["status"] == "complete",
+        (report["native"] or phases) and report["status"] == "complete",
         "expected complete native session",
     )
     runs = {}
-    for job in schedule(True, report.get("pair"), "schedule" in report):
+    for job in schedule(
+        report["native"],
+        report.get("pair"),
+        report.get("schedule") == "paired-v1",
+        report.get("schedule") == "startup-v1",
+    ):
+        if phases and job[:3] != (*CONFIGS[TARGET], "A"):
+            continue
         if not job[-1].isdigit():
             continue
         key = name(*job)
         row = report["attempts"][key]
         raw = json.loads((root / key / "stdout").read_text().splitlines()[2])
+        if phases:
+            runs[key] = {
+                "status": row["status"],
+                "motion": row.get("motion"),
+                "frames": row["frames"],
+                "analysis": row["startup"]
+                if "startup" in row
+                else summary(raw["frames"]),
+            }
+            continue
         runs[key] = dict(
             device=row["device"],
             status=row["status"],
@@ -226,6 +259,7 @@ def frame_analysis(root):
             coalescedTicks=row["coalescedTicks"],
             **correlations(raw),
         )
+    check(runs, "no matching measurements")
     return runs
 
 
@@ -234,22 +268,35 @@ def main():
     parser.add_argument("names", nargs="+")
     parser.add_argument("--pair", choices=CONFIGS)
     parser.add_argument("--paired", action="store_true")
+    parser.add_argument("--startup", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
     group.add_argument("--compare", action="store_true")
     group.add_argument("--frames", action="store_true")
+    group.add_argument("--phases", action="store_true")
     args = parser.parse_args()
+    if args.startup and (
+        args.pair
+        or args.paired
+        or args.replay
+        or args.compare
+        or args.frames
+        or args.phases
+    ):
+        parser.error("--startup selects its own launch schedule")
     if args.paired and args.pair != TARGET:
         parser.error("--paired requires --pair " + TARGET)
     if args.pair and not args.authorized_idle_wayland:
         parser.error("--pair requires --authorized-idle-wayland")
     if any(Path(n).name != n or n in ("", "..") for n in args.names):
         parser.error("expected directory names under build/m52")
-    if args.frames:
+    if args.startup:
+        args.pair = TARGET
+    if args.frames or args.phases:
         print(
             json.dumps(
-                {n: frame_analysis(OUTPUT / n) for n in args.names},
+                {n: frame_analysis(OUTPUT / n, args.phases) for n in args.names},
                 sort_keys=True,
                 indent=2,
             )
@@ -269,7 +316,7 @@ def main():
     native = args.authorized_idle_wayland
     if native:
         compatible()
-    for v in {v for v, _ in configurations(native, args.pair).values()}:
+    for v in {job[0] for job in schedule(native, args.pair, args.paired, args.startup)}:
         cache = (BASE / v / "pacing-driver/CMakeCache.txt").read_text().splitlines()
         check(
             "CMAKE_BUILD_TYPE:STRING=Release" in cache
@@ -277,7 +324,7 @@ def main():
             "Release SDK",
         )
     root.mkdir(parents=True)
-    collect(root, native, True, args.pair, args.paired)
+    collect(root, native, True, args.pair, args.paired, args.startup)
 
 
 if __name__ == "__main__":
