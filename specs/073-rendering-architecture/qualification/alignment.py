@@ -31,9 +31,9 @@ TIMING = {
 }
 
 
-def decisions(raw, treatment, phase=False):
+def decisions(raw, treatment, phase=False, covered=None):
     initial, recurring = treatment, treatment
-    if phase:
+    if phase and covered is None:
         initial, recurring = (POLICIES | TIMING)[raw["alignment"]["variant"]]
     tick = 0
     s = raw["startup"]
@@ -75,14 +75,14 @@ def decisions(raw, treatment, phase=False):
         elif name == "assigned":
             revision += 1
             check(prior == "calculate" and value == revision, "assignment order")
+            suppress = (
+                revision in covered
+                if covered is not None
+                else active and (initial if tick == 1 else recurring)
+            )
             check(
                 i + 1 < len(e)
-                and e[i + 1][1]
-                == (
-                    "suppressed"
-                    if active and (initial if tick == 1 else recurring)
-                    else "alignment"
-                ),
+                and e[i + 1][1] == ("suppressed" if suppress else "alignment"),
                 "alignment intervention",
             )
             if phase:
@@ -132,7 +132,8 @@ def decisions(raw, treatment, phase=False):
             tick == len(s["updates"]) and len(raw["alignment"]["ticks"]) == revision,
             "tick coverage",
         )
-        check(sum(r["tick"] == 1 for r in rows) == 1, "ambiguous first tick")
+        if covered is None:
+            check(sum(r["tick"] == 1 for r in rows) == 1, "ambiguous first tick")
     last = 0
     for render, stamp in zip(s["renders"], calculations):
         check(

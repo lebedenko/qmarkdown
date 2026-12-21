@@ -52,7 +52,7 @@ def hardware(row):
     return "unknown"
 
 
-def identity(row, v, api, size, native, base=BASE):
+def identity(row, v, api, size, native, base=BASE, isolated_scale=1):
     for key, expected in {
         "qt": v,
         "api": api,
@@ -61,7 +61,7 @@ def identity(row, v, api, size, native, base=BASE):
         "width": 480,
         "height": 640,
         "platform": "wayland" if native else "xcb",
-        "dpr": 1.25 if native else 1,
+        "dpr": 1.25 if native else isolated_scale,
         "body": "DejaVu Sans",
         "mono": "DejaVu Sans Mono",
         "bodyPx": 16,

@@ -88,6 +88,10 @@ int main(int argc, char **argv) {
 #ifdef M56_ALIGNMENT
     const auto variant = app.arguments().value(3);
 #ifdef M57_PHASE
+#ifdef M59_READER
+    constexpr bool skipFirst = false;
+    updates = variant == "--control" || variant == "--settled" || variant == "--every";
+#else
 #ifdef M58_TIMING
     const bool earlyFirst = variant == "--earlyfirst";
     const bool skipFirst = variant == "--skipfirst" || earlyFirst;
@@ -97,6 +101,7 @@ int main(int argc, char **argv) {
     const bool skipRecurring = variant == "--firstonly" || variant == "--suppress";
 #endif
     updates = variant == "--control" || skipFirst || skipRecurring;
+#endif
 #else
     updates = variant == "--control" || variant == "--treatment";
 #endif
@@ -130,6 +135,12 @@ int main(int argc, char **argv) {
 #endif
     reader->setParentItem(window.contentItem());
     auto surface = reader->findChild<DocumentSurface *>();
+#ifdef M59_READER
+    if (surface)
+        surface->policy = variant == "--every" ? DocumentSurface::Every :
+                          variant == "--settled" ? DocumentSurface::Settled : DocumentSurface::Control;
+    const bool repeat = qEnvironmentVariableIsSet("M59_REPEAT");
+#endif
     auto state = control ? nullptr : surface->coordinator();
     if (state) {
         state->style()->setBodyFont(body);
@@ -165,8 +176,10 @@ int main(int argc, char **argv) {
         }
     }
     auto api = window.rendererInterface()->graphicsApi();
+#ifndef M59_READER
     if (updates && (QString::fromLatin1(qVersion()) != "6.12.0" || api != QSGRendererInterface::Vulkan))
         return 2;
+#endif
     report(
         {{"qt", qVersion()},
          {"mode", mode},
@@ -479,7 +492,9 @@ int main(int argc, char **argv) {
 #ifdef M57_PHASE
         if (trace) {
             trace->motionTick = gui.tick + 1;
+#ifndef M59_READER
             surface->suppressAlignment = gui.tick == 0 ? skipFirst : skipRecurring;
+#endif
             if (!gui.tick)
                 trace->mark("beginMotion", skipFirst);
         }
@@ -492,6 +507,17 @@ int main(int argc, char **argv) {
             reader->setPosition({0.6 * y, 0.8 * y});
         else {
             markUpdate("setter", gui.tick);
+#ifdef M59_READER
+            if (repeat) {
+                // Multiple setters, reversal, stationary intervals and fresh starts.
+                auto phase = gui.tick % 32;
+                y = phase < 8 ? 0.25 : phase < 20 ? phase * 2.125 : (32 - phase) * 2.125;
+                if (phase >= 8) {
+                    reader->setProperty("contentY", y + 0.625);
+                    reader->setProperty("contentY", y - 0.125);
+                }
+            }
+#endif
             reader->setProperty("contentY", y);
             markUpdate("set", gui.tick);
 #ifdef M58_TIMING
@@ -611,6 +637,10 @@ int main(int argc, char **argv) {
     if (trace)
         result["alignment"] = trace->alignment(variant.mid(2), window.effectiveDevicePixelRatio(),
                                                result["startup"].toObject()["renders"].toArray().size());
+#endif
+#ifdef M59_READER
+    if (trace)
+        result["reader"] = QJsonObject{{"version", 1}, {"repeat", repeat}};
 #endif
     if (trace)
         result["updateTrace"] = trace->record(result["startup"].toObject()["renders"].toArray().size());

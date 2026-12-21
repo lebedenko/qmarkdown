@@ -1,5 +1,139 @@
 # Actual verification
 
+## M5.9 reader invalidation — 2026-12-21
+
+**M5.1 remains failed.** [Approved scope and methods](m5.9.md).
+No native capture, shipping change or fresh qualification.
+
+### Isolated reader results
+
+Recommend the [five-minute A/C comparison](m5.9.md#proposed-native-session-requiring-separate-approval)
+for separate approval. B detected all 113 expected starts but reactivated
+during continuous scrolling in 9/16 reference processes. At 125% Vulkan it
+requested early on 68/144 changed ticks on Qt 6.8 and 72/141 on Qt 6.12.
+Exact composition can recur within motion. C has the simpler rule and
+covered every changed tick. Neither candidate establishes native pacing.
+
+Both Release SDKs completed OpenGL (llvmpipe) and Vulkan (RTX 4080 Laptop)
+on Xvfb at 100%, 125%, 150% and 200%. Each row contains 16 fresh processes.
+Sync counts include startup and traversal. Requests and coalescing below
+cover motion only.
+
+| Policy | Motion | Changed ticks | Early requests | Coalesced | Stale / syncs |
+|---|---|---:|---:|---:|---:|
+| A | Reference | 2,492 | 0 | 0 | 0 / 6,913 |
+| A | Repeated | 1,816 | 0 | 0 | 0 / 6,666 |
+| B | Reference | 2,541 | 412 | 0 | 0 / 6,875 |
+| B | Repeated | 1,848 | 390 | 732 | 0 / 6,654 |
+| C | Reference | 2,543 | 2,543 | 0 | 0 / 6,868 |
+| C | Repeated | 1,867 | 1,867 | 3,564 | 0 / 6,673 |
+
+All 96 diagnostic and 16 ordinary A–D attempts completed with clean logs,
+valid traversal and frame correlation. All diagnostic attempts had one
+layout request per changed tick. Traversal preparation, paint and upload
+counts matched the corresponding control. All three motion counters
+remained zero. No incorrect or expired suppression, unexpected fallback,
+overflow, malformed evidence, crash or hang in the matrix. The raw matrix
+and byte-checked replay report are in `build/m59/run1`. Before the matrix,
+the sandbox blocked Xvfb display access and the old Vulkan-only guard
+rejected the first OpenGL launch. The successful run used isolated xcb
+outside the sandbox and a guard exemption confined to the M5.9 build.
+
+The isolated surface cases passed all policies with fractional changes,
+reversal, hidden and custom viewports, window replacement, scaling,
+selection and correction signals, navigation, keyboard focus, interrupted
+flick and document replacement. Both SDKs passed all ten affected CTest
+entries each. All 62 qualification and five desktop Python tests passed,
+including negative request, retained matrix, missing feedback, signed
+identity and threshold fixtures. Ruff lint and format, `task check` (99 tests,
+documentation and storage), and whitespace checks passed. Ignored M5.9
+storage including both builds, traces and detailed reports was about 733 MiB.
+
+### Retained deadlines
+
+All ten retained native reports replayed unchanged. Two independent runs
+of `qualification/presentation.py` produced byte-identical directories
+`build/m59/final1` and `final2`, each with 90 process reports and a summary
+(SHA-256 of summary
+`ea78199f76e206f228ec3e82ed27308d3957fa03b4910e9ea23df19375d0336d`).
+All 91,571 intervals satisfied both integer timing identities. No discarded,
+incomplete or ambiguous observations. Each one-step interval met 1.1 periods.
+
+| Cadence | Processes | One | Two within | Two over | Three or more |
+|---|---:|---:|---:|---:|---:|
+| Uninterrupted | 64 | 72,907 | 975 | 903 | 25 |
+| Persistent alternation | 23 | 0 | 7,204 | 6,052 | 351 |
+| Mixed | 3 | 2,725 | 230 | 182 | 17 |
+
+First increase of at least half a period among skipped refresh intervals,
+using the ordered decomposition in the design. Each row pools only the
+processes contributing to it.
+
+| Cadence and steps | Processes | Submission spacing | Swap progression | Remaining delay | Distributed |
+|---|---:|---:|---:|---:|---:|
+| Uninterrupted, two within | 64 | 30 | 0 | 944 | 1 |
+| Uninterrupted, two over | 64 | 20 | 0 | 882 | 1 |
+| Uninterrupted, ≥3 | 16 | 2 | 0 | 23 | 0 |
+| Persistent, two within | 23 | 7,197 | 3 | 0 | 4 |
+| Persistent, two over | 23 | 6,048 | 1 | 0 | 3 |
+| Persistent, ≥3 | 23 | 351 | 0 | 0 | 0 |
+| Mixed, two within | 3 | 197 | 0 | 33 | 0 |
+| Mixed, two over | 3 | 154 | 3 | 25 | 0 |
+| Mixed, ≥3 | 3 | 17 | 0 | 0 | 0 |
+
+Nearest ranks in ms for uninterrupted two-step intervals, 64 processes
+per row. The reports preserve nanoseconds, signed changes, phase,
+outstanding counts, GUI and render stages and the recovery interval.
+
+| Component | Two-step result | p50 | p95 | p99 | Max |
+|---|---|---:|---:|---:|---:|
+| Submission spacing | Within | 4.250 | 5.887 | 6.858 | 7.524 |
+| Submission spacing | Over | 4.252 | 4.727 | 6.673 | 7.562 |
+| Swap progression | Within | 0.221 | 0.301 | 0.355 | 0.436 |
+| Swap progression | Over | 0.222 | 0.305 | 0.366 | 0.504 |
+| Remaining delay change | Within | 4.078 | 4.401 | 4.682 | 5.314 |
+| Remaining delay change | Over | 4.074 | 4.425 | 4.757 | 5.402 |
+
+The two-step boundary is 8,333,298 ns. Every passing two-step observation
+was 298 ns inside. The median failing excess was 702 ns in each cadence.
+The microsecond timestamp grid separates very similar events. Keep the
+exact threshold and investigate the skip independently of its verdict.
+
+In uninterrupted runs, 1,849 of 1,903 skips first showed a substantial
+increase after swap. All 1,903 had one earlier measured frame outstanding
+at submission, a short swap and two publication requests before delivery.
+Alignment executed in 1,298 and was suppressed in 605. One outstanding
+frame was also common on ordinary one-step intervals (72,830 of 72,907).
+These counts describe measured submissions only.
+
+Two skips ended the capture. For the other 1,901, a substantial latency
+rise preceded 1,641 of 1,648 long next submission intervals. Another
+210 rises had normal next spacing. Following presentation returned to one
+step in 1,896 cases. Median next spacing was 8.144 ms for passing two-step
+intervals and 8.175 ms for failing ones. A long recovery interval alone
+does not identify where the original delay occurred.
+
+### Startup and late transitions
+
+The second delivery preceded both publication and the next advance in
+all 15 historical persistent starts and seven of eight M5.8 persistent
+controls, versus zero of 67 other processes. In A8 publication preceded
+the second delivery, which still preceded swap completion and tick two.
+Publication ordering alone cannot identify all persistent starts.
+
+In B0, C6 and D2 the late transition followed ticks 1294, 1467 and 1464.
+A publication occurred between deliveries in each case. The first gap
+with an intervening render spanned two refreshes even though submission
+spacing was only 3.876, 3.964 and 3.602 ms respectively. Latency rose by
+4.458, 4.370 and 4.733 ms. The following submission intervals lengthened
+to 8.688, 8.590 and 8.651 ms and alternation persisted.
+
+Investigate the extra render and GUI delivery for persistent alternation.
+For uninterrupted skips, correlate each surface commit and feedback ID
+with a GPU completion fence, compositor latch or missed latch, and output
+page flip on the same monotonic clock. The existing signals cannot
+distinguish GPU readiness from compositor or display scheduling.
+
 ## M5.8 native first motion — 2026-12-21
 
 **M5.1 remains failed.** C combined B’s uninterrupted cadence with A’s

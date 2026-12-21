@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.9 approval — 2026-12-21
+
+The owner approved [M5.9](m5.9.md) for private reader scrolling and offline presentation analysis. Require correct final alignment, one-use coverage and no reproducible extra layout, raster or upload work. Preserve ordinary views and all existing formats and thresholds. Native work and shipping changes remain separate.
+
 ## M5.8 approval — 2026-12-21
 
 The owner approved [sections 1–3 and documentation](m5.8.md). Determine whether early invalidation preserves first-sync alignment and distinguish startup alternation, late transitions and presentation misses. Require valid tick attribution, traversal and frame correlation with zero stale observations in C before recommending native execution.

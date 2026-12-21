@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.9 approval — 2026-12-21
+
+The owner approved the [reader policies and timing analysis](m5.9.md). Scope vertical notifications to the attached reader. Compare ordinary, exact-composed and every-change requests in a disposable build. Use an atomic synchronization generation and GUI-owned ticket. Resolve presentation changes into signed submission, swap and remaining delay components.
+
 ## M5.8 approval — 2026-12-21
 
 The owner approved [sections 1–3 and documentation](m5.8.md). Reuse the phase probes in a separate Release copy. In C mark the surface dirty after the first setter and before the explicit window request. Assign snap during animation and suppress only its first update. Join bounded events to render serials and presentation feedback offline. A and B isolate the effect of suppression.

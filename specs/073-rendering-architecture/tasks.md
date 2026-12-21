@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.9 approval — 2026-12-21
+
+The owner approved [M5.9 local work](m5.9.md). Build and test the private helper, check request and matrix evidence, run both SDKs across the backend and scale matrix, replay all retained sessions, reconstruct 90 timelines twice and record a separately approvable native comparison. See [verification](verification.md#m59-reader-invalidation--2026-12-21).
+
 ## M5.8 approval — 2026-12-21
 
 The owner approved [sections 1–3 and documentation](m5.8.md). Analyze the 60 retained measurements and three late transitions (§1). Implement the timing schedule, capture validation and offline joins (§2). Verify negative fixtures, replay, deterministic reports, isolated traversal, SDK compatibility and repository checks (§3). Record actual results separately.
