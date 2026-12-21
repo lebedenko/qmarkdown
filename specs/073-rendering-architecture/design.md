@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.3 approval — 2026-12-21
+
+The owner approved [Vulkan frame pacing isolation](m5.3.md) for offline and isolated work. Sections 1–2 define the diagnostic half-period split, clock alignment and fixed paired order. Reuse M5.2 validation and identify the new schedule for replay.
+
 ## M5.2 approval — 2026-12-21
 
 The owner approved the [frame pacing diagnostic](m5.2.md). Cross reader and

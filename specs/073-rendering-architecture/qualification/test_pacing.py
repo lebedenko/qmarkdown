@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import diagnose
-from pacing import timing
+from pacing import correlations, timing
 
 
 class Pacing(unittest.TestCase):
@@ -159,6 +159,10 @@ class Pacing(unittest.TestCase):
         pair = ["--pair", "6.12.0-opengl"]
         for args in (
             pair,
+            ["--paired"],
+            ["--paired", "--authorized-idle-wayland", *pair],
+            ["--paired", "--pair", diagnose.TARGET, "--frames"],
+            ["--frames", "--authorized-idle-wayland"],
             ["--compare", *pair],
             ["--replay", *pair],
             ["--authorized-idle-wayland", "--pair", "6.8-vulkan"],
@@ -243,3 +247,62 @@ class Pacing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "complete native"):
             diagnose.compare([self.root])
         attempt.assert_called_once()
+
+    @patch.object(
+        diagnose, "analyze", return_value={"status": "PASS", "device": diagnose.GPU}
+    )
+    def test_paired_replay(self, analyze):
+        report = diagnose.collect(self.root, True, pair=diagnose.TARGET, paired=True)
+        self.assertEqual(report["expectedAttempts"], 32)
+        self.assertEqual(report["schedule"], "paired-v1")
+        path = self.root / "report.json"
+        path.write_text(json.dumps(report, sort_keys=True))
+        analyze.reset_mock()
+        replay = diagnose.replay(self.root)
+        self.assertEqual(len(replay["attempts"]), 32)
+        self.assertEqual(
+            "".join(c.args[-2] for c in analyze.call_args_list),
+            "ABCDDABCBCDAADCBDABCCBADBCDAADCB",
+        )
+        report["schedule"] = "unknown"
+        path.write_text(json.dumps(report))
+        with self.assertRaises(ValueError):
+            diagnose.replay(self.root)
+        analyze.return_value["device"] = "other"
+        interrupted = diagnose.collect(
+            self.root, True, pair=diagnose.TARGET, paired=True
+        )
+        self.assertEqual(interrupted["reason"], "device changed")
+
+    def test_correlations(self):
+        raw = {"frames": self.frames, "originNs": 10, "motionOffsetNs": 20}
+        a, b, c = self.frames
+        for f in self.frames:
+            f["refreshNs"] = 4000000
+        a["swapNs"] = a["submissionNs"] + 1999999
+        b["swapNs"] = b["submissionNs"] + 2000000
+        c["presentedNs"] += 1
+        c["tick"] += 1
+        self.assertEqual(timing(self.frames, "D")["coalescedTicks"], 1)
+        result = correlations(raw)
+        self.assertEqual(result["swapCounts"], {"short": 2, "long": 1})
+        self.assertEqual([s["serial"] for s in result["segments"]], [0, 1, 2])
+        self.assertEqual(result["latency"]["100"], 66)
+        groups = result["following"]
+        self.assertEqual(groups["short/within2"]["swapToNextSync"]["50"], 5999998)
+        self.assertEqual(groups["long/over2"]["submissionInterval"]["95"], 8000000)
+        self.assertEqual(groups["long/gap"]["nextLatency"]["50"], 66)
+        a["presentedNs"] += 4000000
+        b["presentedNs"] = a["presentedNs"] + 4400000
+        self.assertIn("short/within1.1", correlations(raw)["following"])
+        b["presentation"] = "discarded"
+        result = correlations(raw)
+        self.assertEqual(result["intervals"][0]["delta"], 4)
+        self.assertNotIn("presentationInterval", result["following"]["all"])
+        with self.assertRaisesRegex(ValueError, "clock origin"):
+            correlations(dict(raw, originNs=True))
+        with self.assertRaisesRegex(ValueError, "invalid interval"):
+            correlations(dict(raw, motionOffsetNs=1000))
+        b["presentation"] = "missing"
+        with self.assertRaisesRegex(ValueError, "feedback"):
+            correlations(raw)

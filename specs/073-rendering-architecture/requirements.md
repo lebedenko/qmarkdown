@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.3 approval — 2026-12-21
+
+The owner approved [Vulkan frame pacing isolation](m5.3.md) for offline and isolated work. Sections 1–2 require per-run frame correlations across 80 measurements and a controlled Qt 6.12 Vulkan comparison. Preserve acceptance and all historical evidence.
+
 ## M5.2 approval — 2026-12-21
 
 The owner approved the [frame pacing diagnostic](m5.2.md). Compare pacing per

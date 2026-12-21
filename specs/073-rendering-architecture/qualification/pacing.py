@@ -102,5 +102,91 @@ def retained():
     return rows
 
 
+def correlations(raw):
+    """Summarize replay-validated motion. Never join application stages across discards."""
+    frames = raw["frames"]
+    check(
+        all(type(raw[k]) is int and raw[k] > 0 for k in ("originNs", "motionOffsetNs")),
+        "clock origin",
+    )
+    origin = raw["originNs"] + raw["motionOffsetNs"]
+    shown = [f for f in frames if f["presentation"] == "presented"]
+    check(
+        len(shown) >= 2 and all(f["presentation"] != "missing" for f in frames),
+        "presentation feedback",
+    )
+    swaps = [f["swapNs"] - f["submissionNs"] for f in frames]
+    classes = [
+        "short" if 2 * swap < (f.get("refreshNs") or 1e9 / 240) else "long"
+        for f, swap in zip(frames, swaps)
+    ]
+    segments = []
+    for i, kind in enumerate(classes):
+        if not i or kind != classes[i - 1]:
+            segments.append({"serial": i, "class": kind})
+    counts = Counter()
+    for a, b in pairwise(shown):
+        gap = b["presentedNs"] - a["presentedNs"]
+        period = b["refreshNs"] or 1e9 / 240
+        delta = b["sequence"] - a["sequence"]
+        counts[(delta, gap > 1.1 * period, gap > 2 * period)] += 1
+
+    groups = {}
+    for i, (a, b) in enumerate(pairwise(frames)):
+        metrics = {
+            "swap": swaps[i],
+            "advanceInterval": b["advanceNs"] - a["advanceNs"],
+            "nextAdvanceToRequest": b["requestNs"] - b["advanceNs"],
+            "swapToNextSync": b["syncStartNs"] - a["swapNs"],
+            "nextSync": b["syncEndNs"] - b["syncStartNs"],
+            "nextRender": b["submissionNs"] - b["renderStartNs"],
+            "swapToNextSubmission": b["submissionNs"] - a["swapNs"],
+            "submissionInterval": b["submissionNs"] - a["submissionNs"],
+            "nextSwap": swaps[i + 1],
+        }
+        labels = ["all", classes[i]]
+        if a["presentation"] == b["presentation"] == "presented":
+            gap = b["presentedNs"] - a["presentedNs"]
+            metrics.update(
+                presentationInterval=gap,
+                latency=a["presentedNs"] - origin - a["submissionNs"],
+                nextLatency=b["presentedNs"] - origin - b["submissionNs"],
+            )
+            period = b["refreshNs"] or 1e9 / 240
+            outcome = (
+                "within1.1"
+                if gap <= 1.1 * period
+                else "within2"
+                if gap <= 2 * period
+                else "over2"
+            )
+            sequence = "gap" if b["sequence"] - a["sequence"] > 1 else "noGap"
+            labels.extend([classes[i] + "/" + outcome, classes[i] + "/" + sequence])
+        for label in labels:
+            group = groups.setdefault(label, {})
+            for key, value in metrics.items():
+                group.setdefault(key, []).append(value)
+
+    def stats(values):
+        return {"count": len(values), **distribution(values, allow_zero=True)}
+
+    return {
+        "swapCounts": dict(Counter(classes)),
+        "segments": segments,
+        "swap": stats(swaps),
+        "latency": stats(
+            [f["presentedNs"] - origin - f["submissionNs"] for f in shown]
+        ),
+        "intervals": [
+            {"delta": d, "over1_1": first, "over2": second, "count": n}
+            for (d, first, second), n in sorted(counts.items())
+        ],
+        "following": {
+            label: {k: stats(values) for k, values in group.items()}
+            for label, group in groups.items()
+        },
+    }
+
+
 if __name__ == "__main__":
     print(json.dumps(retained(), indent=2, sort_keys=True))

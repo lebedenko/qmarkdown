@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.3 approval — 2026-12-21
+
+The owner approved [Vulkan frame pacing isolation](m5.3.md) for offline and isolated work. Replay and analyze retained evidence (§1), implement the paired option (§2), test and record isolated readiness (§3), then apply §4 subject to separate authorization (§5).
+
 ## M5.2 approval — 2026-12-21
 
 The owner approved the [frame pacing diagnostic](m5.2.md). Steps 1–2 cover

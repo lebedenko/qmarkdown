@@ -1,5 +1,94 @@
 # Actual verification
 
+## M5.3 Vulkan frame pacing isolation — 2026-12-21
+
+**Offline evidence only. M5.1 remains failed.** The [M5.3 procedure](m5.3.md)
+replayed pilot-01 and confirm-a/b/c-01. Two independent analyses produced
+byte-identical JSON for 80 measurements. Recomputed both compliance fractions
+for every run from the interval counts. No missing or discarded motion feedback.
+
+### Qt 6.12.0 Vulkan on NVIDIA GeForce RTX 4080 Laptop GPU
+
+Swap and submission-to-presentation latency are p50/p95/p99/max in ms.
+Gaps count sequence deltas above one. The last two columns count timestamp
+violations independently among N − 1 intervals. Full per-run distributions,
+segment starts and following-frame groups are reproducible with `--frames`.
+
+| Run | N shown | Short swaps | Swap | Latency | Gaps | >1.1 | >2 |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: |
+| A0 | 596 | 0 | 3.970/4.312/5.921/8.077 | 11.638/12.004/15.444/16.117 | 595 | 595 | 278 |
+| A1 | 593 | 1 | 3.955/4.349/6.092/8.126 | 11.623/12.152/15.880/16.313 | 592 | 592 | 282 |
+| A2 | 1181 | 1181 | 0.207/0.292/0.332/0.500 | 7.645/8.044/11.727/12.112 | 19 | 19 | 9 |
+| A3 | 596 | 1 | 3.958/4.387/5.781/8.065 | 11.684/12.148/15.743/16.254 | 595 | 595 | 273 |
+| A4 | 593 | 1 | 3.963/4.364/6.268/8.191 | 11.635/12.068/15.970/16.155 | 592 | 592 | 277 |
+| B0 | 1191 | 1191 | 0.233/0.319/0.385/0.551 | 7.700/8.026/8.431/11.929 | 9 | 9 | 4 |
+| B1 | 1196 | 1196 | 0.209/0.312/0.382/0.476 | 7.722/8.060/8.207/12.059 | 4 | 4 | 2 |
+| B2 | 1196 | 1196 | 0.246/0.336/0.427/0.555 | 7.609/7.985/8.164/12.038 | 4 | 4 | 2 |
+| B3 | 1180 | 1180 | 0.239/0.347/0.437/0.548 | 7.607/8.056/11.649/12.137 | 20 | 20 | 13 |
+| B4 | 1185 | 1185 | 0.231/0.315/0.372/0.487 | 7.698/8.022/11.677/12.035 | 15 | 15 | 9 |
+| C0 | 1194 | 0 | 4.047/4.373/5.406/8.245 | 11.727/12.162/15.670/16.230 | 7 | 7 | 1 |
+| C1 | 1185 | 0 | 4.051/4.449/6.655/8.630 | 11.682/12.150/15.879/16.077 | 15 | 15 | 7 |
+| C2 | 1190 | 0 | 4.058/4.389/5.311/12.154 | 11.624/12.150/15.800/19.781 | 9 | 9 | 6 |
+| C3 | 1191 | 0 | 4.050/4.444/5.990/8.324 | 11.758/12.177/15.677/16.336 | 9 | 9 | 5 |
+| C4 | 1186 | 0 | 4.046/4.465/7.679/8.621 | 11.612/12.011/15.870/16.241 | 14 | 14 | 4 |
+| D0 | 1190 | 0 | 3.960/4.338/5.973/8.141 | 11.662/12.127/15.846/16.101 | 10 | 10 | 7 |
+| D1 | 1187 | 1 | 3.947/4.310/6.558/8.509 | 11.706/12.074/15.854/16.191 | 13 | 13 | 7 |
+| D2 | 1192 | 2 | 3.951/4.283/5.707/8.332 | 11.636/12.011/15.559/18.301 | 8 | 8 | 5 |
+| D3 | 1172 | 3 | 3.965/4.523/8.097/8.436 | 11.715/13.922/16.052/16.420 | 28 | 28 | 14 |
+| D4 | 1178 | 2 | 3.962/4.787/8.064/8.478 | 11.703/12.292/16.023/16.308 | 22 | 22 | 10 |
+
+A2 stayed short throughout. Its median swap-to-next-sync was 3.841 ms
+and submissions were 4.166 ms apart. The other A processes had at most
+one isolated short swap each, followed the long swap with another
+4.220–4.235 ms to sync and submitted every 8.339–8.346 ms (medians).
+A2 passed with nine of 1,180 intervals over two periods. This supports
+investigating process startup and presentation backpressure in the
+swap-triggered loop. The cause of the process difference remains open.
+
+B3 and D3 each had only two-step sequence gaps among their misses.
+13/1,179 and 14/1,171 intervals respectively exceeded two periods,
+leaving 98.90% and 98.80% compliant. Both passed the 1.1-period target.
+The table below compares medians for consecutive versus skipped refreshes
+within each dominant swap class. D3's three short swaps all preceded
+consecutive refreshes and are excluded here.
+
+| Run, class | Intervals | GUI advance interval | Next sync work | Next render work | Submission interval | Next latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B3 short consecutive | 1159 | 4.169 | 0.004 | 0.042 | 4.171 | 7.602 |
+| B3 short skipped | 20 | 4.038 | 0.004 | 0.043 | 4.261 | 11.649 |
+| C3 long consecutive | 1181 | 4.168 | 0.004 | 0.044 | 4.168 | 11.756 |
+| C3 long skipped | 9 | 4.161 | 0.004 | 0.048 | 4.208 | 15.775 |
+| D3 long consecutive | 1140 | 4.172 | 0.024 | 0.089 | 4.178 | 11.710 |
+| D3 long skipped | 28 | 4.196 | 0.025 | 0.094 | 4.218 | 15.836 |
+
+With similar long swaps, animated C and D synchronize almost immediately
+after swap. D costs more to synchronize and render, yet both show about
+one extra period of latency at gaps with little median change in those stages.
+C had 7–15 gaps per process and D had 8–28. On Qt 6.8.0 Vulkan on the same
+GPU those ranges were 22–40 and 24–53, with 3/5 C and 0/5 D passing versus
+5/5 and 4/5 on 6.12.0. Both OpenGL versions had zero animated gaps on Intel.
+The 6.12 OpenGL A0 run stayed short but failed with 121 gaps. GPU differences
+confound API comparisons and short swaps alone cannot guarantee compliance.
+
+Prioritize the paired check for startup variation and shared Vulkan latency
+before choosing a correction. The signals establish neither GPU execution
+time nor compositor scheduling. Reader overhead remains a candidate if
+paired D repeatedly fails while C passes. No native session was launched.
+
+### M5.3 isolated readiness
+
+- Built and linked the Qt 6.12.0 Release pacing viewer. CMake warned about
+  the optional asset downloader's missing Qt6TaskTree and private GUI headers.
+- Sandbox X display connection failed in m53-smoke-01. The separate Xvfb
+  run m53-smoke-02 completed all 16 attempts outside the sandbox, including
+  A–D on Qt 6.12.0 Vulkan. Final replay matched. Xvfb supplies no native timing.
+- Passed 25 qualification and five desktop tests, Ruff lint and format,
+  `task check` (99 tests), storage and whitespace checks. Retained 82 MiB
+  under ignored build/m52 including m53-analysis-01/frames.json, plus
+  1.9 MiB for the 6.12.0 pacing driver.
+- Ready for one separately authorized 5–6 minute idle session. No retry,
+  renderer change or requalification is authorized.
+
 ## M5.2 frame pacing diagnosis — 2026-12-21
 
 **M5.2 diagnostic matrix complete. M5.1 remains failed.** See the
