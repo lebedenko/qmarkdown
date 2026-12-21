@@ -20,8 +20,10 @@ from acceptance import (
     verdict,
 )
 from pacing import correlations, timing
+from prepare_updates import BASE as UPDATE_BASE
 from run import PAIRS, attempt, compatible, interrupt
 from startup import capture, summary
+from updates import timeline, validate_trace
 
 OUTPUT = ROOT / "build/m52"
 PILOT = ("6.12.0", "opengl")
@@ -68,11 +70,11 @@ def clean(path):
         raise ValueError(str(status))
 
 
-def analyze(path, native, v, api, mode, index, startup=False):
+def analyze(path, native, v, api, mode, index, startup=False, updates=False):
     clean(path)
     meta, t, r = map(json.loads, (path / "stdout").read_text().splitlines())
     check(meta["mode"] == mode, "mode")
-    kind = identity(meta, v, api, 102400, native)
+    kind = identity(meta, v, api, 102400, native, UPDATE_BASE if updates else BASE)
     result = {"device": meta["device"], "kind": kind, "status": "SMOKE"}
     if not native:
         check(not r["requests"] and not r["monotonic"], "isolated feedback")
@@ -109,14 +111,22 @@ def analyze(path, native, v, api, mode, index, startup=False):
     check(("startup" in r) == startup, "startup selection")
     if startup:
         result["startup"] = capture(t, r, native)
+    check(("updateTrace" in r) == updates, "update selection")
+    if updates:
+        result["updates"] = validate_trace(r)
     return result
 
 
-def collect(root, native, launch=False, pair=None, paired=False, startup=False):
+def collect(
+    root, native, launch=False, pair=None, paired=False, startup=False, updates=False
+):
+    check(not (updates and startup), "conflicting schedules")
+    options = {"updates": True} if updates else {}
+    startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
     jobs = list(schedule(native, pair, paired, startup))
     if startup:
-        result["schedule"] = "startup-v1"
+        result["schedule"] = "updates-v1" if updates else "startup-v1"
     if paired:
         result["schedule"] = "paired-v1"
     if pair is not None:
@@ -148,9 +158,18 @@ def collect(root, native, launch=False, pair=None, paired=False, startup=False):
                     flush=True,
                 )
                 attempt(
-                    root, v, api, 102400, index, native, index == "trace", mode, startup
+                    root,
+                    v,
+                    api,
+                    102400,
+                    index,
+                    native,
+                    index == "trace",
+                    mode,
+                    startup,
+                    **options,
                 )
-            row = analyze(path, native, *args, startup=startup)
+            row = analyze(path, native, *args, startup=startup, **options)
             result["attempts"][key] = row
             check(
                 devices.setdefault((v, api), row["device"]) == row["device"],
@@ -182,6 +201,7 @@ def replay(root):
         pair=saved.get("pair"),
         paired=saved.get("schedule") == "paired-v1",
         startup=saved.get("schedule") == "startup-v1",
+        updates=saved.get("schedule") == "updates-v1",
     )
     check(result == saved, "report changed")
     return result
@@ -196,7 +216,10 @@ def compare(roots):
             report["native"] and report["status"] == "complete",
             "expected complete native session",
         )
-        check(report.get("schedule") != "startup-v1", "startup is mode A only")
+        check(
+            report.get("schedule") not in ("startup-v1", "updates-v1"),
+            "startup is mode A only",
+        )
         attempts = report["attempts"]
         for pair, (v, api) in configurations(True, report.get("pair")).items():
             check(pair not in sessions, "duplicate configuration")
@@ -233,7 +256,7 @@ def frame_analysis(root, phases=False):
         report["native"],
         report.get("pair"),
         report.get("schedule") == "paired-v1",
-        report.get("schedule") == "startup-v1",
+        report.get("schedule") in ("startup-v1", "updates-v1"),
     ):
         if phases and job[:3] != (*CONFIGS[TARGET], "A"):
             continue
@@ -263,36 +286,67 @@ def frame_analysis(root, phases=False):
     return runs
 
 
+def update_analysis(root):
+    report = replay(root)
+    check(
+        report.get("schedule") in ("startup-v1", "updates-v1")
+        and report["status"] == "complete",
+        "expected complete startup or updates session",
+    )
+    runs = {}
+    for job in schedule(report["native"], TARGET, startup=True):
+        if job[-1].isdigit():
+            key = name(*job)
+            raw = json.loads((root / key / "stdout").read_text().splitlines()[2])
+            runs[key] = timeline(
+                raw, report["attempts"][key]["startup"]["boundariesNs"]
+            )
+    return runs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="+")
     parser.add_argument("--pair", choices=CONFIGS)
     parser.add_argument("--paired", action="store_true")
-    parser.add_argument("--startup", action="store_true")
+    capture_group = parser.add_mutually_exclusive_group()
+    capture_group.add_argument("--startup", action="store_true")
+    capture_group.add_argument("--updates", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
     group.add_argument("--compare", action="store_true")
     group.add_argument("--frames", action="store_true")
     group.add_argument("--phases", action="store_true")
+    group.add_argument("--update-analysis", action="store_true")
     args = parser.parse_args()
-    if args.startup and (
-        args.pair
+    if (args.startup or args.updates) and (
+        args.update_analysis
+        or args.pair
         or args.paired
         or args.replay
         or args.compare
         or args.frames
         or args.phases
     ):
-        parser.error("--startup selects its own launch schedule")
+        parser.error("--startup or --updates selects its own launch schedule")
     if args.paired and args.pair != TARGET:
         parser.error("--paired requires --pair " + TARGET)
     if args.pair and not args.authorized_idle_wayland:
         parser.error("--pair requires --authorized-idle-wayland")
     if any(Path(n).name != n or n in ("", "..") for n in args.names):
         parser.error("expected directory names under build/m52")
-    if args.startup:
+    if args.startup or args.updates:
         args.pair = TARGET
+    if args.update_analysis:
+        print(
+            json.dumps(
+                {n: update_analysis(OUTPUT / n) for n in args.names},
+                sort_keys=True,
+                indent=2,
+            )
+        )
+        return
     if args.frames or args.phases:
         print(
             json.dumps(
@@ -316,15 +370,27 @@ def main():
     native = args.authorized_idle_wayland
     if native:
         compatible()
-    for v in {job[0] for job in schedule(native, args.pair, args.paired, args.startup)}:
-        cache = (BASE / v / "pacing-driver/CMakeCache.txt").read_text().splitlines()
-        check(
-            "CMAKE_BUILD_TYPE:STRING=Release" in cache
-            and f"CMAKE_PREFIX_PATH:UNINITIALIZED={ROOT}/build/qt-{v}" in cache,
-            "Release SDK",
-        )
+    base = UPDATE_BASE if args.updates else BASE
+    jobs = schedule(native, args.pair, args.paired, args.startup or args.updates)
+    for v in {job[0] for job in jobs}:
+        driver = base / v / "pacing-driver"
+        for path in (driver, driver.parent) if args.updates else (driver,):
+            cache = (path / "CMakeCache.txt").read_text().splitlines()
+            check(
+                "CMAKE_BUILD_TYPE:STRING=Release" in cache
+                and f"CMAKE_PREFIX_PATH:UNINITIALIZED={ROOT}/build/qt-{v}" in cache,
+                "Release SDK",
+            )
+            if args.updates and path == driver:
+                check(
+                    any(
+                        line.startswith("M55_UPDATES:") and line.endswith("=ON")
+                        for line in cache
+                    ),
+                    "missing update probes",
+                )
     root.mkdir(parents=True)
-    collect(root, native, True, args.pair, args.paired, args.startup)
+    collect(root, native, True, args.pair, args.paired, args.startup, args.updates)
 
 
 if __name__ == "__main__":

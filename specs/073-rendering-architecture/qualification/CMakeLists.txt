@@ -13,3 +13,6 @@ target_include_directories(viewer PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CU
 target_link_libraries(viewer PRIVATE Qt6::Quick Qt6::GuiPrivate wayland-client
     ${CMAKE_CURRENT_BINARY_DIR}/../src/QMarkdown/libQMarkdown.so)
 set_target_properties(viewer PROPERTIES AUTOMOC ON)
+if(M55_UPDATES)
+    target_compile_definitions(viewer PRIVATE M55_UPDATES)
+endif()

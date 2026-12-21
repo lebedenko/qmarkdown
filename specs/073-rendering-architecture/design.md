@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.5 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.5.md) only. Use bounded GUI and render traces in a separate build copy. Correlate window pending state, surface requests and actual composition on the startup clock. Keep overlapping explanations. Native execution requires separate approval. M5.1 remains failed.
+
 ## M5.4 approval — 2026-12-21
 
 [Swap-triggered reader startup](m5.4.md) sections 1–3 were approved by the owner. Section 2 defines the offline baseline, optional startup timestamps and per-process analysis. Native execution requires separate approval.

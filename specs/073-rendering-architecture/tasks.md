@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.5 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.5.md) only. Replay and analyze startup first (§1), instrument the copy (§2), validate and classify updates-v1 (§3), then run isolated checks and record evidence (§4). Native execution requires separate approval. M5.1 remains failed.
+
 ## M5.4 approval — 2026-12-21
 
 [Swap-triggered reader startup](m5.4.md) sections 1–3 were approved by the owner. Section 3 maps R1–R3 to offline analysis, capture, tests and isolated readiness. Native execution requires separate approval.

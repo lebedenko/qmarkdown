@@ -13,12 +13,12 @@ BASE = ROOT / "build/m51"
 SOURCE = BASE / "source"
 
 
-def instrument():
+def instrument(source=SOURCE, extra=None):
     for name in ("src", "tests", "third_party", "cmake"):
-        shutil.copytree(ROOT / name, SOURCE / name, dirs_exist_ok=True)
+        shutil.copytree(ROOT / name, source / name, dirs_exist_ok=True)
     for name in ("CMakeLists.txt", "LICENSE"):
-        shutil.copy(ROOT / name, SOURCE)
-    private = SOURCE / "src/QMarkdown/private"
+        shutil.copy(ROOT / name, source)
+    private = source / "src/QMarkdown/private"
 
     def hook(file, before, after):
         path = private / file
@@ -56,6 +56,9 @@ def instrument():
         "        stats.evictions += cache.trim();\n        return stats;",
         "        stats.evictions += cache.trim(); stats.prepared = cache.occupancy();\n        return stats;",
     )
+
+    if extra:
+        extra(hook)
 
 
 def build():

@@ -21,6 +21,9 @@
 #include <rhi/qrhi.h>
 #include "observer.h"
 #include "startup.h"
+#ifdef M55_UPDATES
+#include "updates.h"
+#endif
 using namespace QMarkdownPrivate;
 
 class AnimationTick : public QObject {
@@ -78,18 +81,37 @@ int main(int argc, char **argv) {
                       QUrl());
     if (!component.isReady())
         qFatal("%s", qPrintable(component.errorString()));
-    const bool capture = app.arguments().value(3) == "--startup";
+    bool updates = false;
+#ifdef M55_UPDATES
+    updates = app.arguments().value(3) == "--updates";
+#endif
+    const bool capture = updates || app.arguments().value(3) == "--startup";
     if (app.arguments().size() > 3 && (!capture || mode != "A" || app.arguments().size() != 4))
         return 2;
     std::unique_ptr<StartupCapture> probe;
+#ifdef M55_UPDATES
+    std::unique_ptr<UpdateCapture> trace;
+    UpdateWindow window;
+#else
     QQuickWindow window;
+#endif
     if (capture)
         probe = std::make_unique<StartupCapture>(window);
+#ifdef M55_UPDATES
+    if (updates) {
+        trace = std::make_unique<UpdateCapture>(*probe, window);
+        window.trace = trace.get();
+    }
+#endif
     window.resize(480, 640);
     int bytes = app.arguments().at(1).toInt();
     auto source = workload(bytes, bytes == 10240);
     const bool native = app.platformName() == "wayland";
     std::unique_ptr<QQuickItem> reader(qobject_cast<QQuickItem *>(component.create()));
+#ifdef M55_UPDATES
+    if (trace)
+        trace->attach(window, reader->findChild<DocumentSurface *>());
+#endif
     reader->setParentItem(window.contentItem());
     auto surface = reader->findChild<DocumentSurface *>();
     auto state = control ? nullptr : surface->coordinator();
@@ -127,6 +149,8 @@ int main(int argc, char **argv) {
         }
     }
     auto api = window.rendererInterface()->graphicsApi();
+    if (updates && (QString::fromLatin1(qVersion()) != "6.12.0" || api != QSGRendererInterface::Vulkan))
+        return 2;
     report(
         {{"qt", qVersion()},
          {"mode", mode},
@@ -384,6 +408,15 @@ int main(int argc, char **argv) {
                            {"gpuEvictions", surface->gpuEvictions.load()},
                            {"elapsedNs", timer.nsecsElapsed()}};
     };
+    auto markUpdate = [&](const char *name, qint64 tick) {
+#ifdef M55_UPDATES
+        if (trace)
+            trace->mark(name, tick);
+#else
+        Q_UNUSED(name);
+        Q_UNUSED(tick);
+#endif
+    };
     double travel = 720;
     if (control) {
         report({{"compositionNs", composition}, {"swapNs", firstSwap}, {"reverse", snapshot()}});
@@ -396,7 +429,9 @@ int main(int argc, char **argv) {
         auto traverse = [&](int from, int dir) {
             for (int i = 1; i <= 60; i++) {
                 auto prior = surface->snapshot()->generation;
+                markUpdate("traverse", i);
                 reader->setProperty("contentY", travel * (from + i * dir) / 60.);
+                markUpdate("traversed", i);
                 wait([&] { return settled() && surface->snapshot()->generation > prior; });
             }
             return snapshot();
@@ -431,11 +466,16 @@ int main(int argc, char **argv) {
         auto y = qMin(pos, 2 * travel - pos);
         if (control)
             reader->setPosition({0.6 * y, 0.8 * y});
-        else
+        else {
+            markUpdate("setter", gui.tick);
             reader->setProperty("contentY", y);
+            markUpdate("set", gui.tick);
+        }
         pending = true;
         gui.request = motion.nsecsElapsed();
+        markUpdate("explicit", gui.tick);
         window.update();
+        markUpdate("updated", gui.tick);
         if (probe) {
             auto updated = motion.nsecsElapsed();
             if (probe->updates.size() == probe->updates.capacity())
@@ -520,6 +560,10 @@ int main(int argc, char **argv) {
                        {"rssKiB", qint64(usage.ru_maxrss)}};
     if (probe)
         result["startup"] = probe->record(warmup, end);
+#ifdef M55_UPDATES
+    if (trace)
+        result["updateTrace"] = trace->record(result["startup"].toObject()["renders"].toArray().size());
+#endif
     report(result);
     return 0;
 }

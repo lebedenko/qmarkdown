@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.5 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.5.md) only. Account for every render and distinguish new layout generations from repeated content. Preserve M5.1 thresholds and historical replay. Native execution requires separate approval. M5.1 remains failed.
+
 ## M5.4 approval — 2026-12-21
 
 [Swap-triggered reader startup](m5.4.md) sections 1–3 were approved by the owner. Section 1 requires per-process attribution of the cadence difference while preserving acceptance and replay. Native execution requires separate approval.

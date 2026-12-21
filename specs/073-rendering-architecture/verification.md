@@ -1,5 +1,103 @@
 # Actual verification
 
+## M5.5 extra renders and isolated readiness — 2026-12-21
+
+The owner approved [M5.5 sections 1–4](m5.5.md). **M5.1 remains failed.**
+No native launch, correction or new qualification took place.
+
+### Retained startup-01 baseline
+
+Replayed and analyzed all ten measured processes before adding probes.
+All 5,817 intervening renders started synchronization before the GUI loop
+returned from the preceding armed swap. All swapped after the next explicit
+update returned. The next movement and explicit request are therefore too
+late to initiate that synchronization. M5.4 cannot distinguish earlier
+requests or identify the generation incorporated.
+
+No render started between completing reverse traversal and the first armed
+sync. The first ten motion ticks already showed the final pattern. Every
+adjacent pair in each process had the same serial delta through warmup,
+measurement and any final tick. Delta two means one intervening render.
+W/M/T count pairs by the following submission in warmup, measurement and
+the tail. The serial range starts at reverse traversal and ends at tick ten.
+Lead times are median ms from intervening sync start to GUI return, next
+advance, explicit call and its return.
+
+| Run | Renders | Ticks | Serial range | Delta | W/M/T | Extra | Leads (ms) |
+|---|---:|---:|---|---:|---|---:|---|
+| A0 | 1919 | 833 | 133–271 | 2 | 239/592/1 | 832 | 0.1221/0.1240/0.1368/0.1375 |
+| A1 | 1913 | 830 | 133–271 | 2 | 239/589/1 | 829 | 0.1209/0.1233/0.1351/0.1359 |
+| A2 | 1929 | 1675 | 133–262 | 1 | 478/1195/1 | 0 | — |
+| A3 | 1924 | 835 | 133–272 | 2 | 239/594/1 | 834 | 0.1409/0.1423/0.1540/0.1548 |
+| A4 | 1919 | 833 | 133–271 | 2 | 239/593/0 | 832 | 0.1055/0.1072/0.1182/0.1187 |
+| A5 | 1909 | 828 | 133–271 | 2 | 239/588/0 | 827 | 0.1153/0.1173/0.1286/0.1292 |
+| A6 | 1919 | 833 | 133–271 | 2 | 239/592/1 | 832 | 0.1128/0.1144/0.1257/0.1265 |
+| A7 | 1883 | 1627 | 135–264 | 1 | 478/1147/1 | 0 | — |
+| A8 | 1917 | 832 | 133–271 | 2 | 239/591/1 | 831 | 0.1318/0.1337/0.1451/0.1459 |
+| A9 | 1917 | 1662 | 133–263 | 1 | 478/1182/1 | 0 | — |
+
+A denotes armed, U all unarmed including exposure, traversal and settling.
+S/L splits swap duration at half a period, with equality long. N counts
+nominal 240 Hz estimates. All other periods come from measured feedback.
+Durations are nearest-rank p50/p95/p99/max in ms. Render ends at submission.
+Across slow processes the median intervening swap alone was 3.915–3.950 ms.
+The offline command also reports the intervening subset and individual gaps.
+
+| Run | Set | S/L | N | Sync | Render | Swap |
+|---|---|---|---:|---|---|---|
+| A0 | A | 2/831 | 241 | 0.023/0.035/0.042/0.111 | 0.091/0.136/0.158/0.290 | 3.968/4.332/5.743/8.242 |
+| A0 | U | 243/843 | 1086 | 0.022/0.047/0.069/0.097 | 0.083/0.131/0.174/6.287 | 3.874/4.284/6.052/8.555 |
+| A1 | A | 1/829 | 241 | 0.023/0.036/0.058/0.101 | 0.091/0.136/0.153/0.312 | 3.984/4.463/7.996/8.412 |
+| A1 | U | 246/837 | 1083 | 0.023/0.047/0.072/0.147 | 0.083/0.128/0.151/6.487 | 3.853/4.287/5.540/8.410 |
+| A2 | A | 1675/0 | 480 | 0.022/0.041/0.060/0.112 | 0.081/0.121/0.141/0.216 | 0.199/0.292/0.350/0.505 |
+| A2 | U | 244/10 | 254 | 0.005/0.021/0.030/0.069 | 0.028/0.053/0.725/6.604 | 0.072/0.239/4.201/8.306 |
+| A3 | A | 2/833 | 241 | 0.023/0.035/0.048/0.113 | 0.093/0.136/0.179/0.297 | 3.964/4.323/5.672/8.520 |
+| A3 | U | 242/847 | 1089 | 0.023/0.048/0.066/0.188 | 0.084/0.131/0.162/6.302 | 3.874/4.213/5.372/8.313 |
+| A4 | A | 1/832 | 240 | 0.022/0.035/0.043/0.142 | 0.090/0.132/0.157/0.296 | 3.967/4.353/5.945/8.218 |
+| A4 | U | 247/839 | 1086 | 0.022/0.045/0.063/0.100 | 0.078/0.128/0.152/6.987 | 3.879/4.248/5.866/8.407 |
+| A5 | A | 1/827 | 240 | 0.023/0.038/0.058/0.111 | 0.091/0.136/0.178/0.308 | 3.973/4.352/6.327/8.271 |
+| A5 | U | 249/832 | 1081 | 0.023/0.052/0.094/0.121 | 0.082/0.134/0.161/6.359 | 3.877/4.305/6.040/12.272 |
+| A6 | A | 6/827 | 241 | 0.023/0.036/0.047/0.105 | 0.093/0.137/0.167/0.319 | 3.959/4.360/5.369/8.225 |
+| A6 | U | 247/839 | 1086 | 0.023/0.048/0.065/0.081 | 0.083/0.132/0.162/6.453 | 3.873/4.266/6.057/8.387 |
+| A7 | A | 1627/0 | 480 | 0.024/0.045/0.065/0.116 | 0.088/0.131/0.159/0.214 | 0.214/0.307/0.362/0.452 |
+| A7 | U | 245/11 | 256 | 0.006/0.025/0.047/0.075 | 0.030/0.053/0.732/6.384 | 0.078/0.934/4.206/4.318 |
+| A8 | A | 2/830 | 241 | 0.023/0.039/0.056/0.102 | 0.092/0.141/0.173/0.307 | 3.971/4.376/6.362/8.285 |
+| A8 | U | 250/835 | 1085 | 0.023/0.049/0.070/0.096 | 0.083/0.131/0.182/6.211 | 3.864/4.278/5.828/8.478 |
+| A9 | A | 1662/0 | 480 | 0.023/0.044/0.069/0.162 | 0.086/0.126/0.150/0.306 | 0.210/0.292/0.355/0.525 |
+| A9 | U | 238/17 | 255 | 0.005/0.021/0.037/0.088 | 0.029/0.052/0.729/8.352 | 0.075/3.878/4.307/4.349 |
+
+### Isolated evidence
+
+- Built the Qt 6.12.0 Release copy in `build/m55`. The sandbox blocked
+  the first X server startup. Subsequent viewer checks used private Xvfb
+  displays outside the sandbox. Vulkan A passed with capture disabled and
+  enabled. The disabled run omitted both diagnostic records.
+- `build/m52/m55-smoke-01` contained 4,986 GUI events, 452 completed renders
+  and generation rows, 191 ticks and 153 authoritative measured rows.
+  Timestamps and measured ticks matched. All 313 layout requests and 637
+  accepted publications reconciled with synchronization snapshots. All
+  120 traversal steps and 450 delivery pairs were present without overflow.
+- Fifteen gaps contained an extra render, three in warmup and twelve during
+  measurement. All incorporated newer generations. Both alignment and
+  publication updates appeared in every candidate window. The pending
+  flag rose during publication in eleven and alignment in four. Attribution
+  remains inconclusive. One unarmed frame across the broader capture reused
+  a generation with a different publication, illustrating why both IDs matter.
+- Rebuilt ordinary Release viewers for Qt 6.8.0 and 6.12.0 against the
+  existing M5.1 copies in separate compatibility directories. All 16
+  OpenGL/Vulkan A–D attempts passed and replayed in `m55-compat-02`.
+  All six retained native reports replayed unchanged (pilot, confirmations
+  A–C, paired and startup). Two combined baseline and smoke analyses were
+  byte-identical. Raw evidence and builds remain ignored, about 70 MiB total
+  for this investigation.
+- Passed 36 qualification and five shared desktop Python tests, Ruff lint
+  and formatting, `task check` (99 tests), documentation, storage and
+  whitespace checks.
+
+Does native Vulkan show the same competing requests, and does capture alter
+the cadence split? Xvfb cannot answer either question. The procedure in
+[section 5](m5.5.md) requires separate approval.
+
 ## M5.4 native startup session — 2026-12-21
 
 The owner approved [section 4](m5.4.md) for one idle desktop session,

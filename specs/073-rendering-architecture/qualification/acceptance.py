@@ -52,7 +52,7 @@ def hardware(row):
     return "unknown"
 
 
-def identity(row, v, api, size, native):
+def identity(row, v, api, size, native, base=BASE):
     for key, expected in {
         "qt": v,
         "api": api,
@@ -69,7 +69,7 @@ def identity(row, v, api, size, native):
     }.items():
         check(row[key] == expected, key)
     for path in (
-        BASE / v / "src/QMarkdown/libQMarkdown.so",
+        base / v / "src/QMarkdown/libQMarkdown.so",
         ROOT / f"build/qt-{v}/lib/libQt6Core.so",
     ):
         mapped = [p for p in row["paths"] if Path(p).name.startswith(path.name)]

@@ -16,6 +16,7 @@ from acceptance import (
     write_report,
 )
 from prepare import BASE, ROOT, VERSIONS
+from prepare_updates import BASE as UPDATE_BASE
 
 # The prepare module adds the shared desktop helpers to the import path.
 # isort: split
@@ -52,11 +53,20 @@ def display(root):
 
 
 def attempt(
-    root, v, api, size=0, index=0, native=False, trace=False, mode=None, startup=False
+    root,
+    v,
+    api,
+    size=0,
+    index=0,
+    native=False,
+    trace=False,
+    mode=None,
+    startup=False,
+    updates=False,
 ):
     if native:
         display(root)
-    dest = BASE / v
+    dest = (UPDATE_BASE if updates else BASE) / v
     sdk = ROOT / f"build/qt-{v}"
     path = root / (f"{v}-layout" if not size else f"{v}-{api}-{size}-{index}")
     if mode:
@@ -78,8 +88,8 @@ def attempt(
         command = [dest / "driver/viewer", str(size)]
         if mode:
             command = [dest / "pacing-driver/viewer", str(size), mode]
-        if startup:
-            command.append("--startup")
+        if updates or startup:
+            command.append("--updates" if updates else "--startup")
         if not native:
             command = ["xvfb-run", "-a", *command]
     else:
