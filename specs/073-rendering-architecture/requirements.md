@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.13 uninterrupted delays and GPU timing — 2026-12-21
+
+The owner approved [M5.13](m5.13.md) for offline replay, disposable GPU diagnostics and isolated verification only. Explain uninterrupted deadline failures as far as the evidence permits. Preserve C, existing captures and all acceptance thresholds. M5.1 remains failed.
+
 ## M5.12 native repeat — 2026-12-21
 
 The owner separately authorized one [Stage 2 session](m5.12.md#stage-2--one-authorized-session) and offline evaluation under the original decision criteria. M5.1 remains failed.

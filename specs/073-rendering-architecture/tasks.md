@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.13 uninterrupted delays and GPU timing — 2026-12-21
+
+The owner approved [M5.13](m5.13.md). Replay the three sessions twice, verify prior checksums, test the private GPU record and compare eight isolated processes. Record capability, correctness, overhead and the decision in [verification](verification.md#m513-uninterrupted-delays-and-gpu-timing--2026-12-21).
+
 ## M5.12 native repeat — 2026-12-21
 
 Completed the separately authorized publication-02 session once, replayed both sessions twice and recorded [the decision](verification.md#m512-native-repeat--2026-12-21). Retain C. No additional session is authorized.

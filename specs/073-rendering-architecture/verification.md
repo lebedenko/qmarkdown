@@ -1,5 +1,111 @@
 # Actual verification
 
+## M5.13 uninterrupted delays and GPU timing — 2026-12-21
+
+**Retain C. Revise the probe before native use. M5.1 remains failed.**
+[Method and scope](m5.13.md). No viewer ran on Wayland.
+
+### Retained analysis
+
+All 50 processes replayed twice. In each of 46 uninterrupted processes
+the remaining W-to-P delay was the first half-period increase for most
+skips, accounting for 1,316 of 1,356 skip intervals. This locates a timing
+change without assigning GPU, compositor or display responsibility.
+Counts below describe uninterrupted processes only. Two columns separate
+passing and failing two-refresh gaps. Residual counts skip intervals first
+attributed to the change in P − W.
+
+| Session / policy | Passes | One | Two pass | Two fail | ≥3 | Refreshes lost | Residual | Within 1.1T / 2T |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Historical C | 3/8 | 9067 | 131 | 124 | 5 | 265 | 253 | 9067 / 9198 |
+| 01 C | 4/9 | 10268 | 135 | 122 | 3 | 263 | 250 | 10268 / 10403 |
+| 01 D | 7/10 | 11546 | 127 | 96 | 0 | 223 | 218 | 11546 / 11673 |
+| 02 C | 3/9 | 10205 | 139 | 139 | 10 | 298 | 280 | 10205 / 10344 |
+| 02 D | 1/10 | 11333 | 163 | 153 | 9 | 334 | 315 | 11333 / 11496 |
+
+From 01 to 02, C misses beyond two periods rose by 24, comprising 22
+residual and two spacing increases. D rose by 66, comprising 63 residual
+and three spacing increases. Swap progression led none. The mixed C
+counterexamples reverse the pattern. Spacing led 799/804 historical,
+274/282 original and 596/598 repeat skips. The repeat mixed process
+had no ordinary intervals and hence no matched control.
+
+Lag four shows median process percentages of another skip after a skip
+versus after an ordinary interval. Windows show lost refreshes per second.
+Matched columns give skip and unique ordinary counts, followed by median
+of process median changes in remaining delay, in µs.
+
+| Session / policy | Lag four % | Windows | Matched | Δ(P − W) µs |
+|---|---|---|---|---|
+| Historical C | 9.35 / 2.86 | 6, 64, 65, 62, 68 | 259 / 8274 | 4084 / −7 |
+| 01 C | 5.41 / 2.19 | 2, 54, 62, 73, 72 | 259 / 9562 | 4086 / 1 |
+| 01 D | 8.35 / 1.79 | 3, 47, 51, 61, 61 | 221 / 10892 | 4097 / 0 |
+| 02 C | 8.33 / 2.19 | 6, 65, 82, 78, 67 | 288 / 9169 | 4071 / −14 |
+| 02 D | 8.29 / 2.47 | 10, 69, 83, 87, 85 | 322 / 10948 | 4101 / 1 |
+
+41/46 processes lost refreshes in all four later windows. Recovery was
+usually immediate, with 1,355/1,356 next intervals ordinary. Lag four
+was intermittent. For 01 C the median at lag nine was higher at 10.71%.
+In publication-02 C measurement 0, skip 294 and ordinary 8 both had one
+outstanding submission and phase bin 2. Remaining delay increased by
+4,071,286 and 268,917 ns respectively. Skip 294 lacked late submission,
+late swap, long spacing and a skip four back. Ordinary 304 had both late
+signals, 295 had long spacing and 298 followed a skip four back.
+
+### Isolated hardware
+
+The first eight-process engineering run (isolated) returned suspicious
+96 ns median marker distances at 100%. Discard its timing interpretation.
+After adding Qt external command boundaries, repeated all eight processes
+(external) on NVIDIA GeForce RTX 4080 Laptop GPU. Both sets replayed with
+their respective viewers. The corrected runs below had clean logs,
+mixed cadence, zero stale results and zero additional sustained preparations,
+paints or uploads. CPU is median measured renderStart to submission in µs.
+GPU is median across all renders in µs. Deviations are selected before/after ns.
+
+| Scale | Probe | Measured frames | All renders | Extra | CPU | GPU | Deviations |
+|---|---|---:|---:|---:|---:|---:|---|
+| 100% | off | 155 | 451 | 7 | 21.283 | — | — |
+| 100% | on | 165 | 456 | 2 | 34.187 | 8.576 | 1536 / 2080 |
+| 100% | on | 166 | 458 | 1 | 36.222 | 8.640 | 1568 / 2208 |
+| 100% | off | 157 | 450 | 11 | 22.665 | — | — |
+| 125% | on | 116 | 468 | 74 | 37.366 | 10.240 | 1568 / 1888 |
+| 125% | off | 147 | 442 | 10 | 32.234 | — | — |
+| 125% | off | 124 | 453 | 49 | 32.657 | — | — |
+| 125% | on | 116 | 460 | 71 | 43.660 | 10.336 | 1536 / 2176 |
+
+All 1,842 enabled renders matched serial and tick with both queries
+available. KHR device and CLOCK_MONOTONIC calibration succeeded with
+64 valid bits and 1 ns/tick. Absolute drift ranged from 9,218 to 9,414 ns.
+Traversal preparations/paints/uploads stayed 6/8/6 and 6/20/16 at 100%
+and 125%. CPU/GPU resident bytes stayed 8,520,192/6,390,144 and
+21,300,480/17,040,384 respectively. Prepared stayed 97,362.
+
+CPU medians increased in every pair. Enabled runs gained 10 and 9 frames
+at 100% but lost 31 and 8 at 125%, with 64 and 22 more extra renders.
+Two pairs per scale cannot isolate causality. Before requesting native
+use, compare external command boundaries alone against full markers at
+125% under separate approval. Xvfb demonstrates clock feasibility only.
+
+### Reproduction and checks
+
+SHA-256 values below cover the corrected probe. The unchanged
+[M5.11 module and Qt Core](#m511-cd-readiness--2026-12-21) passed pinned
+binary checks. The new analysis embeds all three session report hashes.
+Detailed evidence remains under ignored build/m513.
+
+| Evidence | SHA-256 |
+|---|---|
+| delay5.json and delay6.json | `814b715234a4c51d6fb740e67badb4548ad20f3aec7807d2ec5497c6f0006c1b` |
+| Release viewer | `55c5cf993bf6c317d7ec5d4c42ca5edafd6586dd7850418cf2613724af34339d` |
+| external/report.json | `e46a929c619ffb05e238c40d9114c6c7eeff42e9d17d2cd7421053750e552f13` |
+| M5.11 unchanged | `4dbc7ab17bd8580a99b188f51689f6711c7b1130ee7a44faf6aa670d873ced7a` |
+| M5.12 unchanged | `82db158e5e0728f873e7b6186f3838555dd0a7b28a70178521556754e81d39e8` |
+
+Passed 12 focused tests, 116 qualification tests including those 12,
+five desktop tests and Ruff lint and formatting across both directories.
+Documentation, storage, whitespace and `task check` (99 tests) passed.
+
 ## M5.12 native repeat — 2026-12-21
 
 **Retain C. M5.1 remains failed.** In the separately authorized

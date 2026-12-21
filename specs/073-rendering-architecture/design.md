@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.13 uninterrupted delays and GPU timing — 2026-12-21
+
+The approved [M5.13 design](m5.13.md) separates mixed processes and historical C, compares signed timing changes within sessions and checks matched controls and recurrence. Validate Vulkan clock correlation and probe overhead independently on xcb. Native work requires separate approval.
+
 ## M5.12 native repeat — 2026-12-21
 
 The authorized [Stage 2 comparison](m5.12.md) requires both paired medians to favor D in each session. Evaluate launch order and the effect of each pair separately. Keep cadence prevention distinct from pacing reproducibility.
