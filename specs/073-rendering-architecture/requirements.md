@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.10 offline diagnostics — 2026-12-21
+
+The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Analyze all 110 retained measurements offline. Explain the six transitions and compare uninterrupted presentation skips independently of the exact deadline. Preserve capture formats, replay and thresholds. M5.1 remains failed.
+
 ## M5.9 A/C readiness — 2026-12-21
 
 The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.

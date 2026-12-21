@@ -1,5 +1,22 @@
 # Actual verification
 
+## M5.10 offline diagnostics — 2026-12-21
+
+Both independent [analyses](m5.10.md) replayed alignment-01 (20),
+alignment-phase-01 (40), alignment-timing-01 (30) and reader-01 (20)
+against their saved reports. All 110 measurements matched the baseline,
+including 76 uninterrupted, 28 persistently alternating and six mixed at
+the expected ticks. C missed 500 two-period deadlines, 129 uninterrupted.
+The two ignored build/m510/final_a.json and final_b.json outputs compared
+byte for byte. Each SHA-256 was
+`d47b84dded7713be4774ce460db4a0851a37aa5d4468974eeecc5e9ca3f66777`.
+
+Five focused tests, 77 qualification tests and five desktop Python tests
+passed. Ruff lint and format checks passed across both directories.
+Documentation, storage, whitespace and `task check` passed.
+C remains a candidate. M5.1 remains failed. The proposed scheduling
+experiment requires separate approval.
+
 ## M5.9 A/C readiness — 2026-12-21
 
 **M5.1 remains failed.** Recommend separate approval for the

@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.10 offline diagnostics — 2026-12-21
+
+The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Test synthetic ordering, content, feedback and timing edges. Replay four reports, enforce cadence and miss totals, compare two independent outputs and run local Python, Ruff and repository checks. Record counterexamples and propose one experiment for separate approval.
+
 ## M5.9 A/C readiness — 2026-12-21
 
 The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.

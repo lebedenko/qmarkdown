@@ -76,6 +76,10 @@ def summary(rows):
 
 def process(raw, record, key):
     result = timeline(raw, record["startup"]["boundariesNs"])
+    return correlate_presentations(raw, result, key)
+
+
+def correlate_presentations(raw, result, key):
     result["cadence"] = cadence(result["gaps"])
     ticks = [f for f in result["frames"] if f["tick"]]
     offset = raw["originNs"] + raw["motionOffsetNs"]

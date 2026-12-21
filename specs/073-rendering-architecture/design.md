@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.10 offline diagnostics — 2026-12-21
+
+The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Join request and generation evidence to the render timeline. Compare ten changed ticks on either side of each onset with consecutive gaps and persistent starts. Reuse signed nanosecond decomposition and compare five neighboring presentations on each side within process and by policy.
+
 ## M5.9 A/C readiness — 2026-12-21
 
 The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.
