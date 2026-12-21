@@ -6,6 +6,25 @@
 No new Wayland preflight, pilot or confirmation was run. The
 [diagnostic procedure](m5.2.md) describes the remaining comparison.
 
+### Independent sessions — 2026-12-21
+
+The four 32-attempt schedules reproduced the original 128 attempts in
+order. All ten pacing tests passed, including invalid arguments, interrupted
+pair replay, matrix compatibility and rejection of duplicate, incompatible
+and incomplete evidence. Synthetic native results exercised both pilot-only
+and four-session comparisons, excluding preflights and warmups.
+
+The retained `build/m52/smoke` report replayed exactly. The sandbox blocked
+Xvfb display access on the first attempt in `build/m52/sessions-smoke-01`.
+That interrupted report remains intact. Outside the sandbox, all 16 isolated
+attempts in `build/m52/sessions-smoke-02` completed and replayed exactly on
+Qt 6.8.0 and 6.12.0 with software OpenGL and hardware Vulkan.
+
+All 23 qualification tests and five shared desktop tests passed.
+`task check` passed 99 tests. Storage, whitespace and Ruff lint and format
+checks passed. Native pacing remains unverified. The next step is a
+separately authorized Qt 6.12.0 OpenGL pilot.
+
 ### Retained native evidence
 
 Revalidated 100 completed measurements, excluding preflights, warmups

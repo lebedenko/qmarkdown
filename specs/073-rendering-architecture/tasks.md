@@ -7,6 +7,12 @@ documentation and retained distributions. Step 3 covers the harness, validation
 tests and two-SDK smoke checks. Steps 4–5 require idle authorization. Step 6
 records evidence and the decision.
 
+The owner separately approved independent sessions on 2026-12-21.
+Extend step 3 with pair selection, progress, replay and offline comparison.
+Test schedule equivalence, invalid input, interruptions and evidence rejection.
+Replay retained smoke and repeat isolated checks before step 4.
+Each idle window requires separate authorization.
+
 ## M5.1 approval — 2026-12-21
 
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).

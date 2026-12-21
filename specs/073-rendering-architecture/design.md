@@ -6,6 +6,11 @@ The owner approved the [frame pacing diagnostic](m5.2.md). Cross reader and
 rectangle content with swap and animation scheduling. Match monotonic frame
 phases and verify commits in separate traces.
 
+The owner separately approved independent sessions on 2026-12-21.
+Filter the existing rotation by pair. Store the pair and attempt count,
+reconstruct the schedule on replay and compare measured runs individually.
+Each idle window requires separate authorization.
+
 ## M5.1 approval — 2026-12-21
 
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).

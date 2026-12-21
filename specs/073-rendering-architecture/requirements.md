@@ -5,6 +5,11 @@
 The owner approved the [frame pacing diagnostic](m5.2.md). Compare pacing per
 run, retain M5.1 thresholds and attribute interruptions.
 
+The owner separately approved independent sessions on 2026-12-21.
+Allow one 32-attempt native session per Qt/API pair. Require fresh evidence,
+exact offline replay and explicit selection of complete sessions for comparison.
+Each idle window requires separate authorization.
+
 ## M5.1 approval — 2026-12-21
 
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).

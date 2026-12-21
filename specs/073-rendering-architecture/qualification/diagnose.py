@@ -4,6 +4,7 @@ import argparse
 import json
 import resource
 import signal
+import time
 from pathlib import Path
 
 from acceptance import (
@@ -23,11 +24,17 @@ from run import PAIRS, attempt, compatible, interrupt
 
 OUTPUT = ROOT / "build/m52"
 PILOT = ("6.12.0", "opengl")
+CONFIGS = {"-".join(p): p for p in sorted(PAIRS, key=lambda p: p != PILOT)}
 MODES = "ABCD"
 
 
-def schedule(native):
-    for v, api in [PILOT] + [pair for pair in PAIRS if pair != PILOT]:
+def configurations(native, pair):
+    check(pair is None or (native and pair in CONFIGS), "invalid native pair")
+    return CONFIGS if pair is None else {pair: CONFIGS[pair]}
+
+
+def schedule(native, pair=None):
+    for v, api in configurations(native, pair).values():
         if native:
             for mode in MODES:
                 yield v, api, mode, "trace"
@@ -91,9 +98,13 @@ def analyze(path, native, v, api, mode, index):
     return result
 
 
-def collect(root, native, launch=False):
+def collect(root, native, launch=False, pair=None):
     result = {"native": native, "attempts": {}, "status": "running"}
+    jobs = list(schedule(native, pair))
+    if pair is not None:
+        result.update(pair=pair, expectedAttempts=len(jobs))
     devices = {}
+    started = time.monotonic()
 
     def save():
         tmp = root / "report.tmp"
@@ -101,13 +112,23 @@ def collect(root, native, launch=False):
         tmp.replace(root / "report.json")
 
     try:
-        for args in schedule(native):
+        for number, args in enumerate(jobs, 1):
             v, api, mode, index = args
             key = name(*args)
             path = root / key
             result["current"] = key
             if launch:
                 save()
+                elapsed = time.monotonic() - started
+                eta = (
+                    "pending"
+                    if number == 1
+                    else f"{elapsed * (len(jobs) - number + 1) / (number - 1):.0f}s"
+                )
+                print(
+                    f"{number}/{len(jobs)} {key} elapsed {elapsed:.0f}s remaining {eta}",
+                    flush=True,
+                )
                 attempt(root, v, api, 102400, index, native, index == "trace", mode)
             row = analyze(path, native, *args)
             result["attempts"][key] = row
@@ -132,19 +153,69 @@ def collect(root, native, launch=False):
     return result
 
 
+def replay(root):
+    saved = json.loads((root / "report.json").read_text())
+    check(type(saved["native"]) is bool, "invalid native flag")
+    result = collect(root, saved["native"], pair=saved.get("pair"))
+    check(result == saved, "report changed")
+    return result
+
+
+def compare(roots):
+    sessions = {}
+    devices = {}
+    for root in roots:
+        report = replay(root)
+        check(
+            report["native"] and report["status"] == "complete",
+            "expected complete native session",
+        )
+        attempts = report["attempts"]
+        for pair, (v, api) in configurations(True, report.get("pair")).items():
+            check(pair not in sessions, "duplicate configuration")
+            device = attempts[name(v, api, "A", "trace")]["device"]
+            check(devices.setdefault(api, device) == device, "incompatible devices")
+            sessions[pair] = attempts
+
+    check("-".join(PILOT) in sessions, "pilot required")
+    missing = [pair for pair in CONFIGS if pair not in sessions]
+    if missing:
+        print("Preliminary. Outstanding confirmations:", ", ".join(missing))
+    print("Mode  Runs 0–4 (verdict, % within 1.1 / 2 refresh periods)")
+    for pair, (v, api) in CONFIGS.items():
+        if pair not in sessions:
+            continue
+        print(pair, devices[api])
+        for mode in MODES:
+            runs = []
+            for i in range(5):
+                row = sessions[pair][name(v, api, mode, i)]
+                first, second = row["motion"]["compliance"]
+                runs.append(f"{row['status']} {first:.2%}/{second:.2%}")
+            print(mode, *runs, sep="  ")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name")
+    parser.add_argument("names", nargs="+")
+    parser.add_argument("--pair", choices=CONFIGS)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
+    group.add_argument("--compare", action="store_true")
     args = parser.parse_args()
-    if Path(args.name).name != args.name or args.name in ("", ".."):
-        parser.error("expected a directory name under build/m52")
-    root = OUTPUT / args.name
+    if args.pair and not args.authorized_idle_wayland:
+        parser.error("--pair requires --authorized-idle-wayland")
+    if any(Path(n).name != n or n in ("", "..") for n in args.names):
+        parser.error("expected directory names under build/m52")
+    if args.compare:
+        compare([OUTPUT / n for n in args.names])
+        return
+    if len(args.names) != 1:
+        parser.error("expected one session name")
+    root = OUTPUT / args.names[0]
     if args.replay:
-        saved = json.loads((root / "report.json").read_text())
-        check(collect(root, saved["native"]) == saved, "report changed")
+        replay(root)
         return
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     signal.signal(signal.SIGTERM, interrupt)
@@ -159,7 +230,7 @@ def main():
             "Release SDK",
         )
     root.mkdir(parents=True)
-    collect(root, native, True)
+    collect(root, native, True, args.pair)
 
 
 if __name__ == "__main__":
