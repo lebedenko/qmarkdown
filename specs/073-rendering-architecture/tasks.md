@@ -2,7 +2,11 @@
 
 ## M5.7 approval — 2026-12-21
 
-The owner approved [sections 1–4](m5.7.md) only. Analyze both retained sessions (§1), implement and validate the four policies and correlation reports (§2–3), then test replay, SDK compatibility and isolated traversal and record results (§4). Section 5 requires separate native authorization. M5.1 remains failed.
+The owner initially approved [sections 1–4](m5.7.md). Analyze both retained sessions (§1), implement and validate the four policies and correlation reports (§2–3), then test replay, SDK compatibility and isolated traversal and record results (§4).
+
+The owner separately authorized one native [section 5](m5.7.md) session, offline analysis and documentation on 2026-12-21. Run the scheduled capture once, then on completion replay twice, compare two offline analyses byte for byte and record per-process findings and the M5.8 recommendation.
+
+[Native results](verification.md#m57-native-alignment-phases--2026-12-21) — Completed all 52 processes once, replayed twice and compared identical analyses. Recorded all 40 measurements and the M5.8 recommendation. M5.1 remains failed.
 
 ## M5.6 approval — 2026-12-21
 

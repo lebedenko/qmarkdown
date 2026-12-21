@@ -2,7 +2,11 @@
 
 ## M5.7 approval — 2026-12-21
 
-The owner approved [sections 1–4](m5.7.md) only. Use a separate Release copy with independent tick-based switches, bounded event and matrix traces, and offline joins by render serial and monotonic time (§2–3). Section 5 requires separate native authorization. M5.1 remains failed.
+The owner initially approved [sections 1–4](m5.7.md). Use a separate Release copy with independent tick-based switches, bounded event and matrix traces, and offline joins by render serial and monotonic time (§2–3).
+
+The owner separately authorized one native [section 5](m5.7.md) session, offline analysis and documentation on 2026-12-21. Reuse the validated Qt 6.12.0 Release executable at `a43ee7c` for the balanced 52-process schedule. Preserve interrupted evidence and do not retry or change settings.
+
+[Native results](verification.md#m57-native-alignment-phases--2026-12-21) — The measured first-swap transition supports investigating first-motion invalidation. D2 also switched late with all alignment requests suppressed. Preserve alignment correctness when investigating either path. M5.1 remains failed.
 
 ## M5.6 approval — 2026-12-21
 

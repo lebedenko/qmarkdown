@@ -1,10 +1,193 @@
 # Actual verification
 
+## M5.7 native alignment phases — 2026-12-21
+
+**M5.1 remains failed.** Keep the production alignment update. Investigate
+first-motion invalidation and the first swap transition in M5.8, alongside
+late transitions, retained-node correctness and presentation latency.
+
+### Session and integrity
+
+The owner separately authorized [section 5](m5.7.md) once. The existing
+instrumented build at `a43ee7c` completed `alignment-phase-01` in 484.3 s
+(16:56:59–17:05:03 local), without rebuild, interruption or retry. Qt 6.12.0
+Release, Wayland Vulkan A, NVIDIA GeForce RTX 4080 Laptop GPU, focused eDP-1,
+2560 × 1600, 125%, 240.001 Hz. Each fresh process used 100 KiB, 480 × 640,
+720 logical px/s, 2 s warmup and 5 s measurement.
+
+All four protocol preflights, eight warmups and 40 measurements exited
+cleanly in the specified order. Both replays reproduced the saved report,
+including traversal (60 forward and 60 reverse steps), motion boundaries,
+variant, bounded events, generation and publication tracking, matrix
+observations and authoritative frame joins. All 52,439 measured frames had
+presentation feedback. Zero missing, discarded, fallback, overflow or stalls
+over 100 ms. All 99,278 renders had sync observations. Every one of 74,115
+ticks had exactly one assignment. Executed/suppressed decisions across all
+13 processes per variant were A 16,534/0, B 21,256/13, C 13/15,622 and
+D 0/20,677. Two independent analyses compared byte for byte equal.
+Ignored storage holds the capture under `build/m52/alignment-phase-01`
+and both reports under `build/m57/native-analysis-{1,2}.json`.
+
+### Main measurements
+
+| Policy | Uninterrupted (U) | Persistent (P) | Mixed (M) | Pacing passes |
+| --- | ---: | ---: | ---: | ---: |
+| M5.6 control | 4 | 6 | 0 | 3 |
+| M5.6 treatment | 10 | 0 | 0 | 2 |
+| A control | 6 | 4 | 0 | 1 |
+| B skipfirst | 9 | 0 | 1 | 4 |
+| C firstonly | 4 | 5 | 1 | 0 |
+| D suppress | 9 | 0 | 1 | 5 |
+
+A and D reproduced the M5.6 distinction in persistent alternation. D2
+limits the earlier observation of complete elimination. Ten runs per
+policy cannot establish a change in incidence between sessions.
+
+Run suffixes are zero-based measurement rounds. First is the zero-based
+render serial of tick one. For ticks 1–10 add 0…9 times two for P and
+times one for U and M. Each delta of two includes one intervening render.
+AS counts short armed swaps and IL long intervening swaps (short means
+below half a refresh). Stale counts cover tick one, remaining warmup,
+measurement and tail. Max is physical pixels. Compliance requires ≥95%
+within 1.1 periods and ≥99% within two, with zero stalls over 100 ms.
+Miss and streak count over-two intervals and their longest run. Spacing
+and latency are median submission spacing and submission-to-presentation
+time in ms, each shown as within-two/over-two.
+
+| Run | Mode | Ticks | First | AS | IL | Stale | Max | 1.1 % | Two % | Miss | Streak | Spacing | Latency | Pacing |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| A0 | P | 835 | 253 | 1 | 834 | 0/0/0/0 | 0.0000 | 0.000 | 53.794 | 274 | 5 | 8.346/8.335 | 11.654/11.700 | FAIL |
+| A1 | P | 830 | 253 | 2 | 824 | 0/0/0/0 | 0.0000 | 0.000 | 50.850 | 289 | 4 | 8.326/8.350 | 11.677/11.707 | FAIL |
+| A2 | U | 1656 | 253 | 1656 | 0 | 0/0/0/0 | 0.0000 | 97.957 | 99.319 | 8 | 1 | 4.173/4.344 | 7.623/11.634 | PASS |
+| A3 | U | 1644 | 253 | 1644 | 0 | 0/0/0/0 | 0.0000 | 96.991 | 98.452 | 18 | 1 | 4.176/4.292 | 7.538/11.609 | FAIL |
+| A4 | P | 828 | 254 | 1 | 820 | 0/0/0/0 | 0.0000 | 0.000 | 52.048 | 281 | 4 | 8.356/8.343 | 11.639/11.682 | FAIL |
+| A5 | P | 832 | 257 | 2 | 830 | 0/0/0/0 | 0.0000 | 0.000 | 50.847 | 290 | 5 | 8.329/8.349 | 11.725/11.707 | FAIL |
+| A6 | U | 1639 | 253 | 1639 | 0 | 0/0/0/0 | 0.0000 | 96.546 | 98.446 | 18 | 1 | 4.170/4.342 | 7.576/11.611 | FAIL |
+| A7 | U | 1643 | 254 | 1643 | 0 | 0/0/0/0 | 0.0000 | 96.819 | 98.796 | 14 | 1 | 4.170/4.230 | 7.637/11.745 | FAIL |
+| A8 | U | 1646 | 253 | 1646 | 0 | 0/0/0/0 | 0.0000 | 97.082 | 98.884 | 13 | 1 | 4.164/4.278 | 7.568/11.705 | FAIL |
+| A9 | U | 1636 | 253 | 1636 | 0 | 0/0/0/0 | 0.0000 | 96.190 | 97.662 | 27 | 1 | 4.164/4.273 | 7.589/11.653 | FAIL |
+| B0 | M | 1478 | 254 | 1294 | 184 | 1/0/0/0 | 0.0002 | 80.361 | 90.982 | 90 | 4 | 4.198/8.326 | 7.619/11.697 | FAIL |
+| B1 | U | 1647 | 253 | 1647 | 0 | 1/0/0/0 | 0.0001 | 97.256 | 98.542 | 17 | 1 | 4.166/4.304 | 7.576/11.635 | FAIL |
+| B2 | U | 1658 | 253 | 1658 | 0 | 1/0/0/0 | 0.0002 | 98.131 | 99.150 | 10 | 1 | 4.167/4.367 | 7.610/11.494 | PASS |
+| B3 | U | 1636 | 253 | 1636 | 0 | 1/0/0/0 | 0.0002 | 96.190 | 98.528 | 17 | 1 | 4.180/4.340 | 7.581/11.555 | FAIL |
+| B4 | U | 1652 | 253 | 1652 | 0 | 1/0/0/0 | 0.0002 | 97.694 | 99.146 | 10 | 1 | 4.170/4.313 | 7.632/11.764 | PASS |
+| B5 | U | 1635 | 253 | 1635 | 0 | 1/0/0/0 | 0.0002 | 96.101 | 97.747 | 26 | 1 | 4.181/4.208 | 7.642/11.753 | FAIL |
+| B6 | U | 1664 | 253 | 1664 | 0 | 1/0/0/0 | 0.0002 | 98.648 | 99.239 | 9 | 1 | 4.165/4.169 | 7.646/11.865 | PASS |
+| B7 | U | 1653 | 253 | 1653 | 0 | 1/0/0/0 | 0.0002 | 97.696 | 98.720 | 15 | 1 | 4.178/4.132 | 7.603/11.720 | FAIL |
+| B8 | U | 1654 | 254 | 1654 | 0 | 1/0/0/0 | 0.0002 | 97.869 | 99.147 | 10 | 1 | 4.169/4.242 | 7.617/11.682 | PASS |
+| B9 | U | 1646 | 253 | 1646 | 0 | 1/0/0/0 | 0.0002 | 97.253 | 98.884 | 13 | 1 | 4.167/4.222 | 7.655/11.801 | FAIL |
+| C0 | U | 1645 | 256 | 1645 | 0 | 0/0/0/0 | 0.0000 | 96.993 | 98.969 | 12 | 1 | 4.164/4.265 | 7.568/11.627 | FAIL |
+| C1 | P | 827 | 253 | 3 | 825 | 0/238/586/1 | 0.9096 | 0.000 | 53.333 | 273 | 4 | 8.374/8.328 | 11.644/11.655 | FAIL |
+| C2 | P | 838 | 253 | 3 | 837 | 0/238/597/1 | 0.9420 | 0.000 | 54.698 | 270 | 4 | 8.373/8.317 | 11.682/11.722 | FAIL |
+| C3 | P | 836 | 253 | 2 | 835 | 0/238/596/0 | 0.9689 | 0.000 | 53.109 | 279 | 4 | 8.356/8.347 | 11.660/11.662 | FAIL |
+| C4 | U | 1659 | 253 | 1659 | 0 | 0/0/0/0 | 0.0000 | 98.217 | 98.896 | 13 | 1 | 4.173/4.152 | 7.556/11.585 | FAIL |
+| C5 | P | 837 | 253 | 2 | 836 | 0/238/596/1 | 0.9403 | 0.000 | 54.622 | 270 | 3 | 8.356/8.321 | 11.645/11.657 | FAIL |
+| C6 | M | 1561 | 253 | 1467 | 94 | 0/0/93/0 | 0.7789 | 89.269 | 94.635 | 58 | 3 | 4.177/8.270 | 7.588/11.657 | FAIL |
+| C7 | U | 1640 | 253 | 1640 | 0 | 0/0/0/0 | 0.0000 | 96.549 | 98.274 | 20 | 1 | 4.168/4.249 | 7.609/11.623 | FAIL |
+| C8 | P | 833 | 253 | 2 | 830 | 0/238/593/0 | 0.9408 | 0.000 | 52.365 | 282 | 7 | 8.328/8.345 | 11.714/11.736 | FAIL |
+| C9 | U | 1656 | 253 | 1656 | 0 | 0/0/0/0 | 0.0000 | 98.043 | 98.809 | 14 | 1 | 4.167/4.353 | 7.625/11.770 | FAIL |
+| D0 | U | 1669 | 256 | 1669 | 0 | 1/0/0/0 | 0.0001 | 99.074 | 99.747 | 3 | 1 | 4.172/4.353 | 7.593/11.659 | PASS |
+| D1 | U | 1655 | 253 | 1655 | 0 | 1/0/0/0 | 0.0002 | 97.871 | 99.063 | 11 | 1 | 4.163/4.196 | 7.599/11.738 | PASS |
+| D2 | M | 1555 | 253 | 1464 | 91 | 1/0/90/0 | 0.8905 | 89.116 | 95.256 | 51 | 2 | 4.180/8.331 | 7.618/11.460 | FAIL |
+| D3 | U | 1653 | 253 | 1653 | 0 | 1/0/0/0 | 0.0006 | 97.782 | 98.976 | 12 | 1 | 4.168/4.294 | 7.591/11.674 | FAIL |
+| D4 | U | 1645 | 253 | 1645 | 0 | 1/0/0/0 | 0.0001 | 96.993 | 98.797 | 14 | 1 | 4.181/4.280 | 7.626/11.691 | FAIL |
+| D5 | U | 1669 | 253 | 1669 | 0 | 1/0/0/0 | 0.0002 | 99.074 | 99.327 | 8 | 1 | 4.170/4.120 | 7.620/11.751 | PASS |
+| D6 | U | 1641 | 254 | 1641 | 0 | 1/0/0/0 | 0.0002 | 96.638 | 98.621 | 16 | 1 | 4.171/4.261 | 7.588/11.738 | FAIL |
+| D7 | U | 1667 | 253 | 1667 | 0 | 1/0/0/0 | 0.0002 | 98.904 | 99.578 | 5 | 1 | 4.161/4.165 | 7.660/11.809 | PASS |
+| D8 | U | 1670 | 253 | 1670 | 0 | 1/0/0/0 | 0.0002 | 99.159 | 99.495 | 6 | 1 | 4.164/4.169 | 7.580/11.584 | PASS |
+| D9 | U | 1640 | 253 | 1640 | 0 | 1/0/0/0 | 0.0001 | 96.721 | 98.447 | 18 | 1 | 4.171/4.247 | 7.646/11.817 | FAIL |
+
+### Cadence and alignment
+
+Every tick-one swap was short. In all nine P runs the next render was
+unarmed with a long swap, then tick two had a long swap. Across P, 7,478
+of 7,496 armed and 7,471 of 7,487 intervening swaps were long. All 46,218
+U swaps were short. P and U kept their respective deltas throughout
+warmup, measurement and any tail gaps.
+
+All 20 A/C first decisions raised pending, including 11 without immediate
+alternation. B/D left it clear. In U, all 24,694 recurring executed
+decisions left it clear. In P, 3,317 of 3,321 raised it. C maintained
+alternation even with recurring requests suppressed. The first request
+is a plausible trigger, insufficient on its own to predict the outcome.
+Pending observations cannot identify Qt's internal scheduling decision.
+
+Each M run switched once during measurement. After B0 tick 1,294, C6 tick
+1,467 and D2 tick 1,464 the remaining 184, 94 and 91 gaps respectively
+had delta two. None reverted or recurred. Each first intervening render
+recorded publication raising pending and swapped for 3.57, 3.31 and
+2.90 ms respectively. All 369 intervening swaps were long. The last 369
+armed swaps across these runs were long as well. D2 demonstrates that
+late onset can occur without either alignment request. Investigate
+publication and delivery order at these transitions separately.
+
+All motion publication requests preceded delivery. Median times from
+publication to delivery/sync were U 3.295/3.440, P 3.218/3.419 and M
+3.285/3.438 ms. At every measured tick the requested generation was one
+ahead of published and painted publication matched current publication.
+U had two publication requests on each interval-ending frame, P zero
+on those armed frames. Across intervening and armed frames, median
+publication-to-sync times for within/over-two intervals were U 3.445/3.514,
+P 3.426/3.414 and M 3.434/3.489 ms. Both setter and publication raised
+pending on different U misses (160 and 217 respectively).
+
+Every offset mismatch coincided with a retained revision lag. All lasted
+one sync and recovered. No startup mismatches or unresolved cases.
+B and D each retained the initial offset on all ten first ticks. C's
+recurring mismatches occurred in the five P runs and after C6 switched.
+D2 added 90 measurement mismatches. Suppression risks near-pixel errors
+even though initial offsets alone were small.
+
+| Policy | Absent/retained/painted | Stale / all syncs | Max logical/physical px | Recovery ms p50/p95/p99/max |
+| --- | --- | --- | --- | --- |
+| A | 94/1,204/17,758 | 0/19,056 | 0/0 | — |
+| B | 95/1,210/17,744 | 10/19,049 | 0.000192/0.000240 | 4.098/4.287/4.287/4.287 |
+| C | 91/5,459/13,585 | 4,254/19,135 | 0.775140/0.968925 | 4.166/4.520/5.906/8.678 |
+| D | 92/1,300/17,707 | 100/19,099 | 0.712414/0.890518 | 4.149/4.888/8.283/8.396 |
+
+### Presentation deadlines
+
+All 40 timestamp grids were 1,000 ns. Sequence counts below separate
+actual skipped refreshes from threshold sensitivity. Delta two skips
+one refresh even when the interval falls just below 8,333,298 ns.
+
+| Mode | Delta 1 within | Delta 2 within/over | Delta 2 signed range ns | Delta 3/4 over |
+| --- | ---: | ---: | --- | ---: |
+| U | 31,940 | 434/366 | −2,298…+2,702 | 11/0 |
+| P | 0 | 2,812/2,364 | −7,298…+9,702 | 143/1 |
+| M | 2,725 | 230/182 | −2,298…+2,702 | 17/0 |
+
+Nearest-rank p50/p95/p99/max in ms, pooled by process cadence and
+two-period outcome. Phase columns give medians in µs from the previous
+swap through GUI wakeup, advancement, explicit update, update-to-sync
+wait, synchronization and rendering.
+
+| Mode | Outcome | Submission spacing | Latency | Swap/wake/advance/update/wait/sync/render |
+| --- | --- | --- | --- | --- |
+| U | Within | 4.170/4.888/8.234/12.855 | 7.606/8.008/11.522/12.388 | 211/183/6.5/0.7/3622/24/85 |
+| U | Over | 4.263/4.673/6.693/7.145 | 11.698/12.080/15.879/16.297 | 218/249/6.6/0.7/3668/25/90 |
+| P | Within | 8.347/9.071/12.655/17.158 | 11.670/12.060/12.278/14.336 | 3983/197/12.2/0.8/4014/10/90 |
+| P | Over | 8.339/9.011/12.552/12.937 | 11.693/15.540/16.054/19.982 | 3970/198/12.3/0.8/4013/10/89 |
+| M | Within | 4.183/8.259/8.608/12.702 | 7.609/11.533/11.884/15.381 | 221/201/6.6/0.7/3658/24/86 |
+| M | Over | 8.320/10.320/12.706/12.909 | 11.646/15.691/16.014/16.075 | 3934/219/13.3/0.8/3990/14/93 |
+
+All U processes cleared 1.1-period compliance, yet 18 failed two-period
+compliance. No U measurement had stale alignment. Across U misses,
+median latency from two presented frames before through two after was
+7.585, 7.606, 11.698, 7.708 and 7.504 ms where available. Median
+submission spacing before/at/after was 4.155/4.263/8.165 ms. The larger
+spacing followed the miss, with a 7.316 ms median update-to-sync wait.
+The latency jump warrants investigation even at uninterrupted cadence.
+P misses had similar spacing to neighboring intervals (8.340/8.339/8.357
+ms). Stale endpoints occurred on both within/over intervals in P
+(1,589/1,374) and M (96/87). Neither stale alignment nor a single slow
+GUI phase explains all misses. The offline reports preserve individual
+phase distributions, revisions, offsets and neighboring frame serials.
+
 ## M5.7 first-motion and recurring alignment isolation — 2026-12-21
 
 The owner approved [sections 1–4](m5.7.md). **M5.1 remains failed.**
-No native launch took place. Section 5 and the name
-`build/m52/alignment-phase-01` remain reserved for separate approval.
+At completion of sections 1–4 the native launch was still pending.
 
 ### Retained presentation evidence
 
