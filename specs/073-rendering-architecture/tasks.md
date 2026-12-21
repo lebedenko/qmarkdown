@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.16 isolated timing stability — 2026-12-22
+
+The owner approved [M5.16](m5.16.md) for private tooling, replay, read-only snapshots and 32 isolated processes only. Test schedule, attribution, thresholds and evidence integrity. Require five exact historical detections before capture. Replay twice, verify historical hashes and run local checks. Record outcomes in [verification](verification.md).
+
 ## M5.15 query overhead and drift — 2026-12-22
 
 The owner approved [M5.15](m5.15.md) for disposable diagnostics, read-only telemetry, 32 isolated processes and offline analysis only. Verify instrumentation, schedule, telemetry and decision guards. Supervise both sessions, replay historical and new evidence, compare checksums and record [results](verification.md#m515-query-overhead-and-drift--2026-12-22).

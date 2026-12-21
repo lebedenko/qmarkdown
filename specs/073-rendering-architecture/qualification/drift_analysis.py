@@ -160,7 +160,8 @@ def describe(rows):
 
 
 def halves(rows):
-    a, b = [list(map(observations, part)) for part in (rows[:8], rows[8:])]
+    mid = len(rows) // 2
+    a, b = [list(map(observations, part)) for part in (rows[:mid], rows[mid:])]
     result = {}
     for k in set.union(*(set(v) for v in a + b)):
         samples = [[v[k] for v in part if v.get(k) is not None] for part in (a, b)]
@@ -208,12 +209,9 @@ def add_startup(row, path):
     row["startupNs"] = drift.startup(t, raw)
 
 
-def replay():
-    rows, idle = drift.run(False)
+def summarize(rows):
     sessions = [rows[:16], rows[16:]]
-    result = {
-        "history": history(),
-        "idleNs": idle,
+    return {
         "blocks": BLOCKS,
         "rows": rows,
         "comparisons": {pair: compare(rows, *pair) for pair in PAIRS},
@@ -225,6 +223,11 @@ def replay():
             for m in "OBSF"
         },
     }
+
+
+def replay():
+    rows, idle = drift.run(False)
+    result = dict(summarize(rows), history=history(), idleNs=idle)
     (drift.BASE / "analysis.json").write_text(
         json.dumps(result, sort_keys=True, allow_nan=False) + "\n"
     )

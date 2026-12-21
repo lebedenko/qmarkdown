@@ -118,16 +118,23 @@ def gap_stats(gaps):
     }
 
 
-def windows(raw, durations):
+def windows(raw, durations, *, quarters=False):
     s = raw["startup"]
     renders = s["renders"]
     ticks = [(i, f) for i, f in enumerate(renders) if f["tick"]]
     compositions = []
     publication.reconstruct(raw, "every", checkpoint=True, compositions=compositions)
     output = {}
-    for key in ("startup", "warmup", "measurement", "settlement"):
-        indices = [i for i, f in enumerate(renders) if phase(s, f) == key]
-        armed = [f for i, f in ticks if phase(s, f) == key]
+    keys = ("startup", "warmup", "measurement", "settlement")
+
+    def bucket(f):
+        if quarters:
+            return (f["submissionNs"] - s["motionNs"] - s["warmupNs"]) // 250_000_000
+        return phase(s, f)
+
+    for key in range(4) if quarters else keys:
+        indices = [i for i, f in enumerate(renders) if bucket(f) == key]
+        armed = [f for i, f in ticks if bucket(f) == key]
         gaps = [
             {
                 "tick": a["tick"],
@@ -135,17 +142,15 @@ def windows(raw, durations):
                 "spacing": b["submissionNs"] - a["submissionNs"],
             }
             for (i, a), (j, b) in pairwise(ticks)
-            if phase(s, b) == key
+            if bucket(b) == key
         ]
         times = {
             "spacing": [g["spacing"] for g in gaps],
-            "publication": [
-                d for i, d, _ in compositions if phase(s, renders[i]) == key
-            ],
+            "publication": [d for i, d, _ in compositions if bucket(renders[i]) == key],
             "eligible": [
                 d
                 for i, d, eligible in compositions
-                if eligible and phase(s, renders[i]) == key
+                if eligible and bucket(renders[i]) == key
             ],
         }
         if durations:
@@ -167,6 +172,14 @@ def windows(raw, durations):
             samples={k: len(v) for k, v in times.items()},
             ns={k: ranks(v) for k, v in times.items() if v},
         )
+        if quarters:
+            output[key]["runs"] = cadence(gaps)["runs"]
+    if quarters:
+        check(
+            sum(w["frames"] for w in output.values()) == len(raw["frames"]),
+            "quarter attribution",
+        )
+        return list(output.values())
     check(output["measurement"]["frames"] == len(raw["frames"]), "window attribution")
     return output
 

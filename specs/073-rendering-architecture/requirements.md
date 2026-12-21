@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.16 isolated timing stability — 2026-12-22
+
+The owner approved [M5.16](m5.16.md) for private tooling, replay, read-only snapshots and 32 isolated processes only. Test whether eight-launch sessions stabilize isolated C measurements across all four probe modes. Keep M5.1 failed and all acceptance criteria unchanged.
+
 ## M5.15 query overhead and drift — 2026-12-22
 
 The owner approved [M5.15](m5.15.md) for disposable diagnostics, read-only telemetry, 32 isolated processes and offline analysis only. Separate external commands, setup and calibration, and timestamp recording under unchanged C conditions. Assess environmental drift and repeatability without changing M5.1 acceptance.

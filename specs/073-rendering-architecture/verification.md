@@ -1,5 +1,147 @@
 # Actual verification
 
+## M5.16 isolated timing stability — 2026-12-22
+
+**Retain C. M5.1 remains failed.** Short sessions did not prevent late
+slowdowns. Investigate execution conditions and power-state transitions
+under separate approval before pursuing native timing or probe changes.
+All 32 [approved launches](m5.16.md) completed once with clean logs
+and valid correctness and calibration evidence. No native work.
+
+### Stability
+
+The gaps between eight-launch sessions measured 120.000108225,
+120.000066341 and 120.000138573 seconds. Frame medians spanned 6 frames
+or 5.15% of the overall median of 116.5. Rate medians spanned 6.50 extras
+per 100 gaps. Both exceeded the stability limits. No session lost 5%
+of median frames between blocks. Only session 3 added at least five
+extras per 100 gaps. The drift check passed.
+
+Four processes slowed down (3.7 B, 3.8 O, 4.7 F, 4.8 S). All four
+ended in P5 and all 28 others ended in P0. Two of 30 starting in P0
+and both starting in P5 slowed down. In M5.15 the corresponding counts
+were 5/5 post-P5, 0/27 post-P0, 3/4 pre-P5 and 2/28 pre-P0. Historical
+preflight found exactly 1.15 and 2.13–2.16. Only global launches 31
+and 32 repeated the pattern. Keep post-P5 as an observational indicator.
+Snapshots cannot locate a transition within motion or establish cause.
+The change from five to four cases cannot be attributed to idle placement.
+
+Session columns give medians and second minus first block changes.
+Mode columns give minimum / median / maximum frames. Keep the 147-frame
+O result in session 3 along with all other observations.
+
+| Session | Frames | Rate | Block Δ frames % | Block Δ rate | O | B | S | F |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 114.5 | 47.58 | -0.43 | 3.62 | 112 / 115.5 / 119 | 111 / 113.5 / 116 | 115 / 117 / 119 | 110 / 112 / 114 |
+| 2 | 113.5 | 48.02 | 3.17 | -4.78 | 114 / 118 / 122 | 107 / 110 / 113 | 111 / 116 / 121 | 107 / 111 / 115 |
+| 3 | 119.5 | 42.68 | -2.07 | 5.03 | 110 / 128.5 / 147 | 117 / 117 / 117 | 120 / 121.5 / 123 | 119 / 119.5 / 120 |
+| 4 | 118.0 | 41.53 | -2.12 | 4.39 | 118 / 121 / 124 | 118 / 120 / 122 | 107 / 109 / 111 | 109 / 114 / 119 |
+
+### Probe effects
+
+Pairs are left minus right. Triples show the two balanced replicates and
+combined medians. Rate is extras per 100 gaps. Order splits show left
+first / right first. Omission ranges cover all eight block omissions.
+
+| Pair | Frames % | Rate | Render µs | Order % | Omission range % |
+| --- | --- | --- | --- | --- | --- |
+| BO | -6.43 / -0.81 / -3.88 | +6.80 / +3.97 / +5.57 | +9.30 / +8.98 / +9.28 | +1.79 / -7.05 | -6.14 / -1.61 |
+| FB | -0.45 / +1.28 / +0.42 | +3.72 / -2.24 / -0.82 | -0.20 / -1.84 / -0.82 | +1.74 / -1.31 | +0.00 / +0.85 |
+| FO | -5.94 / -5.62 / -5.94 | +11.01 / +10.75 / +11.01 | +9.29 / +8.83 / +9.22 | -5.94 / -3.36 | -6.14 / -5.74 |
+| FS | -4.22 / +0.93 / -0.43 | +6.97 / -1.18 / +0.13 | -0.19 / -0.41 / -0.26 | -0.69 / -0.43 | -0.87 / +0.00 |
+| SB | +3.17 / -1.68 / +0.85 | -1.78 / -0.27 / -1.78 | 0.00 / -0.91 / -0.42 | +3.85 / -3.40 | -0.86 / +2.56 |
+| SO | +1.34 / -9.82 / -2.97 | -1.52 / +17.44 / +4.66 | +8.74 / +9.24 / +9.16 | +4.41 / -11.36 | -5.93 / +0.00 |
+
+None met the seven-of-eight cadence rule. F versus O lost frames and
+added extras in only five blocks despite both replicate medians crossing
+both margins and consistently negative frame medians under omission.
+B versus O reversed frame direction by order. No opposite replicate
+medians both reached the diagnostic margins. Boundary CPU cost repeated
+in all eight blocks (B versus O +5.71 to +17.43 µs). Setup and recording
+showed no consistent added render CPU cost. Equivalence remains unproven.
+
+### Launch comparisons
+
+Current and M5.15 observations at matching global positions are separate.
+Quarter values run earliest to latest. Swap is median submission to swap.
+P columns give current GPU performance state numbers.
+
+| Launch | Frames | Rate | Quarter frames | Quarter swap ms | P pre/post | M5.15 launch | Frames | Rate | Quarter frames | Quarter swap ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1.1 O | 119 | 42.86 | 28 30 30 31 | 4.92 4.91 4.90 4.96 | 0/0 | 1.1 | 121 | 42.15 | 31 30 29 31 | 4.94 4.95 4.92 4.94 |
+| 1.2 B | 111 | 47.75 | 26 28 28 29 | 4.93 4.99 4.91 4.94 | 0/0 | 1.2 | 115 | 48.7 | 24 28 31 32 | 5.13 4.95 4.92 4.91 |
+| 1.3 F | 110 | 58.18 | 28 28 27 27 | 4.99 4.96 5.04 4.98 | 0/0 | 1.3 | 124 | 37.9 | 28 33 33 30 | 4.97 4.94 4.91 4.91 |
+| 1.4 S | 119 | 41.18 | 29 30 30 30 | 4.89 4.93 4.89 4.86 | 0/0 | 1.4 | 114 | 46.49 | 28 28 28 30 | 4.92 4.98 5.01 4.93 |
+| 1.5 B | 116 | 47.41 | 28 28 28 32 | 4.97 4.93 4.98 4.97 | 0/0 | 1.5 | 124 | 35.48 | 32 30 32 30 | 4.87 4.96 4.90 4.95 |
+| 1.6 S | 115 | 50.43 | 29 30 29 27 | 4.95 4.91 4.95 4.99 | 0/0 | 1.6 | 119 | 44.54 | 28 31 30 30 | 5.01 4.90 4.95 4.92 |
+| 1.7 O | 112 | 51.79 | 26 29 30 27 | 5.02 4.96 4.93 4.94 | 0/0 | 1.7 | 122 | 39.34 | 31 28 32 31 | 4.95 4.94 4.94 4.96 |
+| 1.8 F | 114 | 47.37 | 31 28 28 27 | 4.94 4.93 4.98 4.91 | 0/0 | 1.8 | 123 | 39.02 | 30 34 31 28 | 4.89 4.89 4.91 4.95 |
+| 2.1 S | 121 | 43.8 | 29 29 34 29 | 5.02 4.97 4.95 4.98 | 0/0 | 1.9 | 112 | 53.57 | 28 27 30 27 | 4.92 5.00 4.94 4.93 |
+| 2.2 F | 107 | 63.55 | 24 24 29 30 | 5.08 5.03 5.00 4.95 | 0/0 | 1.10 | 118 | 44.92 | 26 31 29 32 | 4.99 4.83 4.90 4.84 |
+| 2.3 B | 107 | 56.07 | 27 26 28 26 | 4.95 5.03 4.97 4.98 | 0/0 | 1.11 | 124 | 34.68 | 31 32 31 30 | 4.92 4.92 4.86 4.89 |
+| 2.4 O | 114 | 47.37 | 28 29 29 28 | 4.99 4.96 4.98 4.85 | 0/0 | 1.12 | 125 | 36.0 | 33 31 29 32 | 4.90 4.89 4.93 4.92 |
+| 2.5 F | 115 | 45.22 | 28 32 28 27 | 4.96 4.92 5.01 4.97 | 0/0 | 1.13 | 121 | 39.67 | 32 29 30 30 | 4.93 4.92 4.96 4.95 |
+| 2.6 O | 122 | 38.52 | 30 31 31 30 | 4.97 4.92 4.90 4.87 | 0/0 | 1.14 | 124 | 37.1 | 32 31 31 30 | 4.94 4.90 4.97 4.96 |
+| 2.7 S | 111 | 52.25 | 26 28 28 29 | 5.06 4.95 5.00 4.99 | 0/0 | 1.15 | 111 | 52.25 | 31 30 28 22 | 4.95 4.87 4.97 5.40 |
+| 2.8 B | 113 | 48.67 | 29 28 28 28 | 4.94 4.96 4.94 4.99 | 0/0 | 1.16 | 115 | 47.83 | 31 27 28 29 | 4.85 5.00 4.88 4.91 |
+| 3.1 F | 119 | 43.7 | 33 31 27 28 | 4.90 4.88 4.96 4.98 | 0/0 | 2.1 | 116 | 47.41 | 31 28 30 27 | 4.84 4.93 4.94 4.98 |
+| 3.2 O | 147 | 11.56 | 37 36 38 36 | 4.88 4.87 4.88 4.88 | 0/0 | 2.2 | 118 | 42.37 | 30 31 27 30 | 4.94 4.93 4.99 4.96 |
+| 3.3 S | 123 | 35.77 | 30 31 30 32 | 4.91 4.87 4.89 4.86 | 0/0 | 2.3 | 123 | 38.21 | 30 30 33 30 | 4.96 4.96 4.93 4.94 |
+| 3.4 B | 117 | 45.3 | 28 33 27 29 | 4.96 4.88 4.90 4.96 | 0/0 | 2.4 | 115 | 46.96 | 29 29 27 30 | 4.92 4.95 4.93 4.90 |
+| 3.5 S | 120 | 38.33 | 29 30 31 30 | 4.97 4.95 4.80 4.82 | 0/0 | 2.5 | 123 | 37.4 | 31 31 30 31 | 4.87 4.84 4.96 4.93 |
+| 3.6 F | 120 | 41.67 | 30 29 30 31 | 4.87 4.91 4.87 4.80 | 0/0 | 2.6 | 122 | 40.16 | 27 31 32 32 | 4.95 4.89 4.87 4.84 |
+| 3.7 B | 117 | 47.86 | 33 33 29 22 | 4.93 4.83 4.93 5.37 | 0/5 | 2.7 | 118 | 45.76 | 27 28 30 33 | 4.96 4.98 4.92 4.85 |
+| 3.8 O | 110 | 50.91 | 30 30 29 21 | 4.97 4.92 4.93 5.30 | 5/5 | 2.8 | 113 | 51.33 | 28 26 30 29 | 4.97 5.00 4.98 4.93 |
+| 4.1 B | 118 | 42.37 | 29 29 31 29 | 4.93 4.93 4.91 4.94 | 0/0 | 2.9 | 119 | 45.38 | 29 28 33 29 | 4.93 4.99 4.95 5.00 |
+| 4.2 S | 111 | 51.35 | 29 26 27 29 | 4.93 4.99 4.95 4.90 | 0/0 | 2.10 | 122 | 40.16 | 31 29 33 29 | 4.93 4.90 4.83 4.93 |
+| 4.3 O | 118 | 40.68 | 29 28 30 31 | 4.97 4.92 4.92 4.90 | 0/0 | 2.11 | 117 | 46.15 | 31 27 28 31 | 4.93 4.97 5.00 4.95 |
+| 4.4 F | 119 | 39.5 | 30 29 30 30 | 4.89 4.81 4.90 4.92 | 0/0 | 2.12 | 122 | 39.34 | 31 32 29 30 | 4.97 4.90 4.92 4.90 |
+| 4.5 O | 124 | 31.45 | 31 33 32 28 | 4.90 4.88 4.88 4.91 | 0/0 | 2.13 | 100 | 70.0 | 26 28 25 21 | 4.99 4.96 5.07 5.45 |
+| 4.6 B | 122 | 37.7 | 30 31 29 32 | 4.89 4.85 4.92 4.94 | 0/0 | 2.14 | 102 | 64.71 | 28 26 27 21 | 4.97 4.99 4.98 5.42 |
+| 4.7 F | 109 | 54.13 | 27 31 30 21 | 4.94 4.94 5.00 5.38 | 0/5 | 2.15 | 110 | 57.27 | 30 29 29 22 | 4.89 4.97 4.96 5.36 |
+| 4.8 S | 107 | 59.81 | 26 32 27 22 | 4.97 4.90 5.10 5.31 | 5/5 | 2.16 | 108 | 55.56 | 29 31 27 21 | 4.91 4.92 5.00 5.38 |
+
+### Timing and environment
+
+First composition ranged from 28.92 to 44.47 ms and swap from 33.99 to
+49.53 ms. Forward and reverse traversals took 974–1004 and 964–1000 ms.
+Measurement began at 2237–2283 ms. Process median publication latency
+ranged from 0.91 to 6.06 ms. No stale frames, preparations, paints or
+uploads occurred during resident scrolling. CPU, GPU and prepared
+residency stayed at 21,300,480, 17,040,384 and 97,362 bytes.
+
+S and F setup took 46.70–56.30 µs and calibration took 63.16–87.48 µs.
+Selected deviations ranged from 1536 to 2176 ns with signed drift from
+−11,085 to −9439 ns. F process median GPU durations were 10.30–10.69 µs.
+
+Across snapshots graphics clocks ranged from 345 to 1665 MHz, memory
+from 405 to 9001 MHz, temperature from 44.11 to 54.91 °C and utilization
+from 0 to 6%. Retained the suspicious 593.21 W pre-launch reading at
+the start of every session. Post-launch power ranged from 23.68 to
+30.95 W. Pre-launch one-minute load was 0.53–2.02, CPU busy 2.54–5.86%
+and CPU some-pressure total changes 6800–13330 µs. Across 32 processes
+frame Spearman correlations were −0.837 with median swap latency,
++0.411 with post graphics clock, +0.106 with post temperature and
++0.293 with CPU busy. No clock adjustment or normalization.
+
+### Evidence and checks
+
+Retained 19 MiB locally under ignored `build/m516/`. The manifest covers
+all 32 launches, 64 snapshots and three measured intervals. Both offline
+replays produced byte-identical analysis. The M5.13 report, M5.14 analysis
+and M5.15 manifest and analysis retained their [recorded SHA-256 values](#m515-query-overhead-and-drift--2026-12-22).
+Reused the M5.15 Qt 6.12.0 Release viewer and experiment v2 in place on
+RTX 4080 Laptop GPU `GPU-dd28c665-ec8d-dd59-bf73-730dcee441a6`.
+
+- Viewer `a515fd2528c7aacd1e1a2392c60e808ad3eb3619f3a72d0f4736a53bf9aa1a33`
+- M5.11 module `57d0f1ad18439c01407c314bc9123c40a5134a40b7ae59bd5875ea457f8a91e1`
+- Qt Core `26341368e3f2017ab9e33a3faa8806ae87fd59f2f8491f4c5aa7e8c1053b8a05`
+- Manifest `62aaca2b494c3123493d981ecbe3853fe14dc33d80fdb1b9e6ca0fe059db47bd`
+- Analysis `1e547cc63362e5d2c95ea6ca1b3975b43f00fa0590216c128629b93aeeea8c62`
+
+Passed 145 qualification and five desktop Python tests, Ruff lint and
+format checks, documentation, storage, whitespace and `task check`.
+
 ## M5.15 query overhead and drift — 2026-12-22
 
 **Retain C. M5.1 remains failed.** All 32 [approved launches](m5.15.md)

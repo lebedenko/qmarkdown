@@ -207,30 +207,51 @@ def save(path, value):
         f.write(json.dumps(value, sort_keys=True) + "\n")
 
 
-def run(capture):
-    root = BASE / "isolated"
+def run(capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None):
+    root = (base or BASE) / "isolated"
+    intervals = []
+    boundaries = []
     if capture:
         root.mkdir()
     viewer = o.digest(VIEWER)
     uuid = None
+    if pins:
+        check(
+            viewer == pins["viewer"] and cd.BINARIES == pins["binaries"], "binary pins"
+        )
+        uuid = pins["uuid"]
+
+    def verify():
+        cd.build()
+        check(o.digest(VIEWER) == viewer, "viewer changed")
+        if pins:
+            module = f"{gpu.VERSION}/src/QMarkdown/libQMarkdown.so"
+            check(
+                o.digest(BASE / module) == pins["binaries"]["m511/" + module], "module"
+            )
+
     previous = 0
     rows = []
     hashes = {}
-    for n, blocks in enumerate(SESSIONS, 1):
+    for n, blocks in enumerate(sessions, 1):
         folder = root / str(n)
         if capture:
             folder.mkdir()
-        if n == 2:
+        if n > 1:
+            idle = root / (f"idle-{n - 1}.json" if pins else "idle.json")
             if capture:
                 start = time.monotonic_ns()
                 time.sleep(IDLE / 1e9)
-                save(root / "idle.json", [start, time.monotonic_ns()])
-            start, end = json.loads((root / "idle.json").read_text())
+                save(idle, [start, time.monotonic_ns()])
+            start, end = json.loads(idle.read_text())
             check(previous <= start and end - start >= IDLE, "session interval")
             previous = end
+            intervals.append([start, end])
+            hashes[idle.name] = o.digest(idle)
+        launches = []
+        first = len(rows)
         for i, mode in enumerate("".join(blocks), 1):
-            cd.build()
-            check(o.digest(VIEWER) == viewer, "viewer changed")
+            verify()
             path = folder / f"{i:02}-{mode}.jsonl"
             before = path.with_suffix(".pre.json")
             after = path.with_suffix(".post.json")
@@ -257,17 +278,30 @@ def run(capture):
             post = json.loads(after.read_text())
             check(post["uuid"] == uuid, "changed GPU")
             previous = post["start"] + gpu.uint(post["duration"])
-            cd.build()
-            check(o.digest(VIEWER) == viewer, "viewer changed")
+            verify()
             row = validate(path, mode, pre, post)
+            if inspect:
+                inspect(row, path)
+            launches.append(str(path.relative_to(root)))
             rows.append(row)
             for file in (before, path, after):
                 hashes[str(file.relative_to(root))] = o.digest(file)
             print(n, path.name, row["windows"]["measurement"]["frames"], flush=True)
-    hashes["idle.json"] = o.digest(root / "idle.json")
+        if pins:
+            boundaries.append(
+                {
+                    "start": rows[first]["pre"]["start"],
+                    "end": previous,
+                    "launches": launches,
+                }
+            )
     check(
-        {str(p.relative_to(root)) for p in root.glob("*/*.json*")}
-        == set(hashes) - {"idle.json"},
+        {
+            str(p.relative_to(root))
+            for p in root.rglob("*.json*")
+            if p != root / "manifest.json"
+        }
+        == set(hashes),
         "unexpected evidence",
     )
     manifest = {
@@ -276,12 +310,14 @@ def run(capture):
         "uuid": uuid,
         "hashes": hashes,
     }
+    if pins:
+        manifest.update(sessions=boundaries, intervals=intervals)
     file = root / "manifest.json"
     if capture:
         save(file, manifest)
     else:
         check(json.loads(file.read_text()) == manifest, "altered evidence")
-    return rows, end - start
+    return rows, intervals if pins else end - start
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.16 isolated timing stability — 2026-12-22
+
+The owner approved [M5.16](m5.16.md) for private tooling, replay, read-only snapshots and 32 isolated processes only. Reuse the M5.15 binaries, workload, order and validation. Freeze quarter thresholds before capture, split each balanced replicate in two and measure three fixed idle intervals. Compare stability separately from probe effects.
+
 ## M5.15 query overhead and drift — 2026-12-22
 
 The owner approved [M5.15](m5.15.md) for disposable diagnostics, read-only telemetry, 32 isolated processes and offline analysis only. Use one disposable viewer, private experiment v2, two balanced sessions and parent snapshots. Match within blocks and evaluate session, order and omission sensitivity independently of CPU timing.
