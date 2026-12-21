@@ -12,3 +12,4 @@ target_include_directories(viewer PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CU
     ${CMAKE_CURRENT_BINARY_DIR}/../../source/src/QMarkdown)
 target_link_libraries(viewer PRIVATE Qt6::Quick Qt6::GuiPrivate wayland-client
     ${CMAKE_CURRENT_BINARY_DIR}/../src/QMarkdown/libQMarkdown.so)
+set_target_properties(viewer PROPERTIES AUTOMOC ON)

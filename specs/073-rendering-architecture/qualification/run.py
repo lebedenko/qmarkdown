@@ -43,18 +43,22 @@ def display(root):
         )
     }
     if saved.exists():
-        check(json.loads(saved.read_text()) == info, "display changed")
+        baseline = json.loads(saved.read_text())
+        changed = [key for key in info if baseline.get(key) != info[key]]
+        check(not changed, "display changed: " + ", ".join(changed))
     else:
         saved.write_text(json.dumps(info))
     reference_screen(root)
 
 
-def attempt(root, v, api, size=0, index=0, native=False, trace=False):
+def attempt(root, v, api, size=0, index=0, native=False, trace=False, mode=None):
     if native:
         display(root)
     dest = BASE / v
     sdk = ROOT / f"build/qt-{v}"
     path = root / (f"{v}-layout" if not size else f"{v}-{api}-{size}-{index}")
+    if mode:
+        path = root / f"{v}-{api}-{mode}-{index}"
     path.mkdir()
     env = dict(
         os.environ,
@@ -70,6 +74,8 @@ def attempt(root, v, api, size=0, index=0, native=False, trace=False):
         env["WAYLAND_DEBUG"] = "client"
     if size:
         command = [dest / "driver/viewer", str(size)]
+        if mode:
+            command = [dest / "pacing-driver/viewer", str(size), mode]
         if not native:
             command = ["xvfb-run", "-a", *command]
     else:

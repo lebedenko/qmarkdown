@@ -1,0 +1,139 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import diagnose
+from pacing import timing
+
+
+class Pacing(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.frames = []
+        for i in range(3):
+            start = 2000000000 + i * 8000000
+            self.frames.append(
+                {
+                    "serial": i,
+                    "tick": i + 5,
+                    "advanceNs": start,
+                    "requestNs": start + 1,
+                    "syncStartNs": start + 2,
+                    "syncEndNs": start + 3,
+                    "renderStartNs": start + 4,
+                    "submissionNs": start + 5,
+                    "swapNs": start + 9,
+                    "sequence": i * 2,
+                    "presentation": "presented",
+                    "presentedNs": start + 100,
+                    "refreshNs": 4166650,
+                }
+            )
+
+    def test_phase_order_and_association(self):
+        report = timing(self.frames, "A")
+        self.assertEqual(report["sequenceDeltas"], {"2": 2})
+        self.assertEqual(report["renderEndToSwap"]["50"], 4)
+        self.assertEqual(report["swapToNextRenderEnd"]["95"], 7999996)
+        for key, value in (
+            ("sequence", 5),
+            ("serial", 0),
+            ("tick", 5),
+            ("requestNs", 1),
+            ("syncEndNs", 2008000005),
+            ("swapNs", 0),
+            ("submissionNs", True),
+            ("renderStartNs", None),
+        ):
+            bad = [self.frames[0], dict(self.frames[1], **{key: value}), self.frames[2]]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                timing(bad, "A")
+        self.frames[-1]["tick"] += 1
+        self.assertEqual(timing(self.frames, "D")["coalescedTicks"], 1)
+        with self.assertRaisesRegex(ValueError, "swap trigger"):
+            timing(self.frames, "A")
+
+    def test_rotation(self):
+        jobs = list(diagnose.schedule(True))
+        self.assertEqual(len(set(jobs)), 128)
+        self.assertEqual(jobs[0], ("6.12.0", "opengl", "A", "trace"))
+        for i in range(0, 128, 32):
+            self.assertEqual([j[3] for j in jobs[i : i + 4]], ["trace"] * 4)
+            self.assertEqual([j[2] for j in jobs[i + 12 : i + 32 : 4]], list("ABCDA"))
+            for mode in "ABCD":
+                self.assertEqual(
+                    [j[3] for j in jobs[i : i + 32] if j[2] == mode],
+                    ["trace", "-2", "-1", "0", "1", "2", "3", "4"],
+                )
+
+    def test_interruption(self):
+        (self.root / "exit.json").write_text('{"status":"exit","code":75}')
+        for reason in (
+            "activeChanged",
+            "widthChanged",
+            "heightChanged",
+            "screenChanged",
+            "geometryChanged",
+            "refreshRateChanged",
+            "effectiveDevicePixelRatio",
+        ):
+            (self.root / "stderr").write_text(
+                "noise\ndesktop interrupted: " + reason + "\n"
+            )
+            with self.assertRaisesRegex(ValueError, reason):
+                diagnose.clean(self.root)
+
+    @patch.object(diagnose, "reference_screen", return_value="eDP-1")
+    @patch.object(diagnose, "identity", return_value="hardware")
+    def test_missing_and_malformed(self, *_):
+        (self.root / "exit.json").write_text('{"status":"clean","code":0}')
+        (self.root / "stderr").write_text("")
+        meta = {"mode": "C", "device": "GPU", "screen": "eDP-1"}
+        t = {"compositionNs": 1, "swapNs": 2, "reverse": {"elapsedNs": 5}}
+        r = {
+            "originNs": 1,
+            "motionOffsetNs": 9,
+            "monotonic": True,
+            "requests": [1, 2, 3, 4],
+            "first": {
+                "presentation": "presented",
+                "presentedNs": 4,
+                "refreshNs": 0,
+                "sequence": 0,
+            },
+            "sustained": {"elapsedNs": 7000000010},
+            "frames": self.frames,
+        }
+        self.frames[1]["presentation"] = "missing"
+        path = self.root / "stdout"
+        path.write_text("\n".join(map(json.dumps, (meta, t, r))))
+        args = self.root, True, "6.12.0", "opengl", "C", "0"
+        self.assertEqual(diagnose.analyze(*args)["status"], "INCOMPLETE")
+        path.write_text("{}\n{}\n{")
+        with self.assertRaises(ValueError):
+            diagnose.analyze(*args)
+
+    @patch.object(diagnose, "attempt")
+    @patch.object(
+        diagnose, "analyze", return_value={"status": "SMOKE", "device": "GPU"}
+    )
+    def test_replay(self, analyze, attempt):
+        diagnose.collect(self.root, False, True)
+        saved = json.loads((self.root / "report.json").read_text())
+        self.assertEqual(diagnose.collect(self.root, False), saved)
+        self.assertEqual(attempt.call_count, 16)
+        analyze.return_value = {"status": "INCOMPLETE", "device": "GPU"}
+        with self.assertRaisesRegex(ValueError, "missing feedback"):
+            diagnose.collect(self.root, True, True)
+        self.assertEqual(attempt.call_count, 17)
+        self.assertEqual(
+            diagnose.collect(self.root, True),
+            json.loads((self.root / "report.json").read_text()),
+        )
+        self.assertEqual(
+            json.loads((self.root / "report.json").read_text())["status"], "interrupted"
+        )

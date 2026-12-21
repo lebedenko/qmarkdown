@@ -1,5 +1,11 @@
 # Evaluation design
 
+## M5.2 approval — 2026-12-21
+
+The owner approved the [frame pacing diagnostic](m5.2.md). Cross reader and
+rectangle content with swap and animation scheduling. Match monotonic frame
+phases and verify commits in separate traces.
+
 ## M5.1 approval — 2026-12-21
 
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).

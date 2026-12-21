@@ -1,5 +1,12 @@
 # Mapped tasks
 
+## M5.2 approval — 2026-12-21
+
+The owner approved the [frame pacing diagnostic](m5.2.md). Steps 1–2 cover
+documentation and retained distributions. Step 3 covers the harness, validation
+tests and two-SDK smoke checks. Steps 4–5 require idle authorization. Step 6
+records evidence and the decision.
+
 ## M5.1 approval — 2026-12-21
 
 The owner approved the [absolute qualification requirements, design and tasks](m5.1.md).

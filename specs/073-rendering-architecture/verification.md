@@ -1,5 +1,79 @@
 # Actual verification
 
+## M5.2 frame pacing diagnosis — 2026-12-21
+
+**Partial. M5.1 remains failed.** The owner kept native execution pending.
+No new Wayland preflight, pilot or confirmation was run. The
+[diagnostic procedure](m5.2.md) describes the remaining comparison.
+
+### Retained native evidence
+
+Revalidated 100 completed measurements, excluding preflights, warmups
+and the interrupted launch. All four existing protocol traces reproduced
+their original attachment and commit counts. The original isolated report
+also reproduced. Per-run p50, p95, p99, maxima and sequence histograms
+are in ignored `build/m52/retained.json`. Repeating the analysis produced
+byte-identical JSON. Original reports were read only.
+
+For Qt 6.12.0 OpenGL at 100 KiB, times below are p50 / p95 milliseconds.
+Render end is the afterRendering signal. The last column counts sequence
+steps of one, two and three refreshes respectively.
+
+| Run | Frames | Render end to swap | Swap to next render end | Sequence counts |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 600 | 3.952 / 4.208 | 4.379 / 4.643 | 0 / 599 / 0 |
+| 1 | 600 | 3.959 / 4.236 | 4.365 / 4.629 | 0 / 599 / 0 |
+| 2 | 600 | 3.959 / 4.245 | 4.365 / 4.671 | 0 / 599 / 0 |
+| 3 | 1064 | 0.263 / 0.334 | 3.926 / 8.223 | 950 / 90 / 23 |
+| 4 | 600 | 3.944 / 4.226 | 4.378 / 4.688 | 0 / 599 / 0 |
+| 5 | 600 | 3.909 / 4.187 | 4.417 / 4.711 | 0 / 599 / 0 |
+| 6 | 600 | 3.916 / 4.213 | 4.420 / 4.718 | 0 / 599 / 0 |
+| 7 | 600 | 3.959 / 4.213 | 4.379 / 4.634 | 0 / 599 / 0 |
+| 8 | 600 | 3.962 / 4.230 | 4.360 / 4.664 | 0 / 599 / 0 |
+| 9 | 600 | 3.918 / 4.182 | 4.407 / 4.705 | 0 / 599 / 0 |
+
+Across all 100 runs, median swap to next render end ranged from
+3.926 to 4.439 ms, close to one 4.167 ms refresh period. Median render
+end to swap ranged from 0.217 to 3.983 ms. Nine runs above lost exactly
+one refresh per interval. Timestamp rounding cannot explain those misses.
+The slow pattern splits the interval across both sides of swap. M5.1
+cannot separate GUI scheduling, synchronization, rendering and backend
+waiting inside those spans. Run 3 shows that a shorter swap phase alone
+does not ensure compliance.
+
+### Isolated verification
+
+Separate Release drivers built with Qt 6.12.0 and 6.8.0. The sandbox
+blocked Xvfb startup. An authorized isolated probe outside it exposed a
+final animated frame with no swap when a timer ended measurement. The
+driver now waits for a completed swap at the boundary. All 16 fresh
+Xvfb attempts in `build/m52/smoke` passed and the report replayed exactly.
+OpenGL used software and Vulkan used hardware. Measured frame counts
+during the one-second smoke window follow.
+
+| Qt | API | A | B | C | D |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 6.12.0 | OpenGL | 163 | 159 | 63 | 62 |
+| 6.8.0 | OpenGL | 160 | 152 | 62 | 62 |
+| 6.8.0 | Vulkan | 160 | 92 | 63 | 62 |
+| 6.12.0 | Vulkan | 157 | 96 | 63 | 62 |
+
+Every reader reverse traversal recorded zero preparations, paints and
+uploads. No measured tick gaps occurred. These results validate frame
+collection under Xvfb. They cannot establish native presentation pacing.
+
+All 18 qualification tests and five shared desktop tests passed.
+`task check` passed 99 tests. Storage, whitespace and Ruff checks on
+the new Python files passed. The ignored diagnostic evidence and two
+driver builds occupy about 4.5 MiB combined.
+
+**Decision.** Defer a corrective change until the native comparison.
+If both animated modes consistently recover single-refresh presentation,
+propose replacing only the qualification motion loop with FrameAnimation
+and repeat M5.1 under separate approval. Otherwise follow the control
+and configuration comparisons in the approved plan. No renderer change
+is justified by the retained split alone.
+
 ## M5.1 native follow-up — 2026-12-21
 
 **FAIL.** The owner separately authorized the idle desktop session. Ten

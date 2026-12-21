@@ -1,13 +1,13 @@
 #include "layoutfixture.h"
 #include "private/documentsurface.h"
 #include "private/layoutscheduler.h"
-#include <cstdlib>
 #include <QFontInfo>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QTextStream>
+#include <cstdlib>
 #ifdef Q_OS_UNIX
 #include <sys/resource.h>
 #endif
@@ -21,6 +21,12 @@
 #include <rhi/qrhi.h>
 #include "observer.h"
 using namespace QMarkdownPrivate;
+
+class AnimationTick : public QObject {
+    Q_OBJECT
+  signals:
+    void advance();
+};
 
 static void report(QJsonObject row) {
     QTextStream(stdout) << QJsonDocument(row).toJson(QJsonDocument::Compact) << Qt::endl;
@@ -59,9 +65,16 @@ int main(int argc, char **argv) {
     if (QFontInfo(body).family() != body.family() || QFontInfo(code).family() != code.family())
         return 2;
     app.setFont(body);
+    const auto mode = app.arguments().value(2);
+    if (!mode.isEmpty() && (mode.size() != 1 || !QStringLiteral("ABCD").contains(mode)))
+        return 2;
+    const bool control = mode == "B" || mode == "C";
+    const bool animated = mode == "C" || mode == "D";
     QQmlEngine engine;
     QQmlComponent component(&engine);
-    component.setData("import QMarkdown\nMarkdownReader { width:480; height:640 }", QUrl());
+    component.setData(control ? "import QtQuick\nRectangle { width: 48; height: 64; color: 'blue' }"
+                              : "import QMarkdown\nMarkdownReader { width:480; height:640 }",
+                      QUrl());
     if (!component.isReady())
         qFatal("%s", qPrintable(component.errorString()));
     QQuickWindow window;
@@ -72,10 +85,12 @@ int main(int argc, char **argv) {
     std::unique_ptr<QQuickItem> reader(qobject_cast<QQuickItem *>(component.create()));
     reader->setParentItem(window.contentItem());
     auto surface = reader->findChild<DocumentSurface *>();
-    auto state = surface->coordinator();
-    state->style()->setBodyFont(body);
-    state->style()->setInlineCodeFont(code);
-    state->style()->setCodeBlockFont(code);
+    auto state = control ? nullptr : surface->coordinator();
+    if (state) {
+        state->style()->setBodyFont(body);
+        state->style()->setInlineCodeFont(code);
+        state->style()->setCodeBlockFont(code);
+    }
     QRhiDriverInfo device;
     auto init = QObject::connect(
         &window, &QQuickWindow::sceneGraphInitialized, &window,
@@ -107,6 +122,7 @@ int main(int argc, char **argv) {
     auto api = window.rendererInterface()->graphicsApi();
     report(
         {{"qt", qVersion()},
+         {"mode", mode},
          {"api", api == QSGRendererInterface::Vulkan   ? "vulkan"
                  : api == QSGRendererInterface::OpenGL ? "opengl"
                                                        : "other"},
@@ -126,28 +142,30 @@ int main(int argc, char **argv) {
          {"hash", QString(QCryptographicHash::hash(source.toUtf8(), QCryptographicHash::Sha256).toHex())}});
     QObject::disconnect(init);
     ::Presentation observer;
-    auto proxyId = [](auto *proxy) {
-        return qint64(wl_proxy_get_id(reinterpret_cast<wl_proxy *>(proxy)));
-    };
+    auto proxyId = [](auto *proxy) { return qint64(wl_proxy_get_id(reinterpret_cast<wl_proxy *>(proxy))); };
     QJsonArray requests;
     if (native) {
         observer.init(window);
-        if (!observer.surface || !observer.object || !observer.clockKnown || observer.clock != CLOCK_MONOTONIC ||
-            !window.isActive())
+        if (!observer.surface || !observer.object || !observer.clockKnown ||
+            observer.clock != CLOCK_MONOTONIC)
             return 3;
-        auto interrupted = [] {
-            qWarning("desktop interrupted");
+        auto interrupted = [](const char *reason) {
+            qWarning("desktop interrupted: %s", reason);
             std::_Exit(75);
         };
-        QObject::connect(&window, &QWindow::screenChanged, &app, interrupted);
-        QObject::connect(&window, &QWindow::widthChanged, &app, interrupted);
-        QObject::connect(&window, &QWindow::heightChanged, &app, interrupted);
-        QObject::connect(window.screen(), &QScreen::geometryChanged, &app, interrupted);
-        QObject::connect(window.screen(), &QScreen::refreshRateChanged, &app, interrupted);
-        QObject::connect(&window, &QWindow::activeChanged, &app, [&window, interrupted] {
+        auto focus = [&window, interrupted] {
             if (!window.isActive())
-                interrupted();
-        });
+                interrupted("activeChanged (focus loss)");
+        };
+        focus();
+        QObject::connect(&window, &QWindow::activeChanged, &app, focus);
+        QObject::connect(&window, &QWindow::screenChanged, &app, [=] { interrupted("screenChanged"); });
+        QObject::connect(&window, &QWindow::widthChanged, &app, [=] { interrupted("widthChanged"); });
+        QObject::connect(&window, &QWindow::heightChanged, &app, [=] { interrupted("heightChanged"); });
+        QObject::connect(window.screen(), &QScreen::geometryChanged, &app,
+                         [=] { interrupted("geometryChanged"); });
+        QObject::connect(window.screen(), &QScreen::refreshRateChanged, &app,
+                         [=] { interrupted("refreshRateChanged"); });
     }
     std::deque<Frame> frames;
     Frame initial;
@@ -158,31 +176,33 @@ int main(int argc, char **argv) {
     qint64 cpu = 0, gpu = 0, prepared = 0;
     int paints = 0, preparations = 0, evictions = 0;
     int prevPaint = 0, prevPrep = 0, prevEvict = 0;
-    QObject::connect(state->document(), &MarkdownDocument::publicationChanged, reader.get(), [&] {
-        if (!state->document()->publicationPending()) {
-            publication = timer.nsecsElapsed();
-            revision = state->document()->revision();
-        }
-    });
-    QObject::connect(surface, &DocumentSurface::statusChanged, reader.get(), [&] {
-        auto f = surface->snapshot();
-        if (!revision || !f || f->revision != revision)
-            return;
-        if (!layout && surface->exact())
-            layout = timer.nsecsElapsed();
-        if (last != f->generation) {
-            last = f->generation;
-            prevPaint = prevPrep = prevEvict = 0;
-        }
-        paints += f->paints - prevPaint;
-        preparations += f->preparations - prevPrep;
-        evictions += f->evictions - prevEvict;
-        prevPaint = f->paints;
-        prevPrep = f->preparations;
-        prevEvict = f->evictions;
-        cpu = qMax(cpu, f->resident);
-        prepared = qMax(prepared, f->prepared);
-    });
+    if (state) {
+        QObject::connect(state->document(), &MarkdownDocument::publicationChanged, reader.get(), [&] {
+            if (!state->document()->publicationPending()) {
+                publication = timer.nsecsElapsed();
+                revision = state->document()->revision();
+            }
+        });
+        QObject::connect(surface, &DocumentSurface::statusChanged, reader.get(), [&] {
+            auto f = surface->snapshot();
+            if (!revision || !f || f->revision != revision)
+                return;
+            if (!layout && surface->exact())
+                layout = timer.nsecsElapsed();
+            if (last != f->generation) {
+                last = f->generation;
+                prevPaint = prevPrep = prevEvict = 0;
+            }
+            paints += f->paints - prevPaint;
+            preparations += f->preparations - prevPrep;
+            evictions += f->evictions - prevEvict;
+            prevPaint = f->paints;
+            prevPrep = f->preparations;
+            prevEvict = f->evictions;
+            cpu = qMax(cpu, f->resident);
+            prepared = qMax(prepared, f->prepared);
+        });
+    }
     QEventLoop loop;
     QTimer deadline;
     deadline.setSingleShot(true);
@@ -197,14 +217,46 @@ int main(int argc, char **argv) {
     const qint64 end = native ? 7000000000LL : 1250000000LL;
     quint64 exact = 0;
     Frame *feedback = nullptr;
+    // The GUI thread is blocked during synchronization. Copy the latest
+    // advancement before it can race ahead of this frame's rendering.
+    struct Stamps {
+        qint64 advance = 0, request = 0, syncStart = 0, syncEnd = 0, renderStart = 0;
+        qint64 tick = 0;
+    } gui, frame;
+    std::deque<Stamps> stamps;
+    auto beforeSync = QObject::connect(
+        &window, &QQuickWindow::beforeSynchronizing, &window,
+        [&] {
+            if (tracking) {
+                frame = gui;
+                frame.syncStart = motion.nsecsElapsed();
+            }
+        },
+        Qt::DirectConnection);
+    auto beforeRender = QObject::connect(
+        &window, &QQuickWindow::beforeRendering, &window,
+        [&] {
+            if (tracking)
+                frame.renderStart = motion.nsecsElapsed();
+        },
+        Qt::DirectConnection);
     auto sync = QObject::connect(
         &window, &QQuickWindow::afterSynchronizing, &window,
         [&] {
+            if (tracking)
+                frame.syncEnd = motion.nsecsElapsed();
             armed = pending.exchange(false);
+            if (native && window.effectiveDevicePixelRatio() != 1.25) {
+                qWarning("desktop interrupted: effectiveDevicePixelRatio changed");
+                std::_Exit(75);
+            }
+            if (control) {
+                exact = 1;
+                first = !composition;
+                return;
+            }
             exact = 0;
             auto f = surface->snapshot();
-            if (native && window.effectiveDevicePixelRatio() != 1.25)
-                std::_Exit(75);
             if (!revision || !f)
                 return;
             if (!f->tiles.isEmpty() && (f->revision != revision ||
@@ -230,8 +282,11 @@ int main(int argc, char **argv) {
                 composition = ns;
                 generation = exact;
                 feedback = &initial;
-            } else if (armed && tracking && ns >= warmup && ns < end)
+            } else if (armed && tracking && ns >= warmup && ns < end) {
                 feedback = &frames.emplace_back();
+                if (!mode.isEmpty())
+                    stamps.push_back(frame);
+            }
             if (feedback) {
                 feedback->submission = ns;
                 if (native) {
@@ -241,6 +296,7 @@ int main(int argc, char **argv) {
             }
         },
         Qt::DirectConnection);
+    std::atomic<qint64> lastSwap = 0;
     auto swap = QObject::connect(
         &window, &QQuickWindow::frameSwapped, &window,
         [&] {
@@ -251,8 +307,14 @@ int main(int argc, char **argv) {
                 firstSwap = ns;
             if (exact)
                 swapped = exact;
-            if (armed)
-                QMetaObject::invokeMethod(&loop, "quit", Qt::QueuedConnection);
+            if (armed && tracking) {
+                lastSwap = ns;
+                if (!animated || ns >= end) {
+                    if (animated)
+                        tracking = false;
+                    QMetaObject::invokeMethod(&loop, "quit", Qt::QueuedConnection);
+                }
+            }
         },
         Qt::DirectConnection);
     auto wait = [&](auto ready) {
@@ -271,9 +333,12 @@ int main(int argc, char **argv) {
     timespec now{};
     clock_gettime(CLOCK_MONOTONIC, &now);
     timer.start();
-    state->setMarkdown(source);
+    if (control)
+        window.update();
+    else
+        state->setMarkdown(source);
     auto submitted = timer.nsecsElapsed();
-    wait(settled);
+    wait([&] { return control ? swapped.load() != 0 : settled(); });
     if (native) {
         QElapsedTimer response;
         response.start();
@@ -285,6 +350,8 @@ int main(int argc, char **argv) {
         }
     }
     auto snapshot = [&] {
+        if (control)
+            return QJsonObject{{"elapsedNs", timer.nsecsElapsed()}};
         return QJsonObject{{"paints", paints},
                            {"preparations", preparations},
                            {"evictions", evictions},
@@ -293,55 +360,106 @@ int main(int argc, char **argv) {
                            {"gpuEvictions", surface->gpuEvictions.load()},
                            {"elapsedNs", timer.nsecsElapsed()}};
     };
-    auto start = snapshot();
-    auto raster = surface->snapshot()->rasterNs;
-    auto travel = qMin(720., reader->property("contentHeight").toDouble() - 640.);
-    if (travel <= 0)
-        return 4;
-    auto traverse = [&](int from, int dir) {
-        for (int i = 1; i <= 60; i++) {
-            auto prior = surface->snapshot()->generation;
-            reader->setProperty("contentY", travel * (from + i * dir) / 60.);
-            wait([&] { return settled() && surface->snapshot()->generation > prior; });
-        }
-        return snapshot();
+    double travel = 720;
+    if (control) {
+        report({{"compositionNs", composition}, {"swapNs", firstSwap}, {"reverse", snapshot()}});
+    } else {
+        auto start = snapshot();
+        auto raster = surface->snapshot()->rasterNs;
+        travel = qMin(720., reader->property("contentHeight").toDouble() - 640.);
+        if (travel <= 0)
+            return 4;
+        auto traverse = [&](int from, int dir) {
+            for (int i = 1; i <= 60; i++) {
+                auto prior = surface->snapshot()->generation;
+                reader->setProperty("contentY", travel * (from + i * dir) / 60.);
+                wait([&] { return settled() && surface->snapshot()->generation > prior; });
+            }
+            return snapshot();
+        };
+        auto forward = traverse(0, 1);
+        auto reverse = traverse(60, -1);
+        report({{"submissionNs", submitted},
+                {"publicationNs", publication},
+                {"layoutNs", layout},
+                {"compositionNs", composition},
+                {"swapNs", firstSwap},
+                {"revision", qint64(revision)},
+                {"generation", qint64(generation)},
+                {"document", qint64(state->document()->revision())},
+                {"rasterNs", raster},
+                {"creationNs", surface->creationNs.load()},
+                {"initial", start},
+                {"forward", forward},
+                {"reverse", reverse}});
+    }
+    AnimationTick tick;
+    QQmlComponent animation(&engine);
+    if (animated) {
+        animation.setData("import QtQuick\nFrameAnimation { required property QtObject target; "
+                          "running: true; onTriggered: target.advance() }",
+                          QUrl());
+    }
+    auto advance = [&] {
+        gui.advance = motion.nsecsElapsed();
+        ++gui.tick;
+        auto pos = std::fmod(gui.advance * 720e-9, 2 * travel);
+        auto y = qMin(pos, 2 * travel - pos);
+        if (control)
+            reader->setPosition({0.6 * y, 0.8 * y});
+        else
+            reader->setProperty("contentY", y);
+        pending = true;
+        gui.request = motion.nsecsElapsed();
+        window.update();
     };
-    auto forward = traverse(0, 1);
-    auto reverse = traverse(60, -1);
-    report({{"submissionNs", submitted},
-            {"publicationNs", publication},
-            {"layoutNs", layout},
-            {"compositionNs", composition},
-            {"swapNs", firstSwap},
-            {"revision", qint64(revision)},
-            {"generation", qint64(generation)},
-            {"document", qint64(state->document()->revision())},
-            {"rasterNs", raster},
-            {"creationNs", surface->creationNs.load()},
-            {"initial", start},
-            {"forward", forward},
-            {"reverse", reverse}});
     const auto motionOffset = timer.nsecsElapsed();
     motion.start();
     tracking = true;
-    while (motion.nsecsElapsed() < end) {
-        auto pos = std::fmod(motion.nsecsElapsed() * 720e-9, 2 * travel);
-        reader->setProperty("contentY", qMin(pos, 2 * travel - pos));
-        pending = true;
+    if (animated) {
+        QObject::connect(&tick, &AnimationTick::advance, &app, advance);
+        std::unique_ptr<QObject> driver(
+            animation.createWithInitialProperties({{"target", QVariant::fromValue(&tick)}}));
+        if (!driver)
+            qFatal("%s", qPrintable(animation.errorString()));
+        // End on a completed swap so an in-flight measured frame is never truncated.
+        QTimer watchdog;
+        QObject::connect(&watchdog, &QTimer::timeout, &app, [&] {
+            auto ns = motion.nsecsElapsed();
+            if (ns - lastSwap > (native && ns >= warmup ? 100000000LL
+                                 : native               ? 2000000000LL
+                                                        : 15000000000LL))
+                qFatal("animation swap timeout");
+        });
+        watchdog.start(50);
         window.update();
-        deadline.start(native && motion.nsecsElapsed() >= warmup ? 100 : native ? 2000 : 15000);
         loop.exec();
-        deadline.stop();
+    } else {
+        while (motion.nsecsElapsed() < end) {
+            advance();
+            deadline.start(native && motion.nsecsElapsed() >= warmup ? 100 : native ? 2000 : 15000);
+            loop.exec();
+            deadline.stop();
+        }
     }
     tracking = false;
     if (native) {
         QTimer::singleShot(500, &loop, &QEventLoop::quit);
         loop.exec();
     }
-    for (auto c : {sync, render, swap})
+    for (auto c : {beforeSync, beforeRender, sync, render, swap})
         QObject::disconnect(c);
     QJsonArray rows;
     for (auto &f : frames) {
+        if (!mode.isEmpty()) {
+            const auto &stamp = stamps.at(rows.size());
+            f.row["tick"] = stamp.tick;
+            f.row["advanceNs"] = stamp.advance;
+            f.row["requestNs"] = stamp.request;
+            f.row["syncStartNs"] = stamp.syncStart;
+            f.row["syncEndNs"] = stamp.syncEnd;
+            f.row["renderStartNs"] = stamp.renderStart;
+        }
         f.row["serial"] = rows.size();
         f.row["submissionNs"] = f.submission;
         f.row["swapNs"] = f.swap;
@@ -368,3 +486,5 @@ int main(int argc, char **argv) {
             {"rssKiB", qint64(usage.ru_maxrss)}});
     return 0;
 }
+
+#include "viewer.moc"
