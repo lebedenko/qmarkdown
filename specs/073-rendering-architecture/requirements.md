@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.7 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.7.md) only. Distinguish initial and recurring alignment requests, check retained alignment at every sync and explain deadline sensitivity per process with unchanged acceptance limits (§1–3). Section 5 requires separate native authorization. M5.1 remains failed.
+
 ## M5.6 approval — 2026-12-21
 
 The owner approved [sections 1–4](m5.6.md) only. Isolate the motion alignment request and measure both scheduling and retained alignment. The owner separately approved [section 5](m5.6.md) for one alignment-01 session, offline analysis and documentation under unchanged thresholds. M5.1 remains failed.

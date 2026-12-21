@@ -87,7 +87,13 @@ int main(int argc, char **argv) {
 #endif
 #ifdef M56_ALIGNMENT
     const auto variant = app.arguments().value(3);
+#ifdef M57_PHASE
+    const bool skipFirst = variant == "--skipfirst" || variant == "--suppress";
+    const bool skipRecurring = variant == "--firstonly" || variant == "--suppress";
+    updates = variant == "--control" || skipFirst || skipRecurring;
+#else
     updates = variant == "--control" || variant == "--treatment";
+#endif
 #endif
     const bool capture = updates || app.arguments().value(3) == "--startup";
     if (app.arguments().size() > 3 && (!capture || mode != "A" || app.arguments().size() != 4))
@@ -464,6 +470,14 @@ int main(int argc, char **argv) {
                           QUrl());
     }
     auto advance = [&] {
+#ifdef M57_PHASE
+        if (trace) {
+            trace->motionTick = gui.tick + 1;
+            surface->suppressAlignment = gui.tick == 0 ? skipFirst : skipRecurring;
+            if (!gui.tick)
+                trace->mark("beginMotion", skipFirst);
+        }
+#endif
         gui.advance = motion.nsecsElapsed();
         ++gui.tick;
         auto pos = std::fmod(gui.advance * 720e-9, 2 * travel);
@@ -491,7 +505,7 @@ int main(int argc, char **argv) {
     motion.start();
     if (probe)
         probe->motion = probe->clock.durationTo(motion).count();
-#ifdef M56_ALIGNMENT
+#if defined(M56_ALIGNMENT) && !defined(M57_PHASE)
     if (trace) {
         surface->suppressAlignment = variant == "--treatment";
         trace->mark("beginMotion", surface->suppressAlignment);
@@ -528,6 +542,9 @@ int main(int argc, char **argv) {
     }
 #ifdef M56_ALIGNMENT
     if (trace) {
+#ifdef M57_PHASE
+        trace->motionTick = 0;
+#endif
         surface->suppressAlignment = false;
         trace->mark("endMotion");
     }

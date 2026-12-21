@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.7 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.7.md) only. Use a separate Release copy with independent tick-based switches, bounded event and matrix traces, and offline joins by render serial and monotonic time (§2–3). Section 5 requires separate native authorization. M5.1 remains failed.
+
 ## M5.6 approval — 2026-12-21
 
 [Sections 1–4](m5.6.md) authorize a shared diagnostic binary with a motion-only switch, bounded decision and matrix probes, and per-process analysis against updates-01. The separately approved section 5 uses the validated Release copy and balanced native pairs. Check control reproducibility before interpreting suppression.

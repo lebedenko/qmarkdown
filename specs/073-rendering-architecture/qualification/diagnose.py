@@ -20,10 +20,10 @@ from acceptance import (
     sample,
     verdict,
 )
-from alignment import describe, indicators, validate_alignment
+from alignment import POLICIES, describe, indicators, validate_alignment
 from pacing import correlations, timing
 from prepare_updates import BASE as UPDATE_BASE
-from run import ALIGN_BASE, PAIRS, attempt, compatible, interrupt
+from run import ALIGN_BASE, PAIRS, PHASE_BASE, attempt, compatible, interrupt
 from startup import capture, summary
 from updates import timeline, validate_trace
 
@@ -41,11 +41,29 @@ def configurations(native, pair):
     return CONFIGS if pair is None else {pair: CONFIGS[pair]}
 
 
-def schedule(native, pair=None, paired=False, startup=False, alignment=False):
-    check(not (startup and alignment), "conflicting schedules")
-    if startup or alignment:
+def schedule(
+    native, pair=None, paired=False, startup=False, alignment=False, phase=False
+):
+    check(sum((startup, alignment, phase)) <= 1, "conflicting schedules")
+    if startup or alignment or phase:
         check(pair == TARGET and not paired, "invalid startup schedule")
         indices = ["trace", "-2", "-1", *map(str, range(10))] if native else ["0"]
+        if phase:
+            orders = [
+                "ABCD",
+                "DCBA",
+                "BDAC",
+                *(["ABDC", "BCAD", "CDBA", "DACB"] * 2),
+                "ABCD",
+                "DCBA",
+            ]
+            variants = dict(zip("ABCD", POLICIES, strict=True))
+            for index, order in zip(
+                indices, orders if native else orders[:1], strict=True
+            ):
+                for letter in order:
+                    yield *CONFIGS[TARGET], "A", index + "-" + variants[letter]
+            return
         for i, index in enumerate(indices):
             if alignment:
                 variants = ("control", "treatment")
@@ -79,7 +97,16 @@ def clean(path):
 
 
 def analyze(
-    path, native, v, api, mode, index, startup=False, updates=False, variant=None
+    path,
+    native,
+    v,
+    api,
+    mode,
+    index,
+    startup=False,
+    updates=False,
+    variant=None,
+    phase=False,
 ):
     clean(path)
     if variant:
@@ -92,7 +119,13 @@ def analyze(
         api,
         102400,
         native,
-        ALIGN_BASE if variant else UPDATE_BASE if updates else BASE,
+        PHASE_BASE
+        if phase
+        else ALIGN_BASE
+        if variant
+        else UPDATE_BASE
+        if updates
+        else BASE,
     )
     result = {"device": meta["device"], "kind": kind, "status": "SMOKE"}
     if not native:
@@ -144,7 +177,7 @@ def analyze(
     if updates:
         result["updates"] = validate_trace(r, bool(variant))
     if variant:
-        result["alignment"] = validate_alignment(r, variant, meta["dpr"])
+        result["alignment"] = validate_alignment(r, variant, meta["dpr"], phase)
     return result
 
 
@@ -157,14 +190,18 @@ def collect(
     startup=False,
     updates=False,
     alignment=False,
+    phase=False,
 ):
-    check(sum((updates, startup, alignment)) <= 1, "conflicting schedules")
-    jobs = list(schedule(native, pair, paired, startup or updates, alignment))
-    updates = updates or alignment
+    check(sum((updates, startup, alignment, phase)) <= 1, "conflicting schedules")
+    jobs = list(schedule(native, pair, paired, startup or updates, alignment, phase))
+    updates = updates or alignment or phase
     options = {"updates": True} if updates else {}
     startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
-    if alignment:
+    if phase:
+        options["phase"] = True
+        result["schedule"] = "alignment-phase-v1"
+    elif alignment:
         result["schedule"] = "alignment-v1"
     elif startup:
         result["schedule"] = "updates-v1" if updates else "startup-v1"
@@ -183,7 +220,7 @@ def collect(
     try:
         for number, args in enumerate(jobs, 1):
             v, api, mode, index = args
-            if alignment:
+            if alignment or phase:
                 options["variant"] = index.rsplit("-", 1)[1]
             key = name(*args)
             path = root / key
@@ -244,10 +281,11 @@ def replay(root):
         pair=saved.get("pair"),
         paired=saved.get("schedule") == "paired-v1",
         startup=saved.get("schedule") == "startup-v1",
+        phase=saved.get("schedule") == "alignment-phase-v1",
         alignment=saved.get("schedule") == "alignment-v1",
         updates=saved.get("schedule") == "updates-v1",
     )
-    if saved.get("schedule") == "alignment-v1":
+    if saved.get("schedule") in ("alignment-v1", "alignment-phase-v1"):
         check(
             result["status"] == "complete"
             and {p.name for p in root.iterdir() if p.is_dir()}
@@ -268,7 +306,8 @@ def compare(roots):
             "expected complete native session",
         )
         check(
-            report.get("schedule") not in ("startup-v1", "updates-v1", "alignment-v1"),
+            report.get("schedule")
+            not in ("startup-v1", "updates-v1", "alignment-v1", "alignment-phase-v1"),
             "startup is mode A only",
         )
         attempts = report["attempts"]
@@ -302,7 +341,10 @@ def frame_analysis(root, phases=False):
         (report["native"] or phases) and report["status"] == "complete",
         "expected complete native session",
     )
-    check(report.get("schedule") != "alignment-v1", "use --alignment-analysis")
+    check(
+        report.get("schedule") not in ("alignment-v1", "alignment-phase-v1"),
+        "use --alignment-analysis",
+    )
     runs = {}
     for job in schedule(
         report["native"],
@@ -400,6 +442,7 @@ def main():
     capture_group.add_argument("--startup", action="store_true")
     capture_group.add_argument("--updates", action="store_true")
     capture_group.add_argument("--alignment", action="store_true")
+    capture_group.add_argument("--alignment-phase", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
@@ -408,9 +451,13 @@ def main():
     group.add_argument("--phases", action="store_true")
     group.add_argument("--update-analysis", action="store_true")
     group.add_argument("--alignment-analysis", action="store_true")
+    group.add_argument("--deadline-analysis", action="store_true")
+    group.add_argument("--alignment-phase-analysis", action="store_true")
     args = parser.parse_args()
-    if (args.startup or args.updates or args.alignment) and (
+    if (args.startup or args.updates or args.alignment or args.alignment_phase) and (
         args.alignment_analysis
+        or args.deadline_analysis
+        or args.alignment_phase_analysis
         or args.update_analysis
         or args.pair
         or args.paired
@@ -419,17 +466,36 @@ def main():
         or args.frames
         or args.phases
     ):
-        parser.error(
-            "--startup, --alignment or --updates selects its own launch schedule"
-        )
+        parser.error("capture options select their own launch schedule")
     if args.paired and args.pair != TARGET:
         parser.error("--paired requires --pair " + TARGET)
     if args.pair and not args.authorized_idle_wayland:
         parser.error("--pair requires --authorized-idle-wayland")
     if any(Path(n).name != n or n in ("", "..") for n in args.names):
         parser.error("expected directory names under build/m52")
-    if args.startup or args.updates or args.alignment:
+    if args.startup or args.updates or args.alignment or args.alignment_phase:
         args.pair = TARGET
+    if args.deadline_analysis or args.alignment_phase_analysis:
+        if (
+            args.pair
+            or args.paired
+            or (args.alignment_phase_analysis and len(args.names) != 1)
+        ):
+            parser.error("expected diagnostic session names")
+        from deadlines import analysis
+
+        print(
+            json.dumps(
+                {
+                    n: analysis(
+                        OUTPUT / n, replay(OUTPUT / n), args.alignment_phase_analysis
+                    )
+                    for n in args.names
+                },
+                sort_keys=True,
+            )
+        )
+        return
     if args.alignment_analysis:
         if args.pair or args.paired or len(args.names) != 1:
             parser.error("expected one alignment session")
@@ -467,14 +533,29 @@ def main():
     native = args.authorized_idle_wayland
     if native:
         compatible()
-    base = ALIGN_BASE if args.alignment else UPDATE_BASE if args.updates else BASE
+    base = (
+        PHASE_BASE
+        if args.alignment_phase
+        else ALIGN_BASE
+        if args.alignment
+        else UPDATE_BASE
+        if args.updates
+        else BASE
+    )
     jobs = schedule(
-        native, args.pair, args.paired, args.startup or args.updates, args.alignment
+        native,
+        args.pair,
+        args.paired,
+        args.startup or args.updates,
+        args.alignment,
+        args.alignment_phase,
     )
     for v in {job[0] for job in jobs}:
         driver = base / v / "pacing-driver"
         for path in (
-            (driver, driver.parent) if args.updates or args.alignment else (driver,)
+            (driver, driver.parent)
+            if args.updates or args.alignment or args.alignment_phase
+            else (driver,)
         ):
             cache = (path / "CMakeCache.txt").read_text().splitlines()
             check(
@@ -482,11 +563,17 @@ def main():
                 and f"CMAKE_PREFIX_PATH:UNINITIALIZED={ROOT}/build/qt-{v}" in cache,
                 "Release SDK",
             )
-            if (args.updates or args.alignment) and path == driver:
+            if (
+                args.updates or args.alignment or args.alignment_phase
+            ) and path == driver:
                 check(
                     any(
                         line.startswith(
-                            "M56_ALIGNMENT:" if args.alignment else "M55_UPDATES:"
+                            "M57_PHASE:"
+                            if args.alignment_phase
+                            else "M56_ALIGNMENT:"
+                            if args.alignment
+                            else "M55_UPDATES:"
                         )
                         and line.endswith("=ON")
                         for line in cache
@@ -503,6 +590,7 @@ def main():
         args.startup,
         args.updates,
         args.alignment,
+        args.alignment_phase,
     )
 
 

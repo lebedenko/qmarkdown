@@ -22,6 +22,10 @@ struct UpdateCapture {
     std::vector<Generation> generations;
 
 #ifdef M56_ALIGNMENT
+#ifdef M57_PHASE
+    qint64 motionTick = 0;
+    std::vector<qint64> assignmentTicks;
+#endif
     struct Matrix {
         quint64 revision, applied, paints;
         QPointF requested, offset;
@@ -43,7 +47,11 @@ struct UpdateCapture {
                 row.append(QJsonValue::Null);
             sync.append(row);
         }
-        return {{"variant", variant}, {"dpr", dpr}, {"assignments", offsets}, {"sync", sync}};
+        QJsonObject result{{"variant", variant}, {"dpr", dpr}, {"assignments", offsets}, {"sync", sync}};
+#ifdef M57_PHASE
+        result["ticks"] = QJsonArray::fromVariantList(QVariantList(assignmentTicks.begin(), assignmentTicks.end()));
+#endif
+        return result;
     }
 #endif
 
@@ -51,6 +59,9 @@ struct UpdateCapture {
         : startup(s), state(QWindowPrivate::get(&window)), generations(s.renders.size()) {
 #ifdef M56_ALIGNMENT
         matrices.resize(s.renders.size());
+#ifdef M57_PHASE
+        assignmentTicks.reserve(131072);
+#endif
         assignments.reserve(131072);
 #endif
         events.reserve(131072);
@@ -69,8 +80,12 @@ struct UpdateCapture {
 #ifdef M56_ALIGNMENT
         surface->trace = [this, surface](const char *name, quint64 value) {
             mark(name, value);
-            if (qstrcmp(name, "assigned") == 0 && assignments.size() < 131072)
+            if (qstrcmp(name, "assigned") == 0 && assignments.size() < 131072) {
                 assignments.push_back(surface->requestedSnap());
+#ifdef M57_PHASE
+                assignmentTicks.push_back(motionTick);
+#endif
+            }
         };
 #else
         surface->trace = [this](const char *name, quint64 value) { mark(name, value); };

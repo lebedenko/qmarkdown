@@ -16,7 +16,19 @@ def matrix_point(point):
     return list(struct.unpack("ff", struct.pack("ff", *point)))
 
 
-def decisions(raw, treatment):
+POLICIES = {
+    "control": (False, False),
+    "skipfirst": (True, False),
+    "firstonly": (False, True),
+    "suppress": (True, True),
+}
+
+
+def decisions(raw, treatment, phase=False):
+    initial, recurring = (
+        POLICIES[raw["alignment"]["variant"]] if phase else (treatment, treatment)
+    )
+    tick = 0
     s = raw["startup"]
     e = raw["updateTrace"]["events"]
     active = finished = False
@@ -25,11 +37,14 @@ def decisions(raw, treatment):
     calculations = []
     for i, (ns, name, value, pending) in enumerate(e):
         prior = e[i - 1][1] if i else None
-        if name == "beginMotion":
+        if name == "setter" and phase:
+            check(active and value == tick + 1, "tick outside motion")
+            tick = value
+        elif name == "beginMotion":
             check(
                 not active
                 and not finished
-                and value == int(treatment)
+                and value == int(initial)
                 and s["motionNs"] <= ns <= s["motionNs"] + s["updates"][0]["advanceNs"],
                 "motion start",
             )
@@ -56,9 +71,22 @@ def decisions(raw, treatment):
             check(
                 i + 1 < len(e)
                 and e[i + 1][1]
-                == ("suppressed" if active and treatment else "alignment"),
+                == (
+                    "suppressed"
+                    if active and (initial if tick == 1 else recurring)
+                    else "alignment"
+                ),
                 "alignment intervention",
             )
+            if phase:
+                check(not active or tick, "assignment before first tick")
+                ticks = raw["alignment"]["ticks"]
+                check(
+                    revision <= len(ticks)
+                    and type(ticks[revision - 1]) is int
+                    and ticks[revision - 1] == (tick if active else 0),
+                    "assignment tick",
+                )
             motion += active
         elif name in ("alignment", "suppressed"):
             check(i + 1 < len(e), "missing decision return")
@@ -82,6 +110,7 @@ def decisions(raw, treatment):
                     "ns": ns,
                     "offset": raw["alignment"]["assignments"][revision - 1],
                     "motion": active,
+                    **({"tick": tick if active else 0} if phase else {}),
                     "executed": name == "alignment",
                     "before": pending,
                     "after": after[3],
@@ -91,6 +120,12 @@ def decisions(raw, treatment):
         finished and motion and revision == len(raw["alignment"]["assignments"]),
         "missing decisions",
     )
+    if phase:
+        check(
+            tick == len(s["updates"]) and len(raw["alignment"]["ticks"]) == revision,
+            "tick coverage",
+        )
+        check(sum(r["tick"] == 1 for r in rows) == 1, "ambiguous first tick")
     last = 0
     for render, stamp in zip(s["renders"], calculations):
         check(
@@ -189,15 +224,16 @@ def matrices(raw, rows):
     }
 
 
-def validate_alignment(raw, variant, dpr):
+def validate_alignment(raw, variant, dpr, phase=False):
     a = raw["alignment"]
     check(
-        variant in ("control", "treatment")
+        variant in (POLICIES if phase else ("control", "treatment"))
+        and ("ticks" in a) == phase
         and a["variant"] == variant
         and a["dpr"] == dpr,
         "alignment identity",
     )
-    rows = decisions(raw, variant == "treatment")
+    rows = decisions(raw, variant == "treatment", phase)
     report = matrices(raw, rows)
     return {
         "variant": variant,
@@ -217,7 +253,9 @@ def describe(raw, row):
         failures=row.get("failures", []),
     )
     if "alignment" in raw:
-        rows = decisions(raw, raw["alignment"]["variant"] == "treatment")
+        rows = decisions(
+            raw, raw["alignment"]["variant"] == "treatment", "ticks" in raw["alignment"]
+        )
         result.update(
             variant=raw["alignment"]["variant"],
             decisions=rows,

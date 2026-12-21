@@ -1,5 +1,126 @@
 # Actual verification
 
+## M5.7 first-motion and recurring alignment isolation — 2026-12-21
+
+The owner approved [sections 1–4](m5.7.md). **M5.1 remains failed.**
+No native launch took place. Section 5 and the name
+`build/m52/alignment-phase-01` remain reserved for separate approval.
+
+### Retained presentation evidence
+
+All 30 measured processes used presentation timestamps on a 1,000 ns grid.
+The ten uninterrupted M5.6 treatments had 11,432 one-step intervals, all
+within two refresh periods. Each of the 276 two-step intervals skipped
+one refresh. Their exact two-period limit was 8,333,298 ns.
+
+| Signed difference from limit (ns) | −2,298 | −1,298 | −298 | +702 | +1,702 | +2,702 |
+|---|---:|---:|---:|---:|---:|---:|
+| Two-step intervals | 3 | 31 | 94 | 98 | 47 | 3 |
+
+Thus 128 passed and 148 missed. A single timestamp increment separates
+the two most common outcomes. Timestamp precision affects classification
+near the limit, but cannot explain the skipped refresh itself or establish
+the source of the observed jitter. Two three-step intervals exceeded the
+limit by 4,166,702 ns. No process stalled over 100 ms.
+
+In treatments the median submission interval was 4.170 ms for one step,
+4.268 ms for passing two-step intervals and 4.235 ms for failing two-step
+intervals. Median submission-to-presentation latency rose from 7.599 ms
+to 11.635 and 11.727 ms respectively. The preceding latencies were
+7.606, 7.577 and 7.628 ms. The presentation interval equals submission
+spacing plus the change in latency. The extra period appears mainly in
+that change. Median preceding swap times were 214, 218 and 212 µs,
+wake times 233, 193 and 208 µs, and explicit update to sync waits
+3.585, 3.720 and 3.635 ms. No single longer GUI phase distinguishes the
+two-step failures. Investigate submission timing relative to presentation
+and compositor scheduling alongside alignment correctness.
+
+All 150 treatment misses and 11,560 passes at the two-period threshold
+ended with a replacement publication, painted generation equal to published
+generation behind the request, and zero offset mismatch. Publication
+requests preceded delivery in both groups. Their median lead to sync
+was 3.518 ms on misses and 3.460 ms on passes. Pending rose at publication
+for 83 misses and 6,715 passes and at the setter for the remaining 67 and
+4,845. These observations cannot identify Qt's internal scheduling decision.
+
+### Per-process results
+
+A denotes persistent alternation and U uninterrupted cadence across all
+adjacent reader ticks. Numeric prefixes identify alignment-01 runs and
+updates prefixes identify updates-01 runs. Miss counts and longest runs
+use the two-period limit. The last columns give median milliseconds for
+passing / missing intervals within each process.
+
+| Process | Cadence | ≤1.1 (%) | ≤2 (%) | Misses | Longest | Submission spacing | Presentation latency |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 0-control | U | 98.904 | 99.494 | 6 | 1 | 4.164 / 4.2 | 7.632 / 11.574 |
+| 0-treatment | U | 97.346 | 98.801 | 14 | 1 | 4.177 / 4.214 | 7.618 / 11.847 |
+| 1-control | U | 96.367 | 98.27 | 20 | 1 | 4.17 / 4.239 | 7.647 / 11.733 |
+| 1-treatment | U | 99.497 | 99.749 | 3 | 1 | 4.161 / 4.353 | 7.574 / 11.688 |
+| 2-control | A | 0.0 | 52.517 | 283 | 4 | 8.333 / 8.349 | 11.642 / 11.683 |
+| 2-treatment | U | 96.988 | 98.365 | 19 | 1 | 4.177 / 4.312 | 7.575 / 11.655 |
+| 3-control | U | 98.39 | 99.068 | 11 | 1 | 4.167 / 4.273 | 7.539 / 11.535 |
+| 3-treatment | U | 97.521 | 98.974 | 12 | 1 | 4.164 / 4.188 | 7.584 / 11.755 |
+| 4-control | A | 0.0 | 55.649 | 263 | 5 | 8.339 / 8.352 | 11.654 / 11.683 |
+| 4-treatment | U | 97.609 | 98.463 | 18 | 1 | 4.169 / 4.222 | 7.634 / 11.623 |
+| 5-control | A | 0.0 | 54.329 | 269 | 3 | 8.305 / 8.346 | 11.714 / 11.723 |
+| 5-treatment | U | 98.733 | 99.409 | 7 | 1 | 4.167 / 4.318 | 7.596 / 11.729 |
+| 6-control | A | 0.0 | 53.109 | 279 | 4 | 8.346 / 8.35 | 11.609 / 11.643 |
+| 6-treatment | U | 98.131 | 98.811 | 14 | 1 | 4.169 / 4.189 | 7.611 / 11.87 |
+| 7-control | A | 0.0 | 54.104 | 274 | 4 | 8.335 / 8.354 | 11.633 / 11.635 |
+| 7-treatment | U | 97.258 | 98.458 | 18 | 1 | 4.175 / 4.222 | 7.585 / 11.642 |
+| 8-control | U | 98.648 | 99.493 | 6 | 1 | 4.17 / 4.083 | 7.632 / 11.719 |
+| 8-treatment | U | 96.727 | 98.536 | 17 | 1 | 4.177 / 4.285 | 7.608 / 11.643 |
+| 9-control | A | 0.0 | 52.971 | 277 | 5 | 8.342 / 8.369 | 11.673 / 11.682 |
+| 9-treatment | U | 96.37 | 97.58 | 28 | 1 | 4.18 / 4.194 | 7.632 / 11.794 |
+| updates-0 | A | 0.0 | 52.292 | 281 | 5 | 8.346 / 8.365 | 11.64 / 11.66 |
+| updates-1 | U | 99.581 | 99.832 | 2 | 1 | 4.159 / 3.676 | 7.634 / 11.543 |
+| updates-2 | A | 0.0 | 53.782 | 275 | 4 | 8.341 / 8.359 | 11.591 / 11.603 |
+| updates-3 | A | 0.0 | 52.951 | 279 | 5 | 8.323 / 8.353 | 11.655 / 11.689 |
+| updates-4 | A | 0.0 | 54.882 | 268 | 3 | 8.344 / 8.352 | 11.703 / 11.685 |
+| updates-5 | A | 0.0 | 54.806 | 268 | 3 | 8.341 / 8.35 | 11.664 / 11.658 |
+| updates-6 | A | 0.0 | 55.369 | 266 | 3 | 8.335 / 8.355 | 11.652 / 11.637 |
+| updates-7 | A | 0.0 | 54.286 | 272 | 4 | 8.351 / 8.312 | 11.66 / 11.68 |
+| updates-8 | U | 97.519 | 99.145 | 10 | 1 | 4.181 / 4.151 | 7.607 / 11.64 |
+| updates-9 | A | 0.0 | 52.721 | 278 | 4 | 8.342 / 8.352 | 11.71 / 11.74 |
+
+### Isolated verification
+
+Built one Qt 6.12.0 Release diagnostic executable under `build/m57`.
+The first sandboxed Xvfb connection failed in `m57-smoke-01`.
+All four fresh processes completed on private Xvfb displays outside
+the sandbox in `build/m52/m57-smoke-02` using Vulkan A on the NVIDIA
+GeForce RTX 4080 Laptop GPU. Each traversed 60 steps forward and 60 back,
+recorded exactly one assignment per motion tick and matched every
+authoritative measured row. No capture overflowed.
+
+| Variant | Events | Syncs | Measured rows | Executed / suppressed in motion | Stale first / warmup / measurement / tail |
+|---|---:|---:|---:|---:|---:|
+| control | 5,715 | 452 | 157 | 197 / 0 | 0 / 0 / 0 / 0 |
+| skipfirst | 5,795 | 451 | 163 | 202 / 1 | 1 / 0 / 0 / 0 |
+| firstonly | 5,877 | 454 | 167 | 1 / 207 | 0 / 0 / 0 / 0 |
+| suppress | 5,759 | 449 | 161 | 0 / 201 | 1 / 1 / 1 / 0 |
+
+Each mismatch lasted one sync. Maximum physical displacement and recovery
+time were 0.000139 px and 5.682 ms for skipfirst and 0.738 px and 6.608 ms
+for suppress. Stale retained alignment can recur after startup in isolation.
+Keep the production update. Native initial versus recurring causality
+remains open.
+
+All eight retained native sessions and the isolated phase capture replayed
+unchanged. Two independent retained reports and two isolated reports
+matched byte for byte in each pair (`build/m57/report-{1,2}.json` and
+`phase-{1,2}.json`). Each render serial indexes the frame and corresponding
+matrix observation where available. Deadline context uses reader serials
+and a half-open render range. Durations include nearest-rank p50, p95,
+p99 and maximum by cadence and threshold outcome. Alignment runs belong
+to their starting phase. M5.5 lacked matrix observations.
+
+Both ordinary viewers rebuilt and all 16 Qt 6.8.0 and 6.12.0 OpenGL and
+Vulkan A–D combinations passed under Xvfb in `m57-compat-01`.
+Qualification and shared desktop Python tests, Ruff lint and formatting,
+`task check` (99 tests), documentation, storage and whitespace checks passed.
+
 ## M5.6 native pixel alignment experiment — 2026-12-21
 
 **M5.1 remains failed.** Suppression eliminated intervening renders in this

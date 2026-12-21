@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.7 approval — 2026-12-21
+
+The owner approved [sections 1–4](m5.7.md) only. Analyze both retained sessions (§1), implement and validate the four policies and correlation reports (§2–3), then test replay, SDK compatibility and isolated traversal and record results (§4). Section 5 requires separate native authorization. M5.1 remains failed.
+
 ## M5.6 approval — 2026-12-21
 
 Implement the [approved experiment](m5.6.md) (§1–2), validate scheduling and alignment correlations (§3), then test replay, compatibility and Xvfb and record results (§4). The owner separately approved §5. Run alignment-01 once under the stop rules, preserve any interruption without retry, and on completion replay twice, compare duplicate analyses and document pacing and correctness.
