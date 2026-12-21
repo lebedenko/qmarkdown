@@ -20,10 +20,18 @@ from acceptance import (
     sample,
     verdict,
 )
-from alignment import POLICIES, describe, indicators, validate_alignment
+from alignment import POLICIES, TIMING, describe, indicators, validate_alignment
 from pacing import correlations, timing
 from prepare_updates import BASE as UPDATE_BASE
-from run import ALIGN_BASE, PAIRS, PHASE_BASE, attempt, compatible, interrupt
+from run import (
+    ALIGN_BASE,
+    PAIRS,
+    PHASE_BASE,
+    TIMING_BASE,
+    attempt,
+    compatible,
+    interrupt,
+)
 from startup import capture, summary
 from updates import timeline, validate_trace
 
@@ -42,13 +50,36 @@ def configurations(native, pair):
 
 
 def schedule(
-    native, pair=None, paired=False, startup=False, alignment=False, phase=False
+    native,
+    pair=None,
+    paired=False,
+    startup=False,
+    alignment=False,
+    phase=False,
+    timing_policy=False,
 ):
-    check(sum((startup, alignment, phase)) <= 1, "conflicting schedules")
-    if startup or alignment or phase:
+    check(sum((startup, alignment, phase, timing_policy)) <= 1, "conflicting schedules")
+    if startup or alignment or phase or timing_policy:
         check(pair == TARGET and not paired, "invalid startup schedule")
         indices = ["trace", "-2", "-1", *map(str, range(10))] if native else ["0"]
-        if phase:
+        if timing_policy:
+            orders = [
+                "ABC",
+                "BCA",
+                "CAB",
+                "ABC",
+                "BCA",
+                "CAB",
+                "CBA",
+                "ACB",
+                "BAC",
+                "ABC",
+                "BCA",
+                "CAB",
+                "CBA",
+            ]
+            variants = dict(zip("ABC", TIMING, strict=True))
+        elif phase:
             orders = [
                 "ABCD",
                 "DCBA",
@@ -58,6 +89,7 @@ def schedule(
                 "DCBA",
             ]
             variants = dict(zip("ABCD", POLICIES, strict=True))
+        if timing_policy or phase:
             for index, order in zip(
                 indices, orders if native else orders[:1], strict=True
             ):
@@ -107,6 +139,7 @@ def analyze(
     updates=False,
     variant=None,
     phase=False,
+    timing_policy=False,
 ):
     clean(path)
     if variant:
@@ -119,7 +152,9 @@ def analyze(
         api,
         102400,
         native,
-        PHASE_BASE
+        TIMING_BASE
+        if timing_policy
+        else PHASE_BASE
         if phase
         else ALIGN_BASE
         if variant
@@ -175,9 +210,13 @@ def analyze(
     check(("updateTrace" in r) == updates, "update selection")
     check(("alignment" in r) == bool(variant), "alignment selection")
     if updates:
-        result["updates"] = validate_trace(r, bool(variant))
+        result["updates"] = validate_trace(
+            r, bool(variant), timing_policy and variant == "earlyfirst"
+        )
     if variant:
-        result["alignment"] = validate_alignment(r, variant, meta["dpr"], phase)
+        result["alignment"] = validate_alignment(
+            r, variant, meta["dpr"], phase, timing_policy
+        )
     return result
 
 
@@ -191,14 +230,25 @@ def collect(
     updates=False,
     alignment=False,
     phase=False,
+    timing_policy=False,
 ):
-    check(sum((updates, startup, alignment, phase)) <= 1, "conflicting schedules")
-    jobs = list(schedule(native, pair, paired, startup or updates, alignment, phase))
-    updates = updates or alignment or phase
+    check(
+        sum((updates, startup, alignment, phase, timing_policy)) <= 1,
+        "conflicting schedules",
+    )
+    jobs = list(
+        schedule(
+            native, pair, paired, startup or updates, alignment, phase, timing_policy
+        )
+    )
+    updates = updates or alignment or phase or timing_policy
     options = {"updates": True} if updates else {}
     startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
-    if phase:
+    if timing_policy:
+        options["timing_policy"] = True
+        result["schedule"] = "alignment-timing-v1"
+    elif phase:
         options["phase"] = True
         result["schedule"] = "alignment-phase-v1"
     elif alignment:
@@ -220,7 +270,7 @@ def collect(
     try:
         for number, args in enumerate(jobs, 1):
             v, api, mode, index = args
-            if alignment or phase:
+            if alignment or phase or timing_policy:
                 options["variant"] = index.rsplit("-", 1)[1]
             key = name(*args)
             path = root / key
@@ -281,11 +331,16 @@ def replay(root):
         pair=saved.get("pair"),
         paired=saved.get("schedule") == "paired-v1",
         startup=saved.get("schedule") == "startup-v1",
+        timing_policy=saved.get("schedule") == "alignment-timing-v1",
         phase=saved.get("schedule") == "alignment-phase-v1",
         alignment=saved.get("schedule") == "alignment-v1",
         updates=saved.get("schedule") == "updates-v1",
     )
-    if saved.get("schedule") in ("alignment-v1", "alignment-phase-v1"):
+    if saved.get("schedule") in (
+        "alignment-v1",
+        "alignment-phase-v1",
+        "alignment-timing-v1",
+    ):
         check(
             result["status"] == "complete"
             and {p.name for p in root.iterdir() if p.is_dir()}
@@ -307,7 +362,13 @@ def compare(roots):
         )
         check(
             report.get("schedule")
-            not in ("startup-v1", "updates-v1", "alignment-v1", "alignment-phase-v1"),
+            not in (
+                "startup-v1",
+                "updates-v1",
+                "alignment-v1",
+                "alignment-phase-v1",
+                "alignment-timing-v1",
+            ),
             "startup is mode A only",
         )
         attempts = report["attempts"]
@@ -342,7 +403,8 @@ def frame_analysis(root, phases=False):
         "expected complete native session",
     )
     check(
-        report.get("schedule") not in ("alignment-v1", "alignment-phase-v1"),
+        report.get("schedule")
+        not in ("alignment-v1", "alignment-phase-v1", "alignment-timing-v1"),
         "use --alignment-analysis",
     )
     runs = {}
@@ -443,6 +505,7 @@ def main():
     capture_group.add_argument("--updates", action="store_true")
     capture_group.add_argument("--alignment", action="store_true")
     capture_group.add_argument("--alignment-phase", action="store_true")
+    capture_group.add_argument("--alignment-timing", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
@@ -453,11 +516,16 @@ def main():
     group.add_argument("--alignment-analysis", action="store_true")
     group.add_argument("--deadline-analysis", action="store_true")
     group.add_argument("--alignment-phase-analysis", action="store_true")
+    group.add_argument("--alignment-timing-analysis", action="store_true")
     args = parser.parse_args()
-    if (args.startup or args.updates or args.alignment or args.alignment_phase) and (
+    probes = (
+        args.updates or args.alignment or args.alignment_phase or args.alignment_timing
+    )
+    if (args.startup or probes) and (
         args.alignment_analysis
         or args.deadline_analysis
         or args.alignment_phase_analysis
+        or args.alignment_timing_analysis
         or args.update_analysis
         or args.pair
         or args.paired
@@ -473,9 +541,13 @@ def main():
         parser.error("--pair requires --authorized-idle-wayland")
     if any(Path(n).name != n or n in ("", "..") for n in args.names):
         parser.error("expected directory names under build/m52")
-    if args.startup or args.updates or args.alignment or args.alignment_phase:
+    if args.startup or probes:
         args.pair = TARGET
-    if args.deadline_analysis or args.alignment_phase_analysis:
+    if (
+        args.deadline_analysis
+        or args.alignment_phase_analysis
+        or args.alignment_timing_analysis
+    ):
         if (
             args.pair
             or args.paired
@@ -488,7 +560,10 @@ def main():
             json.dumps(
                 {
                     n: analysis(
-                        OUTPUT / n, replay(OUTPUT / n), args.alignment_phase_analysis
+                        OUTPUT / n,
+                        replay(OUTPUT / n),
+                        args.alignment_phase_analysis,
+                        args.alignment_timing_analysis,
                     )
                     for n in args.names
                 },
@@ -534,7 +609,9 @@ def main():
     if native:
         compatible()
     base = (
-        PHASE_BASE
+        TIMING_BASE
+        if args.alignment_timing
+        else PHASE_BASE
         if args.alignment_phase
         else ALIGN_BASE
         if args.alignment
@@ -549,27 +626,24 @@ def main():
         args.startup or args.updates,
         args.alignment,
         args.alignment_phase,
+        args.alignment_timing,
     )
     for v in {job[0] for job in jobs}:
         driver = base / v / "pacing-driver"
-        for path in (
-            (driver, driver.parent)
-            if args.updates or args.alignment or args.alignment_phase
-            else (driver,)
-        ):
+        for path in (driver, driver.parent) if probes else (driver,):
             cache = (path / "CMakeCache.txt").read_text().splitlines()
             check(
                 "CMAKE_BUILD_TYPE:STRING=Release" in cache
                 and f"CMAKE_PREFIX_PATH:UNINITIALIZED={ROOT}/build/qt-{v}" in cache,
                 "Release SDK",
             )
-            if (
-                args.updates or args.alignment or args.alignment_phase
-            ) and path == driver:
+            if probes and path == driver:
                 check(
                     any(
                         line.startswith(
-                            "M57_PHASE:"
+                            "M58_TIMING:"
+                            if args.alignment_timing
+                            else "M57_PHASE:"
                             if args.alignment_phase
                             else "M56_ALIGNMENT:"
                             if args.alignment
@@ -591,6 +665,7 @@ def main():
         args.updates,
         args.alignment,
         args.alignment_phase,
+        args.alignment_timing,
     )
 
 

@@ -163,8 +163,56 @@ def correctness(result, dpr):
         }
 
 
-def analysis(root, report, phase):
-    schedules = ("alignment-phase-v1",) if phase else ("alignment-v1", "updates-v1")
+def ordering(result, ticks):
+    """Join both clocks on the capture timeline, preserving GUI order on ties."""
+    events = result["events"]
+    setters = [i for i, e in enumerate(events) if e[1] == "setter"]
+    windows = []
+    for run in result["cadence"]["runs"]:
+        tick = run["tick"]
+        a, b = ticks[tick - 1 : tick + 1]
+        start = setters[tick - 1]
+        stop = setters[tick + 1] if tick + 1 < len(setters) else len(events)
+        gui = events[start:stop]
+        deliveries = [i for i, e in enumerate(gui) if e[1] == "delivery"]
+        published = next((i for i, e in enumerate(gui) if e[1] == "published"), None)
+        second = deliveries[1] if len(deliveries) > 1 else None
+        order = [[ns, name, value, pending] for ns, name, value, pending in gui]
+        for f in result["frames"][a["serial"] : b["serial"] + 1]:
+            for field in (
+                "advanceNs",
+                "requestNs",
+                "syncStartNs",
+                "syncEndNs",
+                "renderStartNs",
+                "submissionNs",
+                "swapNs",
+                "returnNs",
+            ):
+                if field in f:
+                    order.append([f[field], field, f["serial"]])
+        windows.append(
+            {
+                "tick": tick,
+                "delta": run["delta"],
+                "firstSerial": a["serial"],
+                "nextSerial": b["serial"],
+                "secondBeforeAdvanceAndPublication": second is not None
+                and gui[second][0] < b["advanceNs"]
+                and (published is None or second < published),
+                "order": sorted(order, key=lambda x: x[0]),
+            }
+        )
+    return windows
+
+
+def analysis(root, report, phase=False, timing=False):
+    schedule = report.get("schedule")
+    if timing:
+        schedules = ("alignment-v1", "alignment-phase-v1", "alignment-timing-v1")
+        phase = schedule != "alignment-v1"
+    else:
+        schedules = ("alignment-phase-v1",) if phase else ("alignment-v1", "updates-v1")
     check(
         report["status"] == "complete"
         and report.get("schedule") in schedules
@@ -174,7 +222,7 @@ def analysis(root, report, phase):
     runs = {}
     for key, row in report["attempts"].items():
         index = key.split("-A-")[1].split("-")[0]
-        if not phase and not index.isdigit():
+        if (not phase or timing) and not index.isdigit():
             continue
         raw = json.loads((root / key / "stdout").read_text().splitlines()[2])
         result = describe(raw, row)
@@ -208,5 +256,7 @@ def analysis(root, report, phase):
             }
         if report["native"]:
             result["deadlines"] = deadlines(raw, ticks)
+        if timing:
+            result["ordering"] = ordering(result, ticks)
         runs[key] = result
     return runs

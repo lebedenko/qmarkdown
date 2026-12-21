@@ -102,6 +102,7 @@ def timeline(raw, boundaries):
 
 SURFACE = {
     "publication",
+    "early",
     "alignment",
     "highlights",
     "invalidate",
@@ -116,11 +117,12 @@ CALLS = {
     "explicit": "updated",
     "delivery": "delivered",
     **dict.fromkeys(SURFACE, "surfaceReturn"),
+    "early": "earlyReturn",
 }
 MOTION = ("setter", "set", "explicit", "updated")
 
 
-def validate_trace(raw, alignment=False):
+def validate_trace(raw, alignment=False, early=False):
     """Called after startup.capture has matched all authoritative rows."""
     trace, s = raw["updateTrace"], raw["startup"]
     events, generations = trace["events"], trace["generations"]
@@ -178,6 +180,16 @@ def validate_trace(raw, alignment=False):
         ),
         "missing events",
     )
+    check(counts["early"] == counts["earlyReturn"] == int(early), "early request count")
+    if early:
+        i = next(i for i, e in enumerate(events) if e[1] == "early")
+        check(
+            i > 0
+            and [e[1:3] for e in events[i - 1 : i + 3]]
+            == [[name, 1] for name in ("set", "early", "earlyReturn", "explicit")]
+            and events[i + 1][0] <= s["motionNs"] + s["updates"][0]["requestNs"],
+            "early request order",
+        )
     check(traversal == list(range(1, 61)) * 2, "traversal count")
     check(counts["publication"] == counts["published"], "publication count")
     check(len(motion) == 4 * len(s["updates"]), "motion events")

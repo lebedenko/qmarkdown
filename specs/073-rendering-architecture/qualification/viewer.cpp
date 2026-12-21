@@ -88,8 +88,14 @@ int main(int argc, char **argv) {
 #ifdef M56_ALIGNMENT
     const auto variant = app.arguments().value(3);
 #ifdef M57_PHASE
+#ifdef M58_TIMING
+    const bool earlyFirst = variant == "--earlyfirst";
+    const bool skipFirst = variant == "--skipfirst" || earlyFirst;
+    constexpr bool skipRecurring = false;
+#else
     const bool skipFirst = variant == "--skipfirst" || variant == "--suppress";
     const bool skipRecurring = variant == "--firstonly" || variant == "--suppress";
+#endif
     updates = variant == "--control" || skipFirst || skipRecurring;
 #else
     updates = variant == "--control" || variant == "--treatment";
@@ -488,6 +494,13 @@ int main(int argc, char **argv) {
             markUpdate("setter", gui.tick);
             reader->setProperty("contentY", y);
             markUpdate("set", gui.tick);
+#ifdef M58_TIMING
+            if (earlyFirst && gui.tick == 1) {
+                markUpdate("early", gui.tick);
+                surface->update();
+                markUpdate("earlyReturn", gui.tick);
+            }
+#endif
         }
         pending = true;
         gui.request = motion.nsecsElapsed();

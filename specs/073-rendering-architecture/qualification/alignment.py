@@ -24,10 +24,17 @@ POLICIES = {
 }
 
 
+TIMING = {
+    "control": (False, False),
+    "skipfirst": (True, False),
+    "earlyfirst": (True, False),
+}
+
+
 def decisions(raw, treatment, phase=False):
-    initial, recurring = (
-        POLICIES[raw["alignment"]["variant"]] if phase else (treatment, treatment)
-    )
+    initial, recurring = treatment, treatment
+    if phase:
+        initial, recurring = (POLICIES | TIMING)[raw["alignment"]["variant"]]
     tick = 0
     s = raw["startup"]
     e = raw["updateTrace"]["events"]
@@ -224,16 +231,42 @@ def matrices(raw, rows):
     }
 
 
-def validate_alignment(raw, variant, dpr, phase=False):
+def validate_alignment(raw, variant, dpr, phase=False, timing=False):
+    phase = phase or timing
     a = raw["alignment"]
     check(
-        variant in (POLICIES if phase else ("control", "treatment"))
+        variant
+        in (TIMING if timing else POLICIES if phase else ("control", "treatment"))
         and ("ticks" in a) == phase
         and a["variant"] == variant
         and a["dpr"] == dpr,
         "alignment identity",
     )
     rows = decisions(raw, variant == "treatment", phase)
+    if timing:
+        events = raw["updateTrace"]["events"]
+        start = next(i for i, e in enumerate(events) if e[1] == "setter")
+        first = next(f for f in raw["startup"]["renders"] if f["tick"] == 1)
+        # A layout result may arrive while waiting for delivery.
+        names = [
+            name
+            for ns, name, _, _ in events[start:]
+            if ns <= first["syncStartNs"]
+            and name not in ("published", "publication", "surfaceReturn")
+        ]
+        expected = [
+            "setter",
+            "set",
+            *(["early", "earlyReturn"] if variant == "earlyfirst" else []),
+            "explicit",
+            "updated",
+            "delivery",
+            "animating",
+            "calculate",
+            "assigned",
+            "alignment" if variant == "control" else "suppressed",
+        ]
+        check(names[: len(expected)] == expected, "first synchronization order")
     report = matrices(raw, rows)
     return {
         "variant": variant,

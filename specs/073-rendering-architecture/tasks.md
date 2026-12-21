@@ -1,5 +1,13 @@
 # Mapped tasks
 
+## M5.8 approval — 2026-12-21
+
+The owner approved [sections 1–3 and documentation](m5.8.md). Analyze the 60 retained measurements and three late transitions (§1). Implement the timing schedule, capture validation and offline joins (§2). Verify negative fixtures, replay, deterministic reports, isolated traversal, SDK compatibility and repository checks (§3). Record actual results separately.
+
+[Local results](verification.md#m58-first-motion-timing--2026-12-21) are recorded. The owner separately approved one [section 4](m5.8.md) native session, offline analysis and documentation on 2026-12-21. Run once, replay twice, compare independent analyses and record all 30 measurements against M5.6 and M5.7.
+
+[Native results](verification.md#m58-native-first-motion--2026-12-21) — Completed all checks and recorded the early invalidation design recommendation and separate deadline investigation. M5.1 remains failed.
+
 ## M5.7 approval — 2026-12-21
 
 The owner initially approved [sections 1–4](m5.7.md). Analyze both retained sessions (§1), implement and validate the four policies and correlation reports (§2–3), then test replay, SDK compatibility and isolated traversal and record results (§4).

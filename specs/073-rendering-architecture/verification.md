@@ -1,5 +1,247 @@
 # Actual verification
 
+## M5.8 native first motion — 2026-12-21
+
+**M5.1 remains failed.** C combined B’s uninterrupted cadence with A’s
+correct first synchronization. Only C5 and C9 passed both pacing limits.
+Seek separate approval to design early invalidation for production and
+investigate submission timing and presentation latency independently.
+Ten measurements per policy give limited confidence about recurrence.
+
+| Policy | Uninterrupted | Persistent | Mixed | Stale syncs / total syncs | Pacing passes |
+|---|---:|---:|---:|---:|---:|
+| A control | 2 | 8 | 0 | 0 / 19,177 | 2 |
+| B skipfirst | 10 | 0 | 0 | 10 / 19,017 | 3 |
+| C earlyfirst | 10 | 0 | 0 | 0 / 18,968 | 2 |
+
+### Capture and evidence integrity
+
+The owner authorized [section 4](m5.8.md) once. The existing Qt 6.12.0
+Release viewer with M55_UPDATES, M56_ALIGNMENT, M57_PHASE and M58_TIMING
+enabled completed the specified order without interruption, rebuild or
+retry. Wayland Vulkan A used the NVIDIA GeForce RTX 4080 Laptop GPU and
+focused eDP-1 on workspace 6 at 2560 × 1600, 125%, 240.001 Hz. Each fresh
+process used 100 KiB, 480 × 640, 720 logical px/s and 2 s warmup plus 5 s
+measurement. No production change or fresh qualification took place.
+
+Both replays reproduced the saved report for three protocol preflights,
+six warmups and 30 measurements. All 39 passed traversal, authoritative
+frame association, bounded event and intervention checks. All 38,876
+measured frames received feedback without discard or fallback. No stalls
+over 100 ms. The traces contain 1,111,684 events, 74,365 render syncs
+and 54,959 tick assignments. Each C process issued exactly one early
+request, A and B none. B and C suppressed only the first alignment update.
+A executed every update. Across all 13 processes per policy, only B had
+stale alignment, once per process.
+
+Raw evidence remains in `build/m52/alignment-timing-01`. Independent
+`build/m58/native-analysis-{1,2}.json` reports matched byte for byte.
+
+| File | SHA-256 |
+|---|---|
+| viewer | `acfc952107599c7e30ead83fc7f0d5e3e07e7b03e2e095056b2ad85d982c7864` |
+| libQMarkdown.so.1.18.0 | `b94a30f88eddf95ad6a8999092daa212f42c2b0bdc479774f123d946e5c3e1e2` |
+| libQMarkdownPlugin.so | `81b1cebc507316830a11e4805c87de59a7e273f8fa7b509efe4c082401a99fe1` |
+| libQt6Core.so.6.12.0 | `26341368e3f2017ab9e33a3faa8806ae87fd59f2f8491f4c5aa7e8c1053b8a05` |
+| Each analysis | `ae5f69c43c9496b704353ba35a296a3fbdc729bdfdf2f3fe1e3dc4aa3fe6ab09` |
+
+### First-motion ordering
+
+Times are rounded µs from the first advance. Set and Window mark setter
+and explicit update returns. Early gives entry/return. D1 and D2 are
+update deliveries. Sync marks entry, Swap completion, Pub the first
+publication and T2 the next advance. Ordering uses unrounded timestamps.
+Every setter changed pending from false to true. It stayed true through
+C’s early request and the explicit request in all policies. Delivery and
+assignment saw false. A raised pending at alignment update, B and C left
+it false.
+
+| Run | Set | Early | Window | D1 | Assigned | Sync | Submitted | Swap | D2 | Pub | T2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A0 | 4 | — | 5 | 3889 | 3894 | 4064 | 4117 | 4194 | 4145 | 4413 | 4559 |
+| A1 | 5 | — | 6 | 3817 | 3828 | 3874 | 3924 | 3999 | 3942 | 4115 | 4365 |
+| A2 | 4 | — | 5 | 4382 | 4397 | 4451 | 4478 | 4526 | 4468 | 4607 | 4548 |
+| A3 | 2 | — | 3 | 4122 | 4129 | 4204 | 4260 | 4303 | 8253 | 4344 | 4599 |
+| A4 | 5 | — | 6 | 4058 | 4068 | 4096 | 4125 | 4185 | 4113 | 4306 | 4265 |
+| A5 | 4 | — | 5 | 4150 | 4156 | 4216 | 4286 | 4393 | 4316 | 4509 | 4745 |
+| A6 | 3 | — | 5 | 4257 | 4263 | 4299 | 4329 | 4382 | 4316 | 4463 | 4403 |
+| A7 | 4 | — | 5 | 4073 | 4079 | 4211 | 4264 | 4356 | 8320 | 4344 | 4620 |
+| A8 | 2 | — | 4 | 3954 | 3972 | 4157 | 4423 | 8521 | 8450 | 4532 | 8655 |
+| A9 | 2 | — | 4 | 4140 | 4146 | 4175 | 4206 | 4255 | 4197 | 4297 | 4277 |
+| B0 | 2 | — | 3 | 4538 | 4542 | 4576 | 4622 | 4707 | 8720 | 4864 | 5016 |
+| B1 | 6 | — | 8 | 3872 | 3875 | 3953 | 3991 | 4069 | 8190 | 4017 | 4205 |
+| B2 | 2 | — | 4 | 4087 | 4092 | 4148 | 4239 | 4279 | 8278 | 4499 | 4307 |
+| B3 | 3 | — | 4 | 3997 | 4001 | 4162 | 4207 | 4281 | 8176 | 4301 | 4445 |
+| B4 | 6 | — | 7 | 3802 | 3806 | 3953 | 4010 | 4100 | 8173 | 4136 | 4309 |
+| B5 | 6 | — | 7 | 4133 | 4137 | 4178 | 4224 | 4312 | 8462 | 4317 | 4467 |
+| B6 | 2 | — | 4 | 3717 | 3722 | 3752 | 3807 | 3863 | 8029 | 4077 | 3873 |
+| B7 | 2 | — | 4 | 4107 | 4114 | 4193 | 4226 | 4277 | 8273 | 4346 | 4518 |
+| B8 | 2 | — | 4 | 4161 | 4166 | 4198 | 4220 | 4264 | 8400 | 4331 | 4478 |
+| B9 | 2 | — | 4 | 4097 | 4104 | 4215 | 4258 | 4338 | 8323 | 4348 | 4527 |
+| C0 | 7 | 7/8 | 10 | 4609 | 4614 | 4811 | 4891 | 5001 | 8448 | 4939 | 5097 |
+| C1 | 2 | 2/4 | 5 | 3920 | 3925 | 3981 | 4023 | 4098 | 8331 | 4229 | 4364 |
+| C2 | 3 | 3/4 | 5 | 4190 | 4198 | 4235 | 4270 | 4329 | 8474 | 4463 | 4344 |
+| C3 | 3 | 3/4 | 5 | 4193 | 4209 | 4389 | 4441 | 4519 | 8415 | 4448 | 4686 |
+| C4 | 5 | 5/6 | 7 | 4078 | 4094 | 4145 | 4193 | 4276 | 7964 | 4272 | 4406 |
+| C5 | 3 | 3/4 | 5 | 4225 | 4231 | 4264 | 4339 | 4385 | 8539 | 4448 | 4606 |
+| C6 | 3 | 3/5 | 6 | 4276 | 4282 | 4387 | 4436 | 4515 | 8294 | 4439 | 4685 |
+| C7 | 5 | 5/6 | 7 | 3917 | 3925 | 4033 | 4109 | 4206 | 8083 | 4172 | 4407 |
+| C8 | 3 | 3/5 | 6 | 4364 | 4372 | 4436 | 4505 | 4605 | 8457 | 4782 | 4616 |
+| C9 | 4 | 4/5 | 6 | 4131 | 4135 | 4434 | 4487 | 4564 | 9717 | 4477 | 4583 |
+
+The [retained comparison](#retained-measurements) found D2 before both
+Pub and T2 in all 15 persistent runs and none of the other 45. Here that
+held for seven of eight persistent controls. A8 published while pending
+at 4.532 ms, after submission but before D2 at 8.450 ms. Its extra sync
+started at 8.547 ms after the first swap. D2 preceded both swap completion
+and T2 in all eight persistent controls and none of the 22 uninterrupted
+runs. This association does not establish Qt’s internal scheduling cause.
+
+No late transition recurred. As in M5.7 B0, C6 and D2, M5.8 C9 published
+after sync ended and before submission (4.442, 4.477 and 4.487 ms).
+Publication raised pending, but swap completed at 4.564 ms before D2.
+Publication in this window alone was insufficient to induce alternation.
+
+### Measurement detail
+
+Suffixes identify zero-based rounds. For ticks 1–10 add 0…9 times one
+(U) or two (P) to the first render serial. The stride never changed.
+AS counts short armed swaps. IL gives long intervening swaps over all
+intervening swaps. Short means below half a refresh, using nominal 240 Hz
+for swaps without feedback. Y is the requested first translation in
+millionths of a physical pixel. A and C painted revision 1 as requested
+with zero displacement at matrix precision. B retained revision 0 at zero
+translation for one sync, so Y also gives its displacement. Recovery is
+in ms. No later mismatches occurred.
+
+Presentation percentages use ≥95% within 1.1 periods and ≥99% within two,
+with zero stalls required. Feedback gave 4,166,649 ns per period, hence
+4,583,313.9 and 8,333,298 ns limits before display rounding. Δ counts
+sequence steps 1/2/3. Space and Latency are median submission spacing
+and submission-to-presentation latency in ms. Verdict covers pacing alone.
+
+| Run | Cadence | Ticks | First | AS | IL | Y | Recovery | 1.1× % | 2× % | Δ | Space | Latency | Verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|
+| A0 | P | 836 | 253 | 1 | 834/835 | 134.1 | — | 0.000 | 53.950 | 0/586/9 | 8.333 | 11.671 | FAIL |
+| A1 | P | 827 | 253 | 2 | 824/826 | 175.5 | — | 0.000 | 54.266 | 0/559/27 | 8.354 | 11.599 | FAIL |
+| A2 | P | 837 | 253 | 2 | 835/836 | 209.7 | — | 0.000 | 52.517 | 0/589/7 | 8.343 | 11.662 | FAIL |
+| A3 | U | 1660 | 254 | 1660 | 0/0 | 207.9 | — | 98.304 | 99.067 | 1159/20/0 | 4.171 | 7.590 | PASS |
+| A4 | P | 832 | 256 | 1 | 831/831 | 259.2 | — | 0.000 | 53.638 | 0/574/17 | 8.342 | 11.644 | FAIL |
+| A5 | P | 826 | 253 | 1 | 825/825 | 165.6 | — | 0.000 | 51.282 | 0/556/29 | 8.357 | 11.641 | FAIL |
+| A6 | P | 837 | 253 | 4 | 833/836 | 172.8 | — | 0.000 | 50.084 | 0/587/8 | 8.339 | 11.666 | FAIL |
+| A7 | U | 1662 | 253 | 1662 | 0/0 | 196.2 | — | 98.561 | 99.492 | 1164/16/1 | 4.168 | 7.565 | PASS |
+| A8 | P | 835 | 256 | 1 | 834/834 | 342.9 | — | 0.000 | 52.357 | 0/584/10 | 8.337 | 11.569 | FAIL |
+| A9 | P | 827 | 255 | 4 | 820/826 | 184.5 | — | 0.000 | 51.195 | 0/558/28 | 8.353 | 11.644 | FAIL |
+| B0 | U | 1664 | 253 | 1664 | 0/0 | 173.7 | 4.192 | 98.648 | 99.239 | 1167/16/0 | 4.168 | 7.577 | PASS |
+| B1 | U | 1628 | 253 | 1628 | 0/0 | 231.3 | 4.454 | 95.554 | 97.733 | 1096/50/1 | 4.173 | 7.608 | FAIL |
+| B2 | U | 1641 | 254 | 1641 | 0/0 | 221.4 | 4.256 | 96.638 | 98.448 | 1121/39/0 | 4.178 | 7.620 | FAIL |
+| B3 | U | 1659 | 253 | 1659 | 0/0 | 100.8 | 4.198 | 98.132 | 99.066 | 1156/22/0 | 4.168 | 7.615 | PASS |
+| B4 | U | 1658 | 253 | 1658 | 0/0 | 219.6 | 4.391 | 98.131 | 98.895 | 1155/22/0 | 4.174 | 7.618 | FAIL |
+| B5 | U | 1655 | 253 | 1655 | 0/0 | 203.4 | 4.370 | 97.871 | 98.637 | 1149/25/0 | 4.165 | 7.598 | FAIL |
+| B6 | U | 1632 | 253 | 1632 | 0/0 | 189.9 | 4.343 | 95.917 | 97.828 | 1104/46/1 | 4.172 | 7.660 | FAIL |
+| B7 | U | 1638 | 252 | 1638 | 0/0 | 186.3 | 4.110 | 96.370 | 98.617 | 1115/42/0 | 4.171 | 7.602 | FAIL |
+| B8 | U | 1641 | 253 | 1641 | 0/0 | 165.6 | 4.227 | 96.638 | 98.448 | 1121/39/0 | 4.165 | 7.575 | FAIL |
+| B9 | U | 1661 | 253 | 1661 | 0/0 | 164.7 | 4.223 | 98.390 | 99.068 | 1161/19/0 | 4.169 | 7.591 | PASS |
+| C0 | U | 1633 | 253 | 1633 | 0/0 | 189.9 | — | 95.920 | 97.830 | 1105/47/0 | 4.174 | 7.588 | FAIL |
+| C1 | U | 1647 | 253 | 1647 | 0/0 | 198.9 | — | 97.170 | 98.628 | 1133/33/0 | 4.172 | 7.594 | FAIL |
+| C2 | U | 1641 | 253 | 1641 | 0/0 | 264.6 | — | 96.638 | 98.534 | 1121/39/0 | 4.168 | 7.647 | FAIL |
+| C3 | U | 1610 | 253 | 1610 | 0/0 | 155.7 | — | 94.420 | 97.254 | 1066/56/7 | 4.182 | 7.591 | FAIL |
+| C4 | U | 1641 | 253 | 1641 | 0/0 | 214.2 | — | 96.724 | 98.534 | 1122/37/1 | 4.171 | 7.577 | FAIL |
+| C5 | U | 1673 | 253 | 1673 | 0/0 | 206.1 | — | 99.413 | 99.581 | 1185/7/0 | 4.165 | 7.624 | PASS |
+| C6 | U | 1641 | 254 | 1641 | 0/0 | 194.4 | — | 96.638 | 98.276 | 1121/39/0 | 4.176 | 7.563 | FAIL |
+| C7 | U | 1649 | 253 | 1649 | 0/0 | 196.2 | — | 97.346 | 98.716 | 1137/31/0 | 4.175 | 7.617 | FAIL |
+| C8 | U | 1635 | 253 | 1635 | 0/0 | 238.5 | — | 96.101 | 98.180 | 1109/45/0 | 4.172 | 7.626 | FAIL |
+| C9 | U | 1657 | 253 | 1657 | 0/0 | 263.7 | — | 98.044 | 99.065 | 1153/23/0 | 4.181 | 7.568 | PASS |
+
+All eight persistent runs failed. Among 22 uninterrupted runs, 15 failed
+the two-period limit, including C3 which also missed the fast limit.
+Of 713 uninterrupted two-step intervals, 366 met the exact two-period
+limit and 347 exceeded it. All 11 three-step intervals missed. Persistent
+runs had 2,478 passing and 2,115 failing two-step intervals plus 135
+three-step misses.
+
+Pooling uninterrupted intervals by two-period result, median submission
+spacing was 4.171 ms for passes and 4.243 ms for misses. Median latency
+went from 7.601 to 7.597 ms across passing pairs and from 7.597 to
+11.705 ms across misses. Investigate where that extra refresh arises
+between submission and presentation, retaining adjacent submission times
+and exact feedback deadlines. The early update alone did not resolve it.
+Production changes and fresh qualification remain separate decisions.
+
+## M5.8 first-motion timing — 2026-12-21
+
+**M5.1 remains failed.** [Sections 1–3](m5.8.md) and documentation are
+complete. The isolated alignment gate passed. This stage ended before the separately approved native session above.
+
+### Retained measurements
+
+Analyzed each measurement in `alignment-01` and `alignment-phase-01`.
+All 60 first setters returned with a pending update. Only the 15 persistently
+alternating processes had a second delivery before both tick two's advance
+and the first publication after motion began. These are observed events.
+They do not establish how Qt chose to schedule a render.
+
+| Session and policy | Persistent process indices | Late onset | Uninterrupted count |
+|---|---|---|---:|
+| M5.6 control | 2, 4, 5, 6, 7, 9 | None | 4 |
+| M5.6 treatment | None | None | 10 |
+| M5.7 A | 0, 1, 4, 5 | None | 6 |
+| M5.7 B | None | 0 | 9 |
+| M5.7 C | 1, 2, 3, 5, 8 | 6 | 4 |
+| M5.7 D | None | 2 | 9 |
+
+At each late transition the armed sync painted the previous generation.
+After sync ended, publication raised pending from false to true before
+submission. The second delivery preceded swap completion. An intervening
+sync then painted the new generation before the next reader tick.
+Times below are microseconds from the triggering advance, rounded.
+
+| M5.7 | Tick | Sync end | Published | Submitted | Second delivery | Swap | Extra sync | Painted generation |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| B0 | 1294 | 3580 | 3695 | 3808 | 3858 | 3924 | 3946 | 1417 → 1418 |
+| C6 | 1467 | 2560 | 2809 | 2920 | 3021 | 3191 | 3247 | 1590 → 1591 |
+| D2 | 1464 | 3862 | 3926 | 4024 | 4164 | 4344 | 4398 | 1587 → 1588 |
+
+B0 executed the recurring alignment update. C6 and D2 suppressed it.
+Publication timing therefore warrants independent investigation.
+
+The existing deadline analysis retains sequence steps, signed excess,
+latency and adjacent frame context. Across processes the median submission
+spacing ranged from 4.161 to 4.182 ms for uninterrupted cadence and
+8.321 to 8.356 ms for persistent alternation. Corresponding median
+submission-to-presentation latencies ranged from 7.543 to 7.660 ms and
+11.623 to 11.726 ms. Only 15/42 uninterrupted measurements passed pacing.
+All 15 persistent and three mixed measurements failed.
+
+### Isolated verification
+
+Built the instrumented Qt 6.12.0 Release copy in `build/m58`.
+Sandboxed Xvfb connections failed in `m58-smoke-01` and `m58-compat-01`.
+Fresh isolated runs outside the sandbox completed. All three Vulkan A
+processes in `m58-smoke-02` passed traversal and authoritative correlation
+on the NVIDIA GeForce RTX 4080 Laptop GPU.
+
+| Policy | Ticks | Syncs | Early calls | Suppressions | Stale syncs |
+|---|---:|---:|---:|---:|---:|
+| A control | 25 | 296 | 0 | 0 | 0 |
+| B skipfirst | 34 | 314 | 0 | 1 | 1 |
+| C earlyfirst | 32 | 313 | 1 | 1 | 0 |
+
+C entered and returned from the early call with pending true. Its first
+sync painted revision 1 with the requested translation at matrix precision.
+B retained revision 0 for one sync and recovered after 49.798 ms.
+C still alternated under Xvfb. Isolated runs have no native presentation
+feedback and cannot resolve the desktop pacing question.
+
+All nine retained native sessions replayed unchanged. Two independent
+timing analyses of both retained alignment sessions and the isolated
+trio matched byte for byte in `build/m58/report-{1,2}.json`. Both
+ordinary viewers rebuilt and all 16 Qt 6.8.0 and 6.12.0 OpenGL/Vulkan
+A–D combinations passed in `m58-compat-02`. Both new completed sessions
+also replayed. Qualification tests passed 52/52 and desktop tests 5/5.
+Ruff lint and formatting passed for both directories. `task check` passed
+99 tests. Documentation, artifact storage and whitespace checks passed.
+
 ## M5.7 native alignment phases — 2026-12-21
 
 **M5.1 remains failed.** Keep the production alignment update. Investigate

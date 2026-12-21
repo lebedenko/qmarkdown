@@ -15,10 +15,11 @@ from acceptance import (
     validate_native,
     write_report,
 )
-from alignment import POLICIES
+from alignment import POLICIES, TIMING
 from prepare import BASE, ROOT, VERSIONS
 from prepare_alignment import BASE as ALIGN_BASE
 from prepare_alignment_phase import BASE as PHASE_BASE
+from prepare_alignment_timing import BASE as TIMING_BASE
 from prepare_updates import BASE as UPDATE_BASE
 
 # The prepare module adds the shared desktop helpers to the import path.
@@ -68,11 +69,14 @@ def attempt(
     updates=False,
     variant=None,
     phase=False,
+    timing_policy=False,
 ):
     if native:
         display(root)
     dest = (
-        PHASE_BASE
+        TIMING_BASE
+        if timing_policy
+        else PHASE_BASE
         if phase
         else ALIGN_BASE
         if variant
@@ -104,7 +108,14 @@ def attempt(
         if variant:
             check(
                 (v, api, mode) == ("6.12.0", "vulkan", "A")
-                and variant in (POLICIES if phase else ("control", "treatment")),
+                and variant
+                in (
+                    TIMING
+                    if timing_policy
+                    else POLICIES
+                    if phase
+                    else ("control", "treatment")
+                ),
                 "alignment mode",
             )
             command.append("--" + variant)

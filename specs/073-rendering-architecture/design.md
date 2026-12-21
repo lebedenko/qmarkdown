@@ -1,5 +1,13 @@
 # Evaluation design
 
+## M5.8 approval — 2026-12-21
+
+The owner approved [sections 1–3 and documentation](m5.8.md). Reuse the phase probes in a separate Release copy. In C mark the surface dirty after the first setter and before the explicit window request. Assign snap during animation and suppress only its first update. Join bounded events to render serials and presentation feedback offline. A and B isolate the effect of suppression.
+
+[Local results](verification.md#m58-first-motion-timing--2026-12-21) are recorded. The owner separately approved one [section 4](m5.8.md) native session, offline analysis and documentation on 2026-12-21. Reuse the verified binary for 39 fresh processes. Compare second delivery against publication, first swap completion and tick two, then separate submission spacing from presentation latency.
+
+[Native results](verification.md#m58-native-first-motion--2026-12-21) — A8 limits the earlier publication ordering criterion. C matched B’s cadence and A’s alignment. M5.1 remains failed.
+
 ## M5.7 approval — 2026-12-21
 
 The owner initially approved [sections 1–4](m5.7.md). Use a separate Release copy with independent tick-based switches, bounded event and matrix traces, and offline joins by render serial and monotonic time (§2–3).

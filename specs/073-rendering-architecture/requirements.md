@@ -1,5 +1,13 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.8 approval — 2026-12-21
+
+The owner approved [sections 1–3 and documentation](m5.8.md). Determine whether early invalidation preserves first-sync alignment and distinguish startup alternation, late transitions and presentation misses. Require valid tick attribution, traversal and frame correlation with zero stale observations in C before recommending native execution.
+
+[Local results](verification.md#m58-first-motion-timing--2026-12-21) are recorded. The owner separately approved one [section 4](m5.8.md) native session, offline analysis and documentation on 2026-12-21. Assess alignment, cadence and pacing independently per process under the existing thresholds.
+
+[Native results](verification.md#m58-native-first-motion--2026-12-21) — C met the alignment target and avoided persistent alternation. Only two C measurements passed pacing. M5.1 remains failed.
+
 ## M5.7 approval — 2026-12-21
 
 The owner initially approved [sections 1–4](m5.7.md). Distinguish initial and recurring alignment requests, check retained alignment at every sync and explain deadline sensitivity per process with unchanged acceptance limits (§1–3).
