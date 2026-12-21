@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.14 probe overhead — 2026-12-21
+
+The owner approved [M5.14](m5.14.md) for isolated diagnostics and offline analysis only. Use one disposable viewer, balanced O/B/F blocks, strict per-render evidence and signed within-block comparisons. Keep historical processes separate.
+
 ## M5.13 uninterrupted delays and GPU timing — 2026-12-21
 
 The approved [M5.13 design](m5.13.md) separates mixed processes and historical C, compares signed timing changes within sessions and checks matched controls and recurrence. Validate Vulkan clock correlation and probe overhead independently on xcb. Native work requires separate approval.

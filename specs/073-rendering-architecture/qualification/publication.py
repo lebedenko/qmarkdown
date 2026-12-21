@@ -51,7 +51,7 @@ ACTIONS = {
 }
 
 
-def reconstruct(raw, policy, *, checkpoint=False, native=False):
+def reconstruct(raw, policy, *, checkpoint=False, native=False, compositions=None):
     """Merge GUI events with sync barriers before projecting onto reader-v1."""
     extra = raw["publication"]
     trace = raw["updateTrace"]
@@ -134,6 +134,10 @@ def reconstruct(raw, policy, *, checkpoint=False, native=False):
                     composed = paint
                     if when and applied in eligible_ids:
                         delays.append(sync["syncEndNs"] - when)
+                    if when and compositions is not None:
+                        compositions.append(
+                            (j, sync["syncEndNs"] - when, applied in eligible_ids)
+                        )
                     stamps[applied] = (0, generation, flags)
             check(type(actual) is int and type(exact) is int, "sync fields")
             check(exact == composed, "composed generation")

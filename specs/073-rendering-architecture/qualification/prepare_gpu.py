@@ -1,4 +1,4 @@
-"""Generate only a private M5.13 viewer, linking the pinned M5.11 module."""
+"""Generate private M5.13 and M5.14 viewers, linking the pinned M5.11 module."""
 
 import subprocess
 
@@ -12,35 +12,53 @@ DEST = BASE / VERSION
 DRIVER = DEST / "pacing-driver"
 
 
-def prepare():
+def prepare(*, experiment=False):
+    base = ROOT / "build/m514" if experiment else BASE
+    dest = base / VERSION
+    driver = dest / "pacing-driver"
     cd.build()
-    source = BASE / "viewer"
+    source = base / "viewer"
     source.mkdir(parents=True, exist_ok=True)
-    DEST.mkdir(exist_ok=True)
+    dest.mkdir(exist_ok=True)
     for link, target in [
-        (BASE / "source", cd.BASE / "source"),
-        (BASE / "desktop", HERE.parent / "desktop"),
-        (DEST / "src", cd.BASE / VERSION / "src"),
-        (DEST / "qml", cd.BASE / VERSION / "qml"),
+        (base / "source", cd.BASE / "source"),
+        (base / "desktop", HERE.parent / "desktop"),
+        (dest / "src", cd.BASE / VERSION / "src"),
+        (dest / "qml", cd.BASE / VERSION / "qml"),
     ]:
         if not link.exists():
             link.symlink_to(target)
         check(link.resolve() == target.resolve(), "unexpected build layout")
     code = (HERE / "viewer.cpp").read_text()
+    mode = (
+        'const auto probeMode = qgetenv("M514_MODE"); if (probeMode != "F" && probeMode != "B" && probeMode != "O") return 2; const bool enabled = probeMode == "F";'
+        if experiment
+        else 'const bool enabled = qEnvironmentVariableIsSet("M513_GPU");'
+    )
+    attach = (
+        'if (probeMode != "O") timing.attach(window, *probe, enabled);'
+        if experiment
+        else "if (enabled) timing.attach(window, *probe);"
+    )
+    record = 'if (enabled) result["gpuTiming"] = timing.finish(probe->completed);'
+    if experiment:
+        record += '\n    result["experiment"] = timing.experiment(probeMode, probe->completed);'
     for marker, addition in [
         ('#include "startup.h"', '#include "gpu_timing.h"'),
         (
             "std::unique_ptr<StartupCapture> probe;",
-            'GpuTiming timing;\n    const bool enabled = qEnvironmentVariableIsSet("M513_GPU");\n    if (app.platformName() != "xcb" || !updates || variant != "--every") return 2;',
+            "GpuTiming timing;\n    "
+            + mode
+            + '\n    if (app.platformName() != "xcb" || !updates || variant != "--every") return 2;',
         ),
         (
             "probe = std::make_unique<StartupCapture>(window);",
-            "if (enabled) timing.attach(window, *probe);",
+            attach,
         ),
         ("    const auto motionOffset = timer.nsecsElapsed();", ""),
         (
             'result["startup"] = probe->record(warmup, end);',
-            'if (enabled) result["gpuTiming"] = timing.finish(probe->completed);',
+            record,
         ),
     ]:
         check(code.count(marker) == 1, marker)
@@ -67,7 +85,7 @@ target_link_libraries(viewer PRIVATE Vulkan::Vulkan)
             "-S",
             source,
             "-B",
-            DRIVER,
+            driver,
             "-DCMAKE_BUILD_TYPE=Release",
             f"-DCMAKE_PREFIX_PATH={ROOT}/build/qt-{VERSION}",
             *[
@@ -83,7 +101,7 @@ target_link_libraries(viewer PRIVATE Vulkan::Vulkan)
         ],
         check=True,
     )
-    subprocess.run(["cmake", "--build", DRIVER, "-j2"], check=True)
+    subprocess.run(["cmake", "--build", driver, "-j2"], check=True)
 
 
 if __name__ == "__main__":

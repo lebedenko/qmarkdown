@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.14 probe overhead — 2026-12-21
+
+The owner approved [M5.14](m5.14.md) for isolated diagnostics and offline analysis only. Isolate the cadence and CPU costs of external commands and remaining GPU instrumentation under the unchanged 125% C workload. Retain C and the failed M5.1 verdict.
+
 ## M5.13 uninterrupted delays and GPU timing — 2026-12-21
 
 The owner approved [M5.13](m5.13.md) for offline replay, disposable GPU diagnostics and isolated verification only. Explain uninterrupted deadline failures as far as the evidence permits. Preserve C, existing captures and all acceptance thresholds. M5.1 remains failed.

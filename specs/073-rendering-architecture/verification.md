@@ -1,5 +1,116 @@
 # Actual verification
 
+## M5.14 probe overhead — 2026-12-21
+
+**Retain C. M5.1 remains failed.** All 18 [approved isolated processes](m5.14.md)
+completed once, in order, with clean logs and valid RTX 4080 Laptop GPU
+evidence. No native launches. F gained frames against O in five blocks
+and tied in one. F also gained against B in five. Both meet the diagnostic
+rule in the opposite direction to the historical loss against O.
+B lost against O in four blocks, short of five. No extra-render rate
+difference qualified.
+
+Repeat the balanced isolated comparison under separate approval before
+native use. Include a split between query recording and setup/calibration
+to investigate F − B. Keep both controls. The effect changes markedly
+with launch order and the session includes a broad slowdown across modes.
+These results establish neither equivalence nor a causal speedup.
+
+### Processes
+
+Measurement only. Every frame had one attributable gap. Rate is extra
+renders per 100 gaps. Runs show longest uninterrupted / alternating
+lengths in gaps. First four processes were mixed. All remaining processes
+alternated persistently, leaving the rate unable to distinguish them.
+Spacing, render start to submission, publication and GPU are medians in
+µs. F used KHR calibration with 64 valid bits at 1 ns per tick. Last
+column gives selected deviations before/after and signed drift in ns.
+
+| Launch | Frames | Extra | Rate | Transitions | Runs | Spacing | Render | Publication | GPU | Deviations and drift |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 O | 112 | 59 | 52.68 | 37 | 10 / 12 | 10650.26 | 35.0 | 1735.49 | — | — |
+| 2 B | 121 | 49 | 40.5 | 57 | 8 / 5 | 6727.86 | 40.89 | 5080.08 | — | — |
+| 3 F | 127 | 43 | 33.86 | 66 | 6 / 4 | 6684.58 | 41.12 | 920.74 | 10.46 | [1536, 1920] -12198 |
+| 4 F | 118 | 51 | 43.22 | 53 | 7 / 5 | 7022.0 | 41.85 | 5115.2 | 10.4 | [1568, 2112] -12037 |
+| 5 B | 30 | 30 | 100.0 | 0 | 0 / 30 | 33534.35 | 121.25 | 15536.41 | — | — |
+| 6 O | 70 | 70 | 100.0 | 0 | 0 / 70 | 13891.15 | 49.92 | 6510.96 | — | — |
+| 7 B | 24 | 24 | 100.0 | 0 | 0 / 24 | 41706.82 | 134.41 | 20279.83 | — | — |
+| 8 F | 29 | 29 | 100.0 | 0 | 0 / 29 | 37503.95 | 132.93 | 18047.73 | 52.9 | [2272, 3168] -12098 |
+| 9 O | 27 | 27 | 100.0 | 0 | 0 / 27 | 37014.88 | 104.52 | 10486.9 | — | — |
+| 10 O | 31 | 31 | 100.0 | 0 | 0 / 31 | 39843.73 | 114.17 | 9603.8 | — | — |
+| 11 F | 31 | 31 | 100.0 | 0 | 0 / 31 | 28251.28 | 130.01 | 12756.4 | 55.46 | [2400, 3232] -12567 |
+| 12 B | 38 | 38 | 100.0 | 0 | 0 / 38 | 20630.08 | 116.3 | 9573.11 | — | — |
+| 13 F | 45 | 45 | 100.0 | 0 | 0 / 45 | 19913.83 | 92.1 | 8927.04 | 56.48 | [3232, 3168] -13183 |
+| 14 O | 38 | 38 | 100.0 | 0 | 0 / 38 | 26005.97 | 129.04 | 10742.61 | — | — |
+| 15 B | 14 | 14 | 100.0 | 0 | 0 / 14 | 60791.32 | 169.39 | 13002.69 | — | — |
+| 16 B | 17 | 17 | 100.0 | 0 | 0 / 17 | 61074.55 | 172.7 | 3945.04 | — | — |
+| 17 O | 38 | 38 | 100.0 | 0 | 0 / 38 | 20558.67 | 92.32 | 9383.3 | — | — |
+| 18 F | 41 | 41 | 100.0 | 0 | 0 / 41 | 20116.32 | 102.57 | 8847.02 | 60.26 | [2368, 3200] -13067 |
+
+Traversal preparations/paints/uploads were 6/20/16 throughout. Sustained
+increments and stale counts were zero. CPU/GPU resident bytes stayed at
+21,300,480/17,040,384 and prepared at 97,362. All F queries and B/F
+boundary associations were complete, including unarmed renders.
+
+Historical M5.13 at 125% replayed separately. In FOOF order the four
+mixed processes yielded 116, 147, 124 and 116 frames. Measured extras
+were 60, 9, 42 and 52 (51.72, 6.12, 33.87 and 44.83 per 100 gaps).
+The earlier 74, 10, 49 and 71 counted gaps across the entire motion.
+
+### Paired results
+
+BO, FB and FO subtract the second mode from the first. Blocks follow
+OBF, FBO, BFO, OFB, FOB, BOF. Percent uses the second mode's frame count
+as denominator. Order columns split by which mode launched earlier.
+Omissions exclude blocks 1 through 6 in turn. Render50 is the difference
+in process median render start to submission in µs.
+
+| Pair and metric | Blocks | Median | First earlier, second earlier | Omission medians |
+|---|---|---:|---|---|
+| BO percent | 8.04, -57.14, -11.11, 22.58, -63.16, -55.26 | -33.19 | -55.26, 8.04 | -55.26, -11.11, -55.26, -55.26, -11.11, -11.11 |
+| BO rate | -12.18, 0.0, 0.0, 0.0, 0.0, 0.0 | 0.0 | 0.0, 0.0 | 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 |
+| BO render50 | 5.89, 71.32, 29.89, 2.13, 40.35, 80.38 | 35.12 | 71.32, 5.89 | 40.35, 29.89, 40.35, 40.35, 29.89, 29.89 |
+| FB percent | 4.96, 293.33, 20.83, -18.42, 221.43, 141.18 | 81.0 | 221.43, 20.83 | 141.18, 20.83, 141.18, 141.18, 20.83, 20.83 |
+| FB rate | -6.64, -56.78, 0.0, 0.0, 0.0, 0.0 | 0.0 | 0.0, 0.0 | 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 |
+| FB render50 | 0.23, -79.39, -1.48, 13.71, -77.29, -70.14 | -35.81 | -77.29, -1.48 | -70.14, -1.48, -70.14, -70.14, -1.48, -1.48 |
+| FO percent | 13.39, 68.57, 7.41, 0.0, 18.42, 7.89 | 10.64 | 18.42, 7.89 | 7.89, 7.89, 13.39, 13.39, 7.89, 13.39 |
+| FO rate | -18.82, -56.78, 0.0, 0.0, 0.0, 0.0 | 0.0 | 0.0, 0.0 | 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 |
+| FO render50 | 6.12, -8.07, 28.41, 15.85, -36.94, 10.24 | 8.18 | -8.07, 10.24 | 10.24, 10.24, 6.12, 6.12, 10.24, 6.12 |
+
+B increased median render time in every block. Its median increase
+was 71.32 µs when B preceded O and 5.89 µs otherwise. F − O increased
+in four blocks. CPU timing is sensitive to the changing workload cadence.
+In particular, submission to swap varied on a millisecond scale.
+
+Median paired changes in process medians, µs. The detailed analysis
+retains p50, p95, p99 and maxima in ns by process and window with
+individual matched differences, order splits and omissions for shared
+measurement timings.
+
+| Pair | Sync end to submission | Render to submission | Submission to swap | Sync start to swap | Publication | Spacing |
+|---|---:|---:|---:|---:|---:|---:|
+| BO | 31.54 | 35.12 | 8194.56 | 8276.69 | 2802.33 | 12167.57 |
+| FB | −46.99 | −35.81 | −6509.68 | −6578.70 | −3153.87 | −15357.61 |
+| FO | 7.22 | 8.18 | −1146.36 | −1174.77 | −675.52 | −5028.91 |
+
+### Evidence and checks
+
+Ignored build/m514 retains 8.4 MiB locally. The manifest includes ordered
+capture digests. Both replays were byte-identical. The M5.13 external
+report and delay5/6 hashes matched the [previous record](#reproduction-and-checks).
+
+| Artifact | SHA-256 |
+|---|---|
+| Qt 6.12.0 Release viewer | `e9586f5acb9857e76798af4af1c3fbf706cb308d628df93e8576f93ea47dde30` |
+| M5.11 module | `57d0f1ad18439c01407c314bc9123c40a5134a40b7ae59bd5875ea457f8a91e1` |
+| Qt Core | `26341368e3f2017ab9e33a3faa8806ae87fd59f2f8491f4c5aa7e8c1053b8a05` |
+| isolated/manifest.json | `e20f6982aaf67ae7bc5e69c00bdd671db6457c186ddf28961d0e1b59261779cb` |
+| analysis.json | `1682ab3e926a8b9624162cd2ae8eb79386e93adb2be628af9c2d96d7ea81de77` |
+
+Passed 10 focused tests, 126 qualification tests including those 10,
+five desktop tests and Ruff lint and formatting across both directories.
+Documentation, storage, whitespace and `task check` (99 tests) passed.
+
 ## M5.13 uninterrupted delays and GPU timing — 2026-12-21
 
 **Retain C. Revise the probe before native use. M5.1 remains failed.**

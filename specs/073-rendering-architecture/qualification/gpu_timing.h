@@ -77,16 +77,18 @@ struct GpuTiming {
         }
     }
 
-    void attach(QQuickWindow &w, StartupCapture &cpu) {
-        auto config = w.graphicsConfiguration();
-        config.setDeviceExtensions({"VK_KHR_calibrated_timestamps", "VK_EXT_calibrated_timestamps"});
-        w.setGraphicsConfiguration(config);
+    void attach(QQuickWindow &w, StartupCapture &cpu, bool full = true) {
+        if (full) {
+            auto config = w.graphicsConfiguration();
+            config.setDeviceExtensions({"VK_KHR_calibrated_timestamps", "VK_EXT_calibrated_timestamps"});
+            w.setGraphicsConfiguration(config);
+        }
         QObject::connect(
             &w, &QQuickWindow::beforeRendering, &w,
-            [this, &w, &cpu] {
-                if (cpu.count == 1)
+            [this, &w, &cpu, full] {
+                if (full && cpu.count == 1)
                     initialize(w);
-                if (!pool || cpu.overflow)
+                if ((full && !pool) || cpu.overflow)
                     return;
                 // Flush deferred QRhi commands before acquiring the native buffer.
                 w.beginExternalCommands();
@@ -96,14 +98,16 @@ struct GpuTiming {
                     return;
                 auto index = cpu.count - 1;
                 slotsBySerial[index].tick = cpu.current->tick;
+                if (!full)
+                    return;
                 vkCmdResetQueryPool(cmd, pool, 2 * index, 2);
                 vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, pool, 2 * index);
             },
             Qt::DirectConnection);
         QObject::connect(
             &w, &QQuickWindow::afterRendering, &w,
-            [this, &w, &cpu] {
-                if (!pool || cpu.overflow)
+            [this, &w, &cpu, full] {
+                if ((full && !pool) || cpu.overflow)
                     return;
                 // Flush deferred QRhi commands before acquiring the native buffer.
                 w.beginExternalCommands();
@@ -111,7 +115,8 @@ struct GpuTiming {
                 auto cmd = buffer(w);
                 if (!cmd || slotsBySerial[cpu.count - 1].tick < 0)
                     return;
-                vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, 2 * cpu.count - 1);
+                if (full)
+                    vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, 2 * cpu.count - 1);
                 slotsBySerial[cpu.count - 1].ended = true;
                 recorded = cpu.count;
             },
@@ -124,6 +129,18 @@ struct GpuTiming {
                 pool = VK_NULL_HANDLE;
             },
             Qt::DirectConnection);
+    }
+
+    QJsonObject experiment(const QByteArray &mode, size_t count) const {
+        if (recorded != (mode == "O" ? 0 : count) || count > slotsBySerial.size())
+            qFatal("External command count mismatch");
+        QJsonArray pairs;
+        for (size_t i = 0; i < recorded; ++i) {
+            if (!slotsBySerial[i].ended)
+                qFatal("Incomplete external commands");
+            pairs.append(QJsonArray{qint64(i), slotsBySerial[i].tick});
+        }
+        return {{"version", 1}, {"mode", QString::fromLatin1(mode)}, {"boundaries", pairs}};
     }
 
     QJsonArray calibrate() const {

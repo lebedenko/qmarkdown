@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.14 probe overhead — 2026-12-21
+
+The owner approved [M5.14](m5.14.md) for isolated diagnostics and offline analysis only. Tested evidence and decision guards, supervised 18 isolated processes, replayed twice and recorded checksums, limitations and the recommendation in [verification](verification.md#m514-probe-overhead--2026-12-21).
+
 ## M5.13 uninterrupted delays and GPU timing — 2026-12-21
 
 The owner approved [M5.13](m5.13.md). Replay the three sessions twice, verify prior checksums, test the private GPU record and compare eight isolated processes. Record capability, correctness, overhead and the decision in [verification](verification.md#m513-uninterrupted-delays-and-gpu-timing--2026-12-21).
