@@ -7,6 +7,7 @@ import math
 import os
 import subprocess
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import gpu
@@ -207,7 +208,9 @@ def save(path, value):
         f.write(json.dumps(value, sort_keys=True) + "\n")
 
 
-def run(capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None):
+def run(
+    capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None, observer=None
+):
     root = (base or BASE) / "isolated"
     intervals = []
     boundaries = []
@@ -251,8 +254,11 @@ def run(capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None):
         launches = []
         first = len(rows)
         for i, mode in enumerate("".join(blocks), 1):
+            condition = mode
+            if observer:
+                mode = "F"
             verify()
-            path = folder / f"{i:02}-{mode}.jsonl"
+            path = folder / f"{i:02}-{condition}.jsonl"
             before = path.with_suffix(".pre.json")
             after = path.with_suffix(".post.json")
             if capture:
@@ -263,16 +269,21 @@ def run(capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None):
             check(pre["uuid"] == uuid and pre["start"] > previous, "identity or order")
             if capture:
                 try:
-                    reader.launch(
-                        path,
-                        gpu.VERSION,
-                        "vulkan",
-                        1.25,
-                        False,
-                        "every",
-                        "A",
-                        base=BASE,
-                    )
+                    with (
+                        observer.observe(path, uuid)
+                        if observer and condition == "B"
+                        else nullcontext()
+                    ):
+                        reader.launch(
+                            path,
+                            gpu.VERSION,
+                            "vulkan",
+                            1.25,
+                            False,
+                            "every",
+                            "A",
+                            base=BASE,
+                        )
                 finally:
                     save(after, snapshot())
             post = json.loads(after.read_text())
@@ -280,6 +291,11 @@ def run(capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None):
             previous = post["start"] + gpu.uint(post["duration"])
             verify()
             row = validate(path, mode, pre, post)
+            if observer:
+                row["condition"] = condition
+                if condition == "B":
+                    telemetry = path.with_suffix(".samples.json")
+                    hashes[str(telemetry.relative_to(root))] = o.digest(telemetry)
             if inspect:
                 inspect(row, path)
             launches.append(str(path.relative_to(root)))
@@ -312,6 +328,8 @@ def run(capture, *, base=None, sessions=SESSIONS, pins=None, inspect=None):
     }
     if pins:
         manifest.update(sessions=boundaries, intervals=intervals)
+    if observer:
+        manifest.update(observer=observer.CONFIG, schedule=list(sessions), idleNs=IDLE)
     file = root / "manifest.json"
     if capture:
         save(file, manifest)

@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.17 GPU state and late slowdowns — 2026-12-22
+
+The owner approved [M5.17](m5.17.md) for private diagnostics, read-only sampling and 32 isolated launches. Correlate clock and state observations with late slowdowns and test sampling interference. Keep C as the reference and M5.1 failed. Require three covered B slowdowns for recurrence and assess sampling effects first.
+
 ## M5.16 isolated timing stability — 2026-12-22
 
 The owner approved [M5.16](m5.16.md) for private tooling, replay, read-only snapshots and 32 isolated processes only. Test whether eight-launch sessions stabilize isolated C measurements across all four probe modes. Keep M5.1 failed and all acceptance criteria unchanged.

@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.17 GPU state and late slowdowns — 2026-12-22
+
+The owner approved [M5.17](m5.17.md) for private diagnostics, read-only sampling and 32 isolated launches. Verify 64 historical processes, test the observer and detectors, capture once, replay twice and record the decision. Require all nine historical quarter flags and both F onsets before launch. Test failure handling, phase attribution and paired effects. Preserve all evidence locally and report [verification](verification.md).
+
 ## M5.16 isolated timing stability — 2026-12-22
 
 The owner approved [M5.16](m5.16.md) for private tooling, replay, read-only snapshots and 32 isolated processes only. Test schedule, attribution, thresholds and evidence integrity. Require five exact historical detections before capture. Replay twice, verify historical hashes and run local checks. Record outcomes in [verification](verification.md).

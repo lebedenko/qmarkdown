@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.17 GPU state and late slowdowns — 2026-12-22
+
+The owner approved [M5.17](m5.17.md) for private diagnostics, read-only sampling and 32 isolated launches. Use supervised external NVML sampling, calibrated event timelines and balanced F-only pairs. Reuse the M5.15 viewer and M5.11 module. Keep full GPU timestamps in both conditions. Attribute gaps to their later tick and retain transition intervals on CLOCK_MONOTONIC.
+
 ## M5.16 isolated timing stability — 2026-12-22
 
 The owner approved [M5.16](m5.16.md) for private tooling, replay, read-only snapshots and 32 isolated processes only. Reuse the M5.15 binaries, workload, order and validation. Freeze quarter thresholds before capture, split each balanced replicate in two and measure three fixed idle intervals. Compare stability separately from probe effects.

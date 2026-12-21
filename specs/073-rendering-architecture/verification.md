@@ -1,5 +1,168 @@
 # Actual verification
 
+## M5.17 GPU state and late slowdowns — 2026-12-22
+
+**Retain C. M5.1 remains failed.** [M5.17](m5.17.md) is inconclusive.
+Only two sampled slowdowns met the quarter rule, below the minimum
+of three. Both observed P5 brackets followed both timing onsets.
+Two more measurement transitions occurred without quarter flags.
+Reassess P5 as an indicator. Investigate GPU execution and submission
+timing separately from presentation, queueing and synchronization under
+separate approval. No extra runs, normalization or acceptance changes.
+
+### Historical preflight
+
+Replayed all 64 processes before capture. M5.15 positions 15 and 29–32
+and M5.16 positions 23, 24, 31 and 32 reproduced the nine flags.
+Both F cases were position 31. The first qualifying submissions were
+743.35 and 664.79 ms, with calibrated starts at 743.37 and 664.82 ms.
+None of the 14 unaffected F processes qualified. Other modes lack
+GPU durations. Swap onsets occurred in all nine cases and also at
+711.1 ms in unflagged M5.16 position 16. Spacing detected all nine
+and 21/27 and 17/28 unaffected processes respectively. It has poor
+specificity. These thresholds were exploratory on historical data.
+
+First → last 100 ms bin, medians of process medians. Each affected
+GPU series contains one F process. Full distributions and events
+are in the local history.
+
+| Experiment | Late | Swap ms | GPU µs |
+| --- | --- | --- | --- |
+| M5.15 | 5 | 4.916 → 5.414 | 10.50 → 31.26 |
+| M5.15 | other 27 | 4.913 → 4.925 | 10.30 → 10.24 |
+| M5.16 | 4 | 4.962 → 5.396 | 10.46 → 31.84 |
+| M5.16 | other 28 | 4.933 → 4.899 | 10.27 → 10.27 |
+
+### Sampling interference
+
+All 32 isolated F launches completed once with valid correctness,
+identity and calibration checks and empty stderr logs. The one idle
+lasted 120.000087233 seconds. B minus A medians over 16 adjacent
+pairs, split by session and order. The final column spans all 16
+leave-one-out medians. Frequency uses a difference of proportions.
+
+| Measure | Combined | S1 | S2 | AB | BA | Omission range |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Frames % | +2.16 | +1.69 | +3.52 | +2.20 | +0.50 | +1.69 to +2.63 |
+| Extras per 100 gaps | −3.87 | −3.87 | −3.85 | −3.87 | −1.96 | −4.96 to −2.78 |
+| CPU render µs | +0.80 | +0.89 | +0.79 | −0.30 | +1.56 | +0.13 to +1.48 |
+| GPU µs | +0.032 | −0.016 | +0.064 | +0.048 | −0.016 | +0.032 to +0.032 |
+| Submission to swap µs | −37.19 | −33.74 | −37.19 | −37.19 | −34.77 | −40.81 to −33.57 |
+| Publication µs | +158.42 | +273.66 | +85.38 | +80.09 | +201.36 | +86.12 to +230.72 |
+| First composition ms | +0.81 | +1.73 | +0.37 | +0.62 | +2.99 | +0.74 to +0.87 |
+| First swap ms | +0.95 | +1.83 | +0.28 | +0.64 | +2.87 | +0.70 to +1.20 |
+| Forward ms | −5.94 | −3.58 | −11.61 | −9.56 | −1.54 | −7.49 to −4.39 |
+| Reverse ms | +0.28 | +2.41 | −1.45 | −1.23 | +2.33 | −0.004 to +0.57 |
+| Motion start ms | +0.13 | +4.68 | −11.47 | −14.54 | +8.24 | −2.76 to +3.01 |
+| Late percentage points | −6.25 | −12.50 | 0 | 0 | −12.50 | −6.67 to 0 |
+
+Ten pairs gained frames and eleven reduced extras. Neither met 14/16
+or the session margins. Both directions survived every omission.
+A had 3/16 flags and B had 2/16. Only pair 3 disagreed (1.6 A only).
+Pairs 4 and 12 flagged both. This gives little evidence of material
+suppression and cannot establish equivalence. Pre-run P5 counts were
+9 A and 8 B. Post-run P5 was equally common at 8/16 each, including
+many unflagged processes. Two flagged processes ended at P8.
+
+### State and clock evidence
+
+All 16 observers collected 50/50 measurement samples each with zero
+missed periods across 5,517 collections. Maximum measurement gap
+20.457 ms. The local analysis preserves all 88 observed changes,
+including startup and exit, with brackets, phase labels, timing
+comparisons and available 100 ms windows. Calibration allowances
+were 12.505–13.352 µs. Collection brackets describe reported readings.
+Device reporting lag is unknown. No exact hardware change time follows.
+
+Every traversal and warmup sample showed P0 at 1665/9001 MHz
+(graphics/memory). The following four B launches changed to P5
+with memory at 810 MHz during measurement and remained P5 through
+settlement. The other twelve stayed at P0 and the same clocks through
+settlement. Process 2.1 had no changes anywhere.
+
+| Launch | Observed bracket ms | Graphics MHz | Relative to GPU / swap / spacing onset | Late |
+| --- | --- | ---: | --- | --- |
+| 1.5 | 921.1–941.1 | 450 | after / after / after | no |
+| 1.8 | 722.1–742.1 | 435 | after / after / after | yes |
+| 1.8 | 962.1–982.1 | 405 | after / after / after, still P5 | yes |
+| 2.6 | 909.9–930.0 | 450 | overlaps / after / after | no |
+| 2.7 | 912.0–932.0 | 435 | after / after / after | yes |
+
+Only the first 1.8 change had complete render windows on both sides
+during measurement. GPU medians were already high at 30.94 → 31.87 µs.
+Swap rose 5.269 → 5.375 ms, CPU render 39.06 → 45.45 µs,
+publication 5.311 → 5.442 ms and spacing 11.062 → 11.582 ms.
+Frames fell 10 → 9 and extras rose 80 → 100 per 100 gaps.
+The other brackets lack 100 ms of subsequent render coverage.
+In 2.7 the preceding window already measured 31.52 µs GPU and
+5.430 ms swap. In 1.5 and 2.6 it measured 10.56 and 10.82 µs GPU
+and 4.979 and 4.911 ms swap respectively.
+
+In all seven processes with a sustained GPU increase the swap detector
+also fired, 16–55 ms earlier by group start. Five met both quarter
+thresholds. The two later increases in 1.5 and 2.6 raised final-bin
+latency without meeting both quarter thresholds. Across the seven,
+first-to-last bin GPU medians increased about 20–21 µs while swap
+medians increased 342–626 µs. GPU duration alone cannot explain that
+difference. Group onset can lead individual changes. Spacing fired
+25 times. No causal ordering can be inferred.
+
+### Individual measurements
+
+Session.position and condition, tick frames, extras per 100 gaps,
+measurement medians in µs, onset times in ms from measurement start,
+post-run P-state number and quarter flag. A dash denotes no detection.
+
+| Launch | Frames | Extras | CPU / GPU / swap / publication | GPU / swap / spacing | P | Late |
+| --- | ---: | ---: | --- | --- | ---: | --- |
+| 1.1 A | 118 | 47.5 | 41.40 / 10.37 / 4961.06 / 4962.20 | — / — / 509.1 | 0 | no |
+| 1.2 B | 120 | 42.5 | 44.28 / 10.34 / 4912.70 / 5192.92 | — / — / — | 5 | no |
+| 1.3 B | 115 | 50.4 | 42.48 / 10.37 / 4938.77 / 4949.04 | — / — / 526.8 | 5 | no |
+| 1.4 A | 118 | 44.1 | 40.83 / 10.43 / 4915.09 / 1016.32 | — / — / 562.5 | 5 | no |
+| 1.5 B | 117 | 47.0 | 40.58 / 10.53 / 4950.42 / 1889.11 | 899.1 / 843.9 / 529.9 | 5 | no |
+| 1.6 A | 114 | 52.6 | 38.63 / 10.59 / 5022.06 / 1900.05 | 812.4 / 795.6 / 501.9 | 5 | yes |
+| 1.7 A | 108 | 58.3 | 42.39 / 10.66 / 5012.68 / 5277.79 | 691.0 / 660.9 / 552.2 | 5 | yes |
+| 1.8 B | 108 | 55.6 | 41.67 / 10.78 / 5029.56 / 5161.46 | 661.4 / 644.0 / 627.1 | 8 | yes |
+| 1.9 B | 120 | 42.5 | 41.31 / 10.40 / 4917.65 / 5148.63 | — / — / 692.1 | 0 | no |
+| 1.10 A | 122 | 37.7 | 39.43 / 10.43 / 4936.78 / 1498.99 | — / — / 570.8 | 0 | no |
+| 1.11 A | 108 | 53.7 | 43.64 / 10.34 / 4991.64 / 777.65 | — / — / 503.2 | 0 | no |
+| 1.12 B | 121 | 41.3 | 41.63 / 10.37 / 4937.01 / 1795.67 | — / — / 504.2 | 0 | no |
+| 1.13 A | 118 | 44.1 | 40.97 / 10.37 / 4906.69 / 5273.37 | — / — / 592.9 | 5 | no |
+| 1.14 B | 120 | 42.5 | 41.10 / 10.43 / 4934.64 / 5132.16 | — / — / 602.0 | 5 | no |
+| 1.15 B | 124 | 37.1 | 40.80 / 10.37 / 4881.89 / 5235.81 | — / — / — | 5 | no |
+| 1.16 A | 119 | 43.7 | 41.17 / 10.37 / 4932.30 / 4919.22 | — / — / 602.7 | 5 | no |
+| 2.1 B | 113 | 52.2 | 41.27 / 10.50 / 4966.32 / 5120.39 | — / — / 518.3 | 0 | no |
+| 2.2 A | 116 | 49.1 | 41.16 / 10.40 / 4956.27 / 5034.27 | — / — / — | 5 | no |
+| 2.3 A | 111 | 53.2 | 44.69 / 10.40 / 4960.93 / 1786.99 | — / — / 610.4 | 5 | no |
+| 2.4 B | 114 | 51.8 | 37.86 / 10.43 / 4990.67 / 4964.73 | — / — / 595.5 | 5 | no |
+| 2.5 A | 120 | 40.8 | 39.75 / 10.40 / 4949.57 / 1434.20 | — / — / 735.8 | 5 | no |
+| 2.6 B | 117 | 44.4 | 42.16 / 10.56 / 4916.01 / 1877.78 | 914.5 / 881.1 / 650.9 | 5 | no |
+| 2.7 B | 113 | 51.3 | 40.72 / 10.43 / 4969.92 / 5336.37 | 778.2 / 762.0 / 706.9 | 5 | yes |
+| 2.8 A | 103 | 64.1 | 39.25 / 10.56 / 5027.51 / 5251.74 | 712.2 / 683.2 / 505.4 | 8 | yes |
+| 2.9 A | 113 | 53.1 | 42.77 / 10.34 / 4963.08 / 5029.48 | — / — / — | 0 | no |
+| 2.10 B | 120 | 40.8 | 41.44 / 10.40 / 4897.50 / 4958.93 | — / — / 514.0 | 0 | no |
+| 2.11 B | 119 | 42.0 | 41.99 / 10.40 / 4949.32 / 1650.75 | — / — / — | 0 | no |
+| 2.12 A | 124 | 40.3 | 42.24 / 10.34 / 4925.56 / 5078.02 | — / — / 526.2 | 0 | no |
+| 2.13 B | 120 | 45.0 | 41.31 / 10.40 / 4917.20 / 5047.68 | — / — / — | 0 | no |
+| 2.14 A | 115 | 51.3 | 37.43 / 10.27 / 4987.94 / 2004.39 | — / — / 500.4 | 0 | no |
+| 2.15 A | 103 | 69.9 | 37.63 / 10.27 / 5029.77 / 4975.54 | — / — / — | 0 | no |
+| 2.16 B | 116 | 48.3 | 40.14 / 10.30 / 4988.96 / 1581.88 | — / — / 528.1 | 0 | no |
+
+### Local evidence
+
+The isolated manifest binds 32 viewer records, 64 snapshots, 16
+observer files and one interval under ignored `build/m517/`.
+Reused the [M5.16 binary and GPU identities](#m516-isolated-timing-stability--2026-12-22).
+M5.13–16 historical checksums were unchanged. Two offline replays
+produced byte-identical analysis.
+
+- Manifest SHA-256 `858f039b0c78560c1a3ce44cae4b0c0487273743601a02e9398639411449d116`
+- Analysis SHA-256 `44f895b7c14ed8622d66975fcd8e52f75f78390c8c2ae934439f853bf55e4210`
+
+Passed 153 qualification tests, five desktop tests and Ruff lint and
+format checks across both suites. Documentation, storage, whitespace
+and all 99 tests in `task check` passed.
+
 ## M5.16 isolated timing stability — 2026-12-22
 
 **Retain C. M5.1 remains failed.** Short sessions did not prevent late
