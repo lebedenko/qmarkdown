@@ -2,7 +2,12 @@
 
 ## M5.2 frame pacing diagnosis — 2026-12-21
 
-**Pilot complete. M5.1 remains failed.** The owner authorized one native
+**M5.2 diagnostic matrix complete. M5.1 remains failed.** See the
+[final comparison](#final-m52-comparison) for all four sessions.
+
+### Pilot setup
+
+The owner authorized one native
 [diagnostic session](m5.2.md) on 2026-12-21. Qt 6.12.0 Release used
 OpenGL on Intel RPL-S (Mesa 26.3.2), the 100 KiB fixture and focused
 eDP-1 at 2560 × 1600, 125% scale and 240.001 Hz. All 32 attempts
@@ -208,13 +213,123 @@ leave a possible additional workload effect unresolved. Both OpenGL
 sessions used Intel RPL-S with Mesa 26.3.2, so the API change is confounded
 with GPU and driver changes.
 
-The next comparison is Confirmation C (Qt 6.12.0 Vulkan), subject to
-separate authorization. If variability persists, a narrower experiment
-would alternate C and D on one fixed Qt version, GPU and driver and
-compare missed refreshes against swap and synchronization timing.
-Defer corrective proposals until all four configurations are evaluated.
-M5.1 remains failed pending a separately approved correction and successful
-requalification.
+### Confirmation C — Qt 6.12.0 Vulkan — 2026-12-21
+
+The owner approved one native Release session with the 100 KiB fixture.
+Focused eDP-1 ran at 2560 × 1600, 125% scale and 240.001 Hz. Vulkan
+enumerated only the NVIDIA GeForce RTX 4080 Laptop GPU (driver 620.85.02).
+All 32 attempts used that GPU and exited cleanly in the approved rotation
+without retries or compositor warnings. Offline replay reproduced
+`build/m52/confirm-c-01/report.json`. Comparison with the other three
+sessions succeeded. Raw evidence remains under ignored `build/m52/`.
+
+**14 of 20 measurements passed.** A0, A1, A3 and A4 missed both targets.
+B3 and D3 missed only the two-period target. Of 20 and 28 two-step gaps
+respectively, 13 and 14 exceeded 8.333298 ms. Neither run had a longer
+sequence gap. The timestamp threshold still applies.
+
+The pilot column definitions apply. Times here are p50/p95/p99 in ms.
+Deltas count one/two/three/four refresh steps.
+
+| Run | Frames | Deltas | Compliance (%) | GUI | Wait | Sync | Render | Swap | Next | Interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 596 | 0/587/8/0 | 0.00/53.28 | 0.013/0.019/0.026 | 4.002/4.369/5.755 | 0.023/0.035/0.048 | 0.092/0.131/0.157 | 3.970/4.312/5.921 | 4.220/4.540/5.938 | 8.333/8.335/12.500 |
+| A1 | 593 | 0/577/15/0 | 0.00/52.36 | 0.013/0.019/0.024 | 4.000/4.432/7.927 | 0.023/0.037/0.045 | 0.092/0.138/0.166 | 3.955/4.349/6.092 | 4.230/4.621/8.156 | 8.333/8.335/12.501 |
+| A2 | 1181 | 1161/19/0/0 | 98.39/99.24 | 0.006/0.015/0.020 | 3.601/4.218/7.035 | 0.023/0.041/0.060 | 0.083/0.124/0.144 | 0.207/0.292/0.332 | 3.841/4.296/7.847 | 4.167/4.168/8.333 |
+| A3 | 596 | 0/585/10/0 | 0.00/54.12 | 0.012/0.020/0.024 | 4.033/4.515/5.743 | 0.022/0.036/0.047 | 0.088/0.139/0.168 | 3.958/4.387/5.781 | 4.235/4.744/6.066 | 8.333/8.335/12.500 |
+| A4 | 593 | 0/577/15/0 | 0.00/53.21 | 0.012/0.019/0.025 | 4.026/4.456/8.045 | 0.022/0.038/0.048 | 0.090/0.133/0.174 | 3.963/4.364/6.268 | 4.235/4.677/8.287 | 8.333/8.335/12.501 |
+| B0 | 1191 | 1181/9/0/0 | 99.24/99.66 | 0.004/0.010/0.013 | 3.858/4.246/5.810 | 0.004/0.005/0.008 | 0.039/0.054/0.070 | 0.233/0.319/0.385 | 3.900/4.276/5.824 | 4.167/4.168/4.169 |
+| B1 | 1196 | 1191/4/0/0 | 99.67/99.83 | 0.006/0.011/0.014 | 3.874/4.248/4.511 | 0.003/0.006/0.009 | 0.036/0.058/0.072 | 0.209/0.312/0.382 | 3.920/4.293/4.603 | 4.167/4.168/4.169 |
+| B2 | 1196 | 1191/4/0/0 | 99.67/99.83 | 0.006/0.011/0.015 | 3.821/4.191/4.483 | 0.004/0.006/0.009 | 0.042/0.061/0.073 | 0.246/0.336/0.427 | 3.877/4.235/4.553 | 4.167/4.168/4.169 |
+| B3 | 1180 | 1159/20/0/0 | 98.30/98.90 | 0.006/0.011/0.016 | 3.826/4.268/6.489 | 0.004/0.006/0.012 | 0.042/0.062/0.077 | 0.239/0.347/0.437 | 3.883/4.306/6.577 | 4.167/4.168/8.334 |
+| B4 | 1185 | 1169/15/0/0 | 98.73/99.24 | 0.001/0.010/0.014 | 3.867/4.264/6.303 | 0.004/0.005/0.007 | 0.039/0.053/0.062 | 0.231/0.315/0.372 | 3.896/4.286/6.315 | 4.167/4.168/8.333 |
+| C0 | 1194 | 1186/7/0/0 | 99.41/99.92 | 0.006/0.010/0.015 | 4.103/4.429/5.525 | 0.004/0.006/0.010 | 0.043/0.063/0.077 | 4.047/4.373/5.406 | 0.063/0.104/0.157 | 4.167/4.168/4.169 |
+| C1 | 1185 | 1169/15/0/0 | 98.73/99.41 | 0.006/0.010/0.015 | 4.086/4.508/6.678 | 0.003/0.006/0.007 | 0.039/0.062/0.082 | 4.051/4.449/6.655 | 0.063/0.111/0.209 | 4.167/4.168/8.332 |
+| C2 | 1190 | 1180/8/1/0 | 99.24/99.50 | 0.005/0.010/0.013 | 4.105/4.443/5.409 | 0.004/0.006/0.009 | 0.041/0.064/0.080 | 4.058/4.389/5.311 | 0.063/0.105/0.207 | 4.167/4.168/4.169 |
+| C3 | 1191 | 1181/9/0/0 | 99.24/99.58 | 0.006/0.009/0.012 | 4.103/4.510/6.014 | 0.004/0.006/0.008 | 0.044/0.062/0.078 | 4.050/4.444/5.990 | 0.064/0.105/0.153 | 4.167/4.168/4.169 |
+| C4 | 1186 | 1171/14/0/0 | 98.82/99.66 | 0.006/0.010/0.016 | 4.096/4.514/7.671 | 0.004/0.005/0.007 | 0.043/0.058/0.072 | 4.046/4.465/7.679 | 0.064/0.105/0.193 | 4.167/4.168/8.332 |
+| D0 | 1190 | 1179/10/0/0 | 99.16/99.41 | 0.011/0.018/0.023 | 4.051/4.440/6.109 | 0.025/0.048/0.065 | 0.092/0.130/0.154 | 3.960/4.338/5.973 | 0.061/0.113/0.201 | 4.167/4.168/4.169 |
+| D1 | 1187 | 1173/13/0/0 | 98.90/99.41 | 0.011/0.019/0.026 | 4.047/4.421/6.617 | 0.024/0.047/0.073 | 0.089/0.133/0.152 | 3.947/4.310/6.558 | 0.062/0.151/0.229 | 4.167/4.168/8.332 |
+| D2 | 1192 | 1183/8/0/0 | 99.33/99.58 | 0.012/0.018/0.023 | 4.058/4.387/5.879 | 0.025/0.046/0.071 | 0.091/0.131/0.150 | 3.951/4.283/5.707 | 0.064/0.175/0.270 | 4.167/4.168/4.169 |
+| D3 | 1172 | 1143/28/0/0 | 97.61/98.80 | 0.011/0.018/0.022 | 4.068/4.654/8.183 | 0.024/0.043/0.059 | 0.089/0.127/0.146 | 3.965/4.523/8.097 | 0.059/0.122/0.206 | 4.167/4.168/8.334 |
+| D4 | 1178 | 1155/22/0/0 | 98.13/99.15 | 0.011/0.018/0.022 | 4.063/4.919/8.112 | 0.024/0.047/0.064 | 0.088/0.131/0.153 | 3.962/4.787/8.064 | 0.059/0.116/0.219 | 4.167/4.168/8.333 |
+
+### Final M5.2 comparison
+
+All 128 processes exited cleanly on hardware. Excluding four preflights
+and eight warmups per session, each of 80 runs was checked independently
+against 95% within 1.1 periods and 99% within two periods. None had
+discarded frames, missing feedback, coalesced ticks or stalls over 100 ms.
+All 40 reader runs had zero resident preparations, paints and uploads.
+
+GL denotes OpenGL on Intel RPL-S and VK denotes Vulkan on NVIDIA.
+A/B use swap-triggered updates and C/D use continuous animation.
+A/D show the reader and B/C the rectangle. Pass counts are out of five.
+Frames show the per-run range and deltas sum the five histograms.
+Each timing pair gives the highest per-run p95 and highest per-run p99
+in ms. These maxima can come from different runs.
+
+| Qt/API | Mode | Pass | Frames | Deltas | GUI | Wait | Sync | Render | Swap | Next | Interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.8 GL | A | 0 | 599–600 | 0/2994/0/0 | 0.017/0.024 | 4.331/4.525 | 0.043/0.062 | 0.220/0.241 | 4.303/4.448 | 4.534/4.724 | 8.335/8.336 |
+| 6.8 GL | B | 0 | 1092–1160 | 5301/202/96/0 | 0.007/0.010 | 8.050/12.415 | 0.008/0.015 | 0.096/0.165 | 0.287/0.357 | 8.139/12.433 | 8.334/12.501 |
+| 6.8 GL | C | 5 | 1199–1200 | 5993/0/0/0 | 0.007/0.009 | 4.420/4.574 | 0.007/0.012 | 0.097/0.164 | 4.410/4.589 | 0.180/0.285 | 4.168/4.169 |
+| 6.8 GL | D | 5 | 1200–1200 | 5995/0/0/0 | 0.016/0.021 | 4.383/4.525 | 0.052/0.074 | 0.197/0.232 | 4.236/4.391 | 0.249/0.322 | 4.168/4.169 |
+| 6.12 GL | A | 0 | 600–1048 | 926/2486/31/0 | 0.020/0.027 | 7.925/12.000 | 0.047/0.064 | 0.184/0.218 | 4.275/4.445 | 8.070/12.299 | 8.335/12.500 |
+| 6.12 GL | B | 0 | 1134–1158 | 5457/229/27/0 | 0.010/0.014 | 6.074/8.455 | 0.007/0.010 | 0.103/0.164 | 0.285/0.383 | 6.097/8.479 | 8.332/8.335 |
+| 6.12 GL | C | 5 | 1200–1200 | 5995/0/0/0 | 0.011/0.017 | 4.385/4.614 | 0.006/0.012 | 0.100/0.181 | 4.364/4.610 | 0.186/0.284 | 4.169/4.169 |
+| 6.12 GL | D | 5 | 1200–1201 | 5996/0/0/0 | 0.019/0.026 | 4.373/4.524 | 0.049/0.075 | 0.190/0.238 | 4.250/4.394 | 0.259/0.325 | 4.168/4.169 |
+| 6.8 VK | A | 0 | 575–579 | 0/2660/214/8 | 0.017/0.023 | 6.117/8.281 | 0.040/0.050 | 0.139/0.172 | 6.041/8.165 | 6.346/8.529 | 12.500/12.502 |
+| 6.8 VK | B | 0 | 1135–1164 | 5547/210/10/0 | 0.007/0.010 | 6.258/8.057 | 0.007/0.011 | 0.059/0.075 | 0.321/0.386 | 6.316/8.070 | 8.332/8.334 |
+| 6.8 VK | C | 3 | 1156–1178 | 5684/147/5/0 | 0.007/0.011 | 5.807/8.121 | 0.008/0.011 | 0.065/0.080 | 5.788/8.085 | 0.132/0.212 | 4.169/8.334 |
+| 6.8 VK | D | 0 | 1146–1175 | 5575/197/8/0 | 0.016/0.023 | 6.170/8.265 | 0.048/0.069 | 0.129/0.159 | 6.082/8.126 | 0.167/0.251 | 4.169/8.335 |
+| 6.12 VK | A | 1 | 593–1181 | 1161/2345/48/0 | 0.020/0.026 | 4.515/8.045 | 0.041/0.060 | 0.139/0.174 | 4.387/6.268 | 4.744/8.287 | 8.335/12.501 |
+| 6.12 VK | B | 4 | 1180–1196 | 5891/52/0/0 | 0.011/0.016 | 4.268/6.489 | 0.006/0.012 | 0.062/0.077 | 0.347/0.437 | 4.306/6.577 | 4.168/8.334 |
+| 6.12 VK | C | 5 | 1185–1194 | 5887/53/1/0 | 0.010/0.016 | 4.514/7.671 | 0.006/0.010 | 0.064/0.082 | 4.465/7.679 | 0.111/0.209 | 4.168/8.332 |
+| 6.12 VK | D | 4 | 1172–1192 | 5833/81/0/0 | 0.019/0.026 | 4.919/8.183 | 0.048/0.073 | 0.133/0.154 | 4.787/8.097 | 0.175/0.270 | 4.168/8.334 |
+
+**Animation consistently removed the median post-swap delay.** Across
+all configurations, median swap to next sync fell from 3.804–4.249 ms
+in A/B to 0.025–0.078 ms in C/D. Even the highest animated p99 was
+0.325 ms. Animation passed 32/40 runs versus 5/40 for swap triggering.
+All 20 animated OpenGL runs presented every refresh. The API comparison
+also changes GPU and driver, so it cannot isolate an API effect.
+
+**Vulkan variability persisted on Qt 6.12.0.** On the same GPU, animated
+passes rose from 3/10 to 9/10 and gaps of two or more steps fell from
+357 to 135. Wait and swap p95 improved, yet both still exceeded 8 ms at
+p99 in D3. One session per SDK cannot separate Qt changes from differences
+in system load or presentation scheduling. These CPU timestamps cannot
+attribute delays to GPU execution or the compositor.
+
+Only Qt 6.12 Vulkan passed any swap-triggered runs. In A2, median
+submission to swap was 0.207 ms versus 3.955–3.970 ms in the other
+four A runs. Despite 3.841 ms to the next sync, A2 presented 1,181
+frames versus 593–596. A long post-swap wait alone does not predict
+failure. The time spent before swap also matters.
+
+On both Vulkan versions the animated reader had more multi-step gaps
+than the rectangle (205 versus 152 and 81 versus 54). Reader sync and
+render p99 peaked at 0.073 and 0.159 ms versus 0.011 and 0.082 ms for
+the rectangle. The additional work could matter near a deadline, but
+rectangle failures on Qt 6.8 and small reader timings leave causality
+unresolved. D3's sync and render p99 were below those of passing D2.
+
+### Bounded corrective proposal
+
+Subject to separate approval, isolate Qt 6.12 Vulkan first on the same
+GPU, driver, display and fixture. Run five balanced A/D and B/C pairs
+per comparison, alternating which schedule starts each pair. Compare
+short and long submission-to-swap times against the following sync and
+presentation gaps frame by frame. Compare C and D at similar swap times
+to check whether reader synchronization or composition predicts misses.
+Repeat the same design on Qt 6.8 only under separate authorization.
+
+The candidate correction is continuous animation for the qualification
+viewer's motion phase only. Keep the trajectory, measurement window,
+feedback checks and thresholds fixed. Resolve residual Vulkan misses
+before adopting it. No correction or additional session is authorized.
+M5.1 remains failed pending separate approval and successful requalification.
 
 ### Independent sessions — 2026-12-21
 
