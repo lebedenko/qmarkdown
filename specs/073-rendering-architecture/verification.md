@@ -1,5 +1,149 @@
 # Actual verification
 
+## Paired Vulkan session
+
+On 2026-12-21 the owner authorized one idle desktop session, offline analysis
+and documentation. **14/20 measurements passed. M5.1 remains failed** pending
+a separately approved correction and fresh qualification. No retries or
+configuration changes. Raw evidence stays under `build/m52/paired-01`.
+
+The [M5.3 driver](m5.3.md) at d6c5407 ran Qt 6.12.0 Release Vulkan on the
+NVIDIA GeForce RTX 4080 Laptop GPU with focused eDP-1 at 2560 × 1600,
+125%, 240.001 Hz. The 100 KiB case used a 480 × 640 viewport and 720 logical
+pixels/s for five measured seconds after two seconds of motion warmup.
+
+Offline replay and frame analysis succeeded. The 32 clean launches matched
+`paired-v1` in directory timestamp order. All ABCD protocol associations
+passed (602/1177/1179/1179 commits respectively). Traced A and B missed
+pacing targets. Traces and DABC/BCDA warmups are excluded from scoring.
+No missing or discarded motion feedback, refresh fallback, edge stalls
+or stalls over 100 ms occurred in any attempt.
+
+### Individual measurements
+
+Rows follow launch order in rounds 0–4. A/D are reader and B/C rectangle,
+with A/B swap-triggered and C/D animated. Short swaps took less than half
+a refresh period. Changes count transitions between short and long.
+Each minority short swap lasted one frame before returning to long.
+
+Recomputed both percentages over N − 1 intervals for N shown frames per
+run, using unrounded fractions for verdicts. At least 95% must fit 1.1 periods
+and 99% must fit two, with zero stalls over 100 ms. Sequence gaps (delta
+above one) and timestamp misses above 1.1 periods had equal counts in
+each run. The >2 column counts timestamp misses above two periods.
+
+| Run | Verdict | Shown | Short | Long | Changes | Gaps | >2 | ≤1.1% | ≤2% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A0 | FAIL | 595 | 2 | 593 | 4 | 594 | 273 | 0.00 | 54.04 |
+| D0 | PASS | 1191 | 0 | 1191 | 0 | 9 | 5 | 99.24 | 99.58 |
+| C0 | PASS | 1191 | 1 | 1190 | 2 | 9 | 3 | 99.24 | 99.75 |
+| B0 | PASS | 1184 | 1184 | 0 | 0 | 16 | 9 | 98.65 | 99.24 |
+| D1 | PASS | 1190 | 1 | 1189 | 2 | 10 | 2 | 99.16 | 99.83 |
+| A1 | PASS | 1183 | 1183 | 0 | 0 | 17 | 9 | 98.56 | 99.24 |
+| B1 | PASS | 1181 | 1181 | 0 | 0 | 18 | 10 | 98.47 | 99.15 |
+| C1 | FAIL | 1180 | 3 | 1177 | 6 | 19 | 13 | 98.39 | 98.90 |
+| C2 | PASS | 1190 | 1 | 1189 | 2 | 10 | 7 | 99.16 | 99.41 |
+| B2 | PASS | 1180 | 1180 | 0 | 0 | 20 | 7 | 98.30 | 99.41 |
+| A2 | FAIL | 597 | 1 | 596 | 2 | 596 | 280 | 0.00 | 53.02 |
+| D2 | PASS | 1190 | 0 | 1190 | 0 | 10 | 5 | 99.16 | 99.58 |
+| B3 | PASS | 1193 | 1193 | 0 | 0 | 7 | 3 | 99.41 | 99.75 |
+| C3 | PASS | 1188 | 0 | 1188 | 0 | 11 | 6 | 99.07 | 99.49 |
+| D3 | PASS | 1180 | 2 | 1178 | 4 | 21 | 10 | 98.22 | 99.15 |
+| A3 | FAIL | 593 | 1 | 592 | 2 | 592 | 285 | 0.00 | 51.86 |
+| A4 | FAIL | 1166 | 1166 | 0 | 0 | 35 | 17 | 97.00 | 98.54 |
+| D4 | PASS | 1187 | 3 | 1184 | 6 | 14 | 5 | 98.82 | 99.58 |
+| C4 | PASS | 1193 | 1 | 1192 | 2 | 7 | 3 | 99.41 | 99.75 |
+| B4 | FAIL | 1176 | 1176 | 0 | 0 | 23 | 15 | 98.04 | 98.72 |
+
+### Paired comparisons
+
+- Reader A passed 1/5 and D passed 5/5. In rounds 0, 2 and 3 both had
+  long median swaps near 3.96 ms. A waited another 4.22–4.23 ms to sync
+  versus about 0.06 ms for D. Median submissions were 8.33–8.35 ms apart
+  for A versus 4.16–4.18 ms for D. In rounds 1 and 4 A stayed short and
+  matched D's submission cadence. D had fewer gaps in every round.
+- Rectangle B and C each passed 4/5. C had fewer gaps in rounds 0, 2 and
+  4 and more in 1 and 3. Only C failed in round 1 and only B in round 4
+  within this pair. B stayed short throughout. Animation gave no consistent
+  advantage here.
+- C and D had similar median swaps (4.05–4.07 and 3.96–3.97 ms) and
+  7–19 and 9–21 gaps respectively. D took more time to sync and render.
+  After long swaps, median next-frame latency rose from 11.731 to 15.927 ms
+  at gaps in C1 and from 11.722 to 16.020 ms in D3. Median next sync and
+  render work each changed by less than 0.003 ms. This is consistent with
+  shared presentation delays. These signals cannot identify GPU execution
+  time or compositor scheduling.
+
+### Comparison with confirm-c-01
+
+Separate offline analysis reproduced the historical all-short A2 pass
+(9/1180 intervals over two periods). Paired A2 stayed predominantly long.
+A1 reproduced the earlier pattern (9/1182), while all-short A4 failed
+(17/1165). Short swaps tracked faster submission but did not guarantee
+compliance. Historical B3 and D3 failed with 13/1179 and 14/1171 over
+two periods. Paired B3 and D3 passed with 3/1192 and 10/1179 respectively.
+
+**Recommended follow-up** — instrument only the diagnostic viewer's
+startup through the first measured frames in swap-triggered reader mode.
+Compare initial submission, swap, next update request and sync timestamps
+between processes that settle into short versus long swaps. Determine
+when the extra refresh first appears and whether the update request is
+already pending then. The persistent process differences make startup
+and presentation backpressure the priority. Their cause remains open.
+
+### Per-process timings
+
+All values are p50/p95/p99/max in ms. Swap spans submission to swap,
+swap-to-sync ends at the next sync start and latency ends at presentation
+measured from submission. Intervals compare adjacent events of the named kind.
+Render spans render start to submission.
+
+| Run | Swap | Swap-to-sync | Submission-interval | Latency |
+| --- | --- | --- | --- | --- |
+| A0 | 3.966/4.323/6.034/8.458 | 4.231/4.600/6.148/8.559 | 8.354/8.763/12.333/12.861 | 11.637/12.022/15.803/15.906 |
+| D0 | 3.967/4.283/5.441/8.370 | 0.056/0.103/0.177/0.252 | 4.167/4.502/5.641/8.563 | 11.706/12.086/15.923/16.164 |
+| C0 | 4.057/4.402/5.988/8.096 | 0.063/0.108/0.179/0.285 | 4.169/4.523/6.072/8.215 | 11.642/12.098/15.712/15.989 |
+| B0 | 0.229/0.331/0.406/0.492 | 3.898/4.296/7.706/8.213 | 4.168/4.570/7.955/8.480 | 7.674/8.069/11.576/12.028 |
+| D1 | 3.956/4.310/5.543/8.531 | 0.060/0.141/0.221/0.369 | 4.166/4.522/5.742/8.745 | 11.685/12.033/15.720/16.126 |
+| A1 | 0.216/0.299/0.339/0.495 | 3.823/4.300/6.363/8.094 | 4.164/4.626/6.883/8.495 | 7.637/7.961/11.566/11.934 |
+| B1 | 0.236/0.326/0.384/0.514 | 3.891/4.348/6.983/12.026 | 4.162/4.601/7.254/12.251 | 7.665/8.025/11.709/15.664 |
+| C1 | 4.071/4.583/8.046/12.031 | 0.062/0.104/0.133/0.220 | 4.180/4.708/8.139/12.103 | 11.735/12.198/15.927/20.169 |
+| C2 | 4.047/4.450/5.999/8.350 | 0.065/0.121/0.194/0.252 | 4.161/4.575/6.098/8.479 | 11.682/12.103/15.717/16.019 |
+| B2 | 0.227/0.310/0.376/0.584 | 3.906/4.372/6.279/8.302 | 4.172/4.626/6.629/8.442 | 7.689/8.133/11.671/12.056 |
+| A2 | 3.956/4.315/4.568/8.241 | 4.223/4.572/5.327/8.381 | 8.338/8.750/10.573/12.834 | 11.571/11.902/15.566/16.104 |
+| D2 | 3.961/4.305/5.820/8.584 | 0.058/0.136/0.230/0.355 | 4.164/4.530/5.981/8.751 | 11.707/12.038/15.874/16.150 |
+| B3 | 0.253/0.328/0.361/0.500 | 3.867/4.196/5.429/7.996 | 4.169/4.473/5.690/8.227 | 7.732/8.017/8.259/12.051 |
+| C3 | 4.053/4.441/6.093/11.523 | 0.063/0.104/0.170/0.242 | 4.170/4.551/6.208/11.594 | 11.659/12.098/15.863/19.991 |
+| D3 | 3.967/4.403/7.936/8.319 | 0.058/0.105/0.183/0.396 | 4.175/4.628/8.163/8.580 | 11.728/12.462/16.080/16.632 |
+| A3 | 3.971/4.353/6.165/8.241 | 4.224/4.788/8.164/8.656 | 8.330/9.251/12.562/13.265 | 11.680/12.090/15.885/16.023 |
+| A4 | 0.206/0.295/0.340/0.545 | 3.829/5.334/7.953/8.271 | 4.168/5.646/8.306/8.679 | 7.670/8.082/11.834/12.117 |
+| D4 | 3.958/4.331/6.658/8.477 | 0.059/0.135/0.197/0.276 | 4.172/4.548/6.725/8.696 | 11.670/12.045/15.888/16.207 |
+| C4 | 4.051/4.405/5.327/8.295 | 0.063/0.107/0.177/0.291 | 4.162/4.524/5.439/8.418 | 11.729/12.089/15.590/16.297 |
+| B4 | 0.241/0.324/0.385/0.506 | 3.876/4.357/7.925/12.169 | 4.166/4.601/8.265/12.470 | 7.624/8.069/11.774/15.712 |
+
+| Run | Advance-interval | Sync | Render | Presentation-interval |
+| --- | --- | --- | --- | --- |
+| A0 | 8.337/8.798/12.287/12.729 | 0.022/0.036/0.044/0.050 | 0.092/0.130/0.154/0.188 | 8.333/8.335/12.500/12.501 |
+| D0 | 4.163/4.490/5.632/8.622 | 0.024/0.048/0.076/0.136 | 0.085/0.132/0.153/0.358 | 4.167/4.168/4.169/8.335 |
+| C0 | 4.170/4.540/6.068/8.236 | 0.004/0.006/0.008/0.069 | 0.041/0.063/0.097/0.241 | 4.167/4.168/4.169/8.334 |
+| B0 | 4.169/4.628/7.948/8.514 | 0.004/0.006/0.009/0.025 | 0.039/0.059/0.078/0.216 | 4.167/4.168/8.333/8.335 |
+| D1 | 4.164/4.525/5.752/8.721 | 0.025/0.046/0.060/0.096 | 0.088/0.127/0.151/0.231 | 4.167/4.168/4.169/8.334 |
+| A1 | 4.165/5.516/6.857/8.692 | 0.023/0.043/0.070/0.115 | 0.086/0.126/0.157/0.292 | 4.167/4.168/8.333/8.335 |
+| B1 | 4.170/4.647/7.200/12.231 | 0.004/0.005/0.008/0.029 | 0.040/0.057/0.074/0.226 | 4.167/4.168/8.333/12.500 |
+| C1 | 4.181/4.726/8.121/12.168 | 0.004/0.006/0.009/0.028 | 0.040/0.063/0.079/0.213 | 4.167/4.168/8.334/12.501 |
+| C2 | 4.165/4.573/6.161/8.456 | 0.004/0.006/0.009/0.018 | 0.041/0.065/0.089/0.145 | 4.167/4.168/4.169/8.335 |
+| B2 | 4.174/4.696/6.685/8.475 | 0.004/0.005/0.009/0.101 | 0.039/0.055/0.073/0.188 | 4.167/4.169/8.333/8.335 |
+| A2 | 8.337/8.740/12.118/12.684 | 0.023/0.037/0.057/0.119 | 0.095/0.133/0.156/0.276 | 8.333/8.335/12.499/12.502 |
+| D2 | 4.161/4.539/5.973/8.743 | 0.024/0.047/0.063/0.092 | 0.088/0.122/0.143/0.166 | 4.167/4.168/4.169/8.335 |
+| B3 | 4.174/4.514/5.673/8.227 | 0.004/0.006/0.007/0.031 | 0.042/0.057/0.066/0.091 | 4.167/4.168/4.169/8.334 |
+| C3 | 4.172/4.573/6.150/11.613 | 0.004/0.005/0.008/0.036 | 0.041/0.062/0.081/0.147 | 4.167/4.168/4.174/12.500 |
+| D3 | 4.169/4.606/8.172/8.556 | 0.025/0.045/0.069/0.129 | 0.088/0.133/0.160/0.334 | 4.167/4.169/8.333/8.335 |
+| A3 | 8.336/8.910/12.553/12.786 | 0.022/0.037/0.045/0.150 | 0.088/0.142/0.169/0.241 | 8.333/8.335/12.501/12.502 |
+| A4 | 4.175/5.858/8.356/9.355 | 0.023/0.043/0.060/0.130 | 0.082/0.124/0.155/0.290 | 4.167/4.169/8.334/8.335 |
+| D4 | 4.165/4.550/6.727/8.709 | 0.024/0.046/0.064/0.108 | 0.089/0.131/0.157/0.188 | 4.167/4.168/8.332/8.335 |
+| C4 | 4.161/4.534/5.427/8.411 | 0.004/0.006/0.008/0.027 | 0.040/0.064/0.078/0.210 | 4.167/4.168/4.169/8.334 |
+| B4 | 4.171/4.645/8.248/12.430 | 0.004/0.006/0.009/0.023 | 0.041/0.060/0.074/0.098 | 4.167/4.168/8.334/12.502 |
+
 ## M5.3 Vulkan frame pacing isolation — 2026-12-21
 
 **Offline evidence only. M5.1 remains failed.** The [M5.3 procedure](m5.3.md)
