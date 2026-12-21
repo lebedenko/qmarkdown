@@ -1,5 +1,13 @@
 # Evaluation design
 
+## M5.11 native C/D comparison — 2026-12-21
+
+The owner authorized [one native C/D session](m5.11.md#native-comparison). Compare ten pairs in alternating order, separate the historical C baseline, and examine uninterrupted pairs independently of cadence transitions. Evaluate the paired gains alongside publication delay and counterexamples. No shipping change is authorized.
+
+## M5.11 C/D readiness — 2026-12-21
+
+The owner approved [Stage 1](m5.11.md#cd-runner-preparation) only. Reuse the supervised M5.9 runner and the pinned M5.11 Qt 6.12.0 Release build for publication-cd-v1. Reconstruct publication actions before projecting onto the reader validators. Keep the full stream for cadence and signed presentation analysis. Compare pairs and group by cadence, keeping historical C separate.
+
 ## M5.11 publication repaint coalescing — 2026-12-21
 
 The owner approved the [isolated experiment](m5.11.md) only. Compare M5.9 every-change invalidation with a single pending publication on the same Release build. Use covered synchronization epochs, exact visible tiles and current geometry. Keep the original one-refresh timer across replacements. Replay publication identity and exact composition alongside reader and alignment evidence. M5.1 remains failed.

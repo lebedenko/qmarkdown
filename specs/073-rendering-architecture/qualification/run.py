@@ -7,6 +7,7 @@ import resource
 import signal
 import subprocess
 
+import publication_cd as cd
 import reader_ac
 from acceptance import (
     association,
@@ -72,13 +73,16 @@ def attempt(
     phase=False,
     timing_policy=False,
     reader_scale=None,
+    publication_cd=False,
 ):
     if native:
         display(root)
         if reader_scale:
             reader_ac.screen(root)
     dest = (
-        reader_ac.BASE
+        cd.BASE
+        if publication_cd
+        else reader_ac.BASE
         if reader_scale
         else TIMING_BASE
         if timing_policy
@@ -107,6 +111,16 @@ def attempt(
     env.pop("WAYLAND_DEBUG", None)
     if reader_scale:
         env.pop("M59_REPEAT", None)
+        if publication_cd:
+            for key in (
+                "QT_SCREEN_SCALE_FACTORS",
+                "QT_AUTO_SCREEN_SCALE_FACTOR",
+                "QT_SCALE_FACTOR_ROUNDING_POLICY",
+                "QT_ENABLE_HIGHDPI_SCALING",
+                "QT_DEVICE_PIXEL_RATIO",
+                "QT_FONT_DPI",
+            ):
+                env.pop(key, None)
         if not native:
             env["QT_SCALE_FACTOR"] = str(reader_scale)
     if trace:
@@ -120,7 +134,9 @@ def attempt(
                 (v, api, mode) == ("6.12.0", "vulkan", "A")
                 and variant
                 in (
-                    reader_ac.POLICY.values()
+                    cd.POLICY.values()
+                    if publication_cd
+                    else reader_ac.POLICY.values()
                     if reader_scale
                     else TIMING
                     if timing_policy

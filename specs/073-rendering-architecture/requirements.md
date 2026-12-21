@@ -1,5 +1,13 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.11 native C/D comparison — 2026-12-21
+
+The owner authorized [Stage 2](m5.11.md#native-comparison) for one reference desktop session, offline analysis and documentation. Apply both pacing limits and the 100 ms stall limit to each measurement. Preserve content freshness, exact alignment and work. M5.1 remains failed.
+
+## M5.11 C/D readiness — 2026-12-21
+
+The owner approved [Stage 1](m5.11.md#cd-runner-preparation) only. Preserve the reference trajectory, one early request and layout per change, exact alignment, fresh publication identity, matched traversal and zero resident work. Verify settlement before the native feedback drain and reject unresolved work at either boundary. Require complete, correctly timed presentation feedback. Treat a valid publication timeout as a scheduling outcome.
+
 ## M5.11 publication repaint coalescing — 2026-12-21
 
 The owner approved the [isolated experiment](m5.11.md) only. Keep layout, highlights and alignment immediate. Require fresh content at the next covered synchronization and after settling, exact retained matrices, one layout per changed tick, matching traversal and no extra resident work. Require evidence of deferrals and fallback delivery. M5.1 remains failed.

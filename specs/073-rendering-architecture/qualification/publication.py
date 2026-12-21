@@ -51,7 +51,7 @@ ACTIONS = {
 }
 
 
-def reconstruct(raw, policy):
+def reconstruct(raw, policy, *, checkpoint=False, native=False):
     """Merge GUI events with sync barriers before projecting onto reader-v1."""
     extra = raw["publication"]
     trace = raw["updateTrace"]
@@ -67,7 +67,29 @@ def reconstruct(raw, policy):
         type(trace["count"]) is int and 0 < len(events) == trace["count"] <= 131072,
         "length",
     )
-    check(events[-1][1:3] == ["settled", 0], "missing settlement")
+    if not native:
+        check(events[-1][1:3] == ["settled", 0], "missing settlement")
+    settled = False
+    if checkpoint:
+        ends = [e[0] for e in events if e[1] == "endMotion"]
+        startup = raw["startup"]
+        check(
+            len(ends) == 1
+            and ends[0] >= startup["motionNs"] + startup["updates"][-1]["returnNs"],
+            "motion end",
+        )
+        if native:
+            finish = (
+                startup["motionNs"]
+                + raw["sustained"]["elapsedNs"]
+                - raw["motionOffsetNs"]
+            )
+            check(
+                events[-1][0] <= finish
+                and renders[-1]["swapNs"] <= finish
+                and not events[-1][3],
+                "drain end",
+            )
     previous = 0
     for ns, name, value, state in events:
         check(
@@ -99,6 +121,9 @@ def reconstruct(raw, policy):
             req, _, paint, latest, applied = trace["generations"][j]
             check((actual, req, latest) == (epoch, request, pub), "sync identity")
             check(not pending, "unflushed publication")
+            if settled:
+                check(applied == pub and not sync["tick"], "late composition")
+                counts["drainSyncs"] += 1
             if due or (covered == epoch - 1 and latest):
                 check(applied == latest and applied >= due, "stale publication")
                 due = 0
@@ -115,6 +140,12 @@ def reconstruct(raw, policy):
             j += 1
             continue
         ns, name, v, state = events[i]
+        if settled:
+            check(
+                name in ("delivery", "delivered", "animating", "ordinary", "calculate"),
+                "late work",
+            )
+            counts["drainEvents"] += 1
         if name in reader.RESET:
             epoch = v
             covered = motion = 0
@@ -201,7 +232,22 @@ def reconstruct(raw, policy):
                     check(events[i][1] in ("ordinary", "expired"), "unexpected stop")
             continue
         elif name == "settled":
-            check(i == len(events) - 1 and not pending and not due, "unresolved")
+            check(not pending and not due and not v, "unresolved")
+            if checkpoint:
+                # Qt's default coarse single shot may wake up to 5% early.
+                check(ns - ends[0] >= 142_500_000 and not state, "settlement timer")
+                if native:
+                    check(finish - ns >= 475_000_000, "truncated feedback drain")
+                check(
+                    j
+                    and renders[j - 1]["swapNs"] <= ns
+                    and trace["generations"][j - 1][4] == pub > 0
+                    and request == composed == paint > 0
+                    and stamps[pub][0] == 0
+                    and stamps[pub][2] & 60 == 28,
+                    "settlement content",
+                )
+            settled = True
             i += 1
             continue
         else:
@@ -212,7 +258,8 @@ def reconstruct(raw, policy):
         common.append(events[i])
         i += 1
     check(
-        not pending
+        settled
+        and not pending
         and not due
         and stamps[pub][0] == 0
         and request == composed == paint > 0,

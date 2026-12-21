@@ -1,5 +1,193 @@
 # Actual verification
 
+## M5.11 native C/D comparison — 2026-12-21
+
+**Advance D for further evaluation. M5.1 remains failed.** The owner
+authorized one [native comparison](m5.11.md#native-comparison). D passed
+seven measurements and C passed four. D improved each compliance fraction
+in seven pairs, improved both in five, split four and lost both in pair 7.
+D gained four process passes and lost one (pair 6). The direction of the
+aggregate gain survived exclusion of the only mixed pair. Three D runs
+still failed the two-period limit. A single observed C onset gives little
+evidence about how often D can prevent a transition.
+
+### Session and replay
+
+All 26 fresh processes completed once in about 251 seconds. The two
+preflights verified surface, attachment and commit association for 601 C
+and 1,162 D feedback requests. Four warmups and 20 measurements followed
+without protocol tracing. The display remained focused on eDP-1 at
+2560 × 1600, 125%, 240.001 Hz on normal workspace 6 with no special
+workspace. Wayland Vulkan used the RTX 4080 Laptop GPU and the same
+Qt 6.12.0 Release [binary identities](#m511-cd-readiness--2026-12-21).
+The 100 KiB reader used 480 × 640, 720 logical pixels/s, two seconds
+of warmup and five measured. No retries, missing or discarded feedback,
+invalid refresh periods, stalls over 100 ms or capture overflows occurred.
+
+Both independent replays matched build/m52/publication-01/report.json
+(SHA-256 `a38c8ffd0d9c698f91b622ed842790ece487081f212aaa032d6db41debf32ffb`).
+The detailed build/m511/native-cd-1.json and native-cd-2.json analyses
+compared byte for byte (SHA-256
+`4dbc7ab17bd8580a99b188f51689f6711c7b1130ee7a44faf6aa670d873ced7a`).
+
+### Pacing by pair
+
+Indices are zero-based. Even pairs ran CD and odd pairs DC. Each cell
+shows C / D. Pass requires at least 95% within 1.1 periods and 99%
+within two, with no stall. Fractions below are percentages.
+
+| Pair | Pass | Intervals | Within 1.1 | Within two | Skips | Misses 1.1 | Misses two |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 0 | no / yes | 1162 / 1186 | 96.816 / 98.904 | 98.365 / 99.494 | 37 / 13 | 37 / 13 | 19 / 6 |
+| 1 | yes / yes | 1184 / 1180 | 98.733 / 98.390 | 99.155 / 99.576 | 15 / 19 | 15 / 19 | 10 / 5 |
+| 2 | yes / yes | 1171 / 1183 | 97.609 / 98.648 | 99.061 / 99.408 | 28 / 16 | 28 / 16 | 11 / 7 |
+| 3 | yes / yes | 1176 / 1185 | 98.044 / 98.819 | 99.490 / 99.241 | 23 / 14 | 23 / 14 | 6 / 9 |
+| 4 | no / yes | 902 / 1174 | 68.736 / 97.871 | 84.035 / 99.148 | 298 / 25 | 282 / 25 | 144 / 10 |
+| 5 | no / yes | 1155 / 1172 | 96.364 / 97.696 | 98.095 / 99.147 | 44 / 27 | 42 / 27 | 22 / 10 |
+| 6 | yes / no | 1176 / 1177 | 98.044 / 98.131 | 99.320 / 98.980 | 23 / 22 | 23 / 22 | 8 / 12 |
+| 7 | no / no | 1173 / 1171 | 97.783 / 97.523 | 98.892 / 98.719 | 26 / 29 | 26 / 29 | 13 / 15 |
+| 8 | no / yes | 1184 / 1176 | 98.818 / 98.044 | 98.986 / 99.320 | 15 / 23 | 14 / 23 | 12 / 8 |
+| 9 | no / no | 1147 / 1165 | 95.466 / 96.996 | 97.908 / 98.798 | 52 / 35 | 52 / 35 | 24 / 14 |
+
+Pooled intervals provide context only. Gap ranks are median, p95, p99
+and maximum in milliseconds. Historical C comes from reader-01.
+
+| Group | Passes | Within 1.1 | Within two | Skips | Gap ranks |
+|---|---:|---:|---:|---:|---|
+| C | 4/10 | 95.258% | 97.647% | 561 | 4.167 / 4.169 / 8.334 / 12.502 |
+| D, all uninterrupted | 7/10 | 98.105% | 99.184% | 223 | 4.167 / 4.168 / 8.333 / 8.336 |
+| C uninterrupted | 4/9 | 97.530% | 98.813% | 263 | 4.167 / 4.169 / 8.334 / 12.502 |
+| C mixed | 0/1 | 68.736% | 84.035% | 298 | 4.167 / 8.334 / 12.500 / 12.502 |
+| Historical C | 3/10 | 90.230% | 95.409% | 1098 | 4.167 / 8.333 / 8.335 / 12.502 |
+| Historical C uninterrupted | 3/8 | 97.212% | 98.617% | 265 | 4.167 / 4.169 / 8.334 / 12.502 |
+| Historical C mixed | 0/2 | 48.593% | 76.279% | 833 | 8.332 / 8.335 / 12.500 / 12.502 |
+
+Pair 4 accounted for 273 of the 338 fewer skipped refreshes. Across the
+nine pairs with uninterrupted cadence on both sides, C and D skipped
+263 and 198 refreshes respectively. Compliance rose from 97.530% to
+98.131% and from 98.813% to 99.188%. D improved both fractions in four
+of those nine pairs. Pair 8 illustrates the trade-off. D skipped eight
+more refreshes while reducing two-period misses from 12 to eight.
+
+Among uninterrupted processes, 250 of 260 C fast misses and 218 of 223
+D fast misses first exceeded half a period in the signed change from swap
+to presentation. Of those 250 and 218, 213 and 193 respectively had
+a long next submission interval (at least 1.5 periods). D still showed
+latency growth followed by longer submission spacing. All 223 D fast
+misses spanned two refresh steps, including 96 beyond the exact deadline.
+C had 19 spans of at least three steps across both cadence classes.
+The broader delay investigation remains deferred.
+
+### Freshness, intervention and cadence
+
+Across 49,662 synchronizations all 26 processes passed generation,
+alignment, suppression, settlement and drain checks. No publication was
+lost or left pending. Traversal preparations, paints and uploads matched
+at 6, 20 and 16. All three resident counts were zero. For each measured
+process the changed tick count also equals early requests, layouts,
+alignment assignments and suppressions. D stopped once per measurement
+and had no timer fallbacks. C repainted immediately throughout.
+
+Delay ranks in milliseconds cover eligible IDs actually composed.
+Superseded IDs contribute no independent sample. Each row gives
+median, p95, p99 and maximum.
+
+| Pair | Policy | Changed | Eligible | Defer | Replace | Take | Second deliveries | Extra renders | Delay ranks |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 0 | C | 1643 | 955 | 0 | 0 | 0 | 0 | 0 | 2.870 / 3.676 / 5.110 / 5.110 |
+| 0 | D | 1667 | 994 | 899 | 95 | 898 | 0 | 0 | 2.797 / 3.506 / 6.478 / 6.478 |
+| 1 | C | 1665 | 745 | 0 | 0 | 0 | 0 | 0 | 2.854 / 3.357 / 3.782 / 3.782 |
+| 1 | D | 1661 | 1012 | 924 | 88 | 923 | 0 | 0 | 2.818 / 3.988 / 6.869 / 6.869 |
+| 2 | C | 1652 | 673 | 0 | 0 | 0 | 0 | 0 | 2.765 / 3.445 / 7.006 / 7.006 |
+| 2 | D | 1664 | 948 | 859 | 89 | 858 | 0 | 0 | 2.820 / 4.528 / 7.094 / 7.094 |
+| 3 | C | 1657 | 702 | 0 | 0 | 0 | 0 | 0 | 2.642 / 3.565 / 7.075 / 7.075 |
+| 3 | D | 1666 | 990 | 902 | 88 | 901 | 0 | 0 | 2.897 / 3.367 / 7.640 / 7.640 |
+| 4 | C | 1382 | 569 | 0 | 0 | 0 | 273 | 273 | 2.985 / 4.271 / 5.207 / 5.207 |
+| 4 | D | 1655 | 1060 | 962 | 98 | 961 | 0 | 0 | 2.873 / 3.694 / 6.514 / 6.514 |
+| 5 | C | 1636 | 1026 | 0 | 0 | 0 | 0 | 0 | 2.854 / 4.484 / 7.317 / 7.317 |
+| 5 | D | 1653 | 903 | 815 | 88 | 814 | 0 | 0 | 2.823 / 4.471 / 7.051 / 7.051 |
+| 6 | C | 1657 | 1073 | 0 | 0 | 0 | 0 | 0 | 2.892 / 3.865 / 6.929 / 6.929 |
+| 6 | D | 1658 | 990 | 905 | 85 | 904 | 0 | 0 | 2.939 / 3.502 / 6.781 / 6.781 |
+| 7 | C | 1654 | 982 | 0 | 0 | 0 | 0 | 0 | 2.888 / 3.998 / 6.354 / 6.354 |
+| 7 | D | 1652 | 1105 | 990 | 115 | 989 | 0 | 0 | 2.913 / 3.867 / 5.132 / 6.837 |
+| 8 | C | 1665 | 888 | 0 | 0 | 0 | 0 | 0 | 2.774 / 3.492 / 4.896 / 4.896 |
+| 8 | D | 1657 | 957 | 880 | 77 | 879 | 0 | 0 | 2.767 / 4.073 / 4.548 / 4.548 |
+| 9 | C | 1628 | 813 | 0 | 0 | 0 | 0 | 0 | 2.718 / 5.538 / 7.034 / 7.034 |
+| 9 | D | 1645 | 1016 | 916 | 100 | 915 | 0 | 0 | 2.894 / 3.719 / 7.004 / 7.300 |
+
+C had 16,239 changes and 8,426 eligible publications. D had 16,578
+changes and 9,975 eligible publications, comprising 9,052 deferrals
+and 923 replacements. Early requests consumed 9,042 pending publications
+and stops resolved ten. The 703 C delay samples ranked at
+2.844 / 3.856 / 6.354 / 7.317 ms. The 923 D samples ranked at
+2.868 / 3.771 / 6.514 / 7.640 ms. D's p95 improved while p99 increased
+by 0.160 ms and the maximum by 0.323 ms. Different eligible populations
+limit the comparison. No next-covered-sync freshness violation occurred.
+
+C had 273 second deliveries and 273 extra renders (each 1.68% of changes,
+19.75% in pair 4). D had zero of either, so there was no measured D
+second delivery for which to estimate an intervention fraction. Nine C
+and ten D measurements were uninterrupted. One C was mixed and none
+were persistently alternating. Historical C had two mixed onsets at
+ticks 5 and 1,243.
+
+At C tick 1,109 in pair 4 the first delivery began 391 µs before submission.
+The eligible generation 1,233 repaint returned with a newly pending update
+77 µs before submission. A second delivery began 124 µs after submission,
+before swap at 273 µs and before the next advance. All remaining 273 gaps
+alternated. This is consistent with a target for D, without establishing
+what D would have done on that same tick.
+
+The excluded D warmup at index −1 alternated from tick 1 through all
+822 gaps. It had zero eligible publications and no intervention before
+any second delivery. The C preflight was mixed from tick 2. Coalescing
+cannot prevent every route into alternating rendering. Further evaluation
+should test reproducibility before any production decision.
+
+## M5.11 C/D readiness — 2026-12-21
+
+The owner approved [Stage 1](m5.11.md#cd-runner-preparation) only. **M5.1 remains failed.** The runner is ready for a separately authorized
+five-minute comparison. No native process ran and publication-01 remains
+unused. The sandbox blocked the first Xvfb connection. The supervisor
+preserved publication-smoke-01 as interrupted. A fresh isolated session
+publication-smoke-02 ran all four processes cleanly on xcb Vulkan with
+the RTX 4080 Laptop GPU and the unchanged Qt 6.12.0 Release binaries.
+
+| Scale | Policy | Changed ticks | Syncs | Eligible | Deferred / replaced | Taken / stopped / timed out | Extra renders | First extra at tick |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 100% | C | 199 | 454 | 380 | 0 / 0 | 0 / 0 / 0 | 8 | 45 |
+| 100% | D | 204 | 454 | 402 | 201 / 201 | 198 / 3 / 0 | 2 | 73 |
+| 125% | C | 133 | 458 | 107 | 0 / 0 | 0 / 0 / 0 | 78 | 6 |
+| 125% | D | 141 | 457 | 141 | 71 / 70 | 57 / 14 / 0 | 69 | 1 |
+
+Each changed tick had one early request, layout, alignment assignment
+and suppression. No stale matrices, incorrect suppressions, lost or pending
+publications or additional resident work appeared. Traversal preparations,
+paints and uploads matched at 6/8/6 and 6/20/16 respectively. All four
+cadences were mixed. D deferred before both second deliveries at 100%
+and 14 of 69 at 125%. The first 100% transition followed deferral. The
+first 125% transition had no eligible publication. Xvfb cannot establish
+native benefit. The native feedback drain has synthetic coverage only.
+
+SHA-256 identities for the reused build and evidence follow.
+
+| Input or result | SHA-256 |
+|---|---|
+| Viewer | `f8b33cfbe45e6c51928d9756b47561a5fcaea4e1de1f4d95461c6ebb6e95ddd8` |
+| Module | `57d0f1ad18439c01407c314bc9123c40a5134a40b7ae59bd5875ea457f8a91e1` |
+| Qt Core | `26341368e3f2017ab9e33a3faa8806ae87fd59f2f8491f4c5aa7e8c1053b8a05` |
+| Smoke report | `301d684403646005491aa8793d25e2ef37d791914cc3a4ea179e6d7fa5144971` |
+| Both smoke analyses | `381cbd94aa32d3570f9e5bd98ec40bfcf8c8e61a0e5587f5fa832da58449a3ff` |
+| M5.11 matrix report | `eb35deae16957514b7ba9ed282f4ee04420674d9000632732a0ea351f45c4ad8` |
+| M5.9 reader-01 report | `c7797ba22f3f88b52544eb75680a50800962adbb1595ee3ad6ae60ec3c1ca40a` |
+
+Smoke replay matched and two independently generated analyses compared
+byte for byte. All 80 matrix and 26 reader attempts replayed unchanged.
+The historical C analysis reproduced three passes out of ten. All 96
+qualification and five desktop tests passed, including ten focused C/D
+tests. Ruff lint and format passed across both directories. Documentation,
+storage, whitespace and `task check` (99 tests) passed.
+
 ## M5.11 publication repaint coalescing — 2026-12-21
 
 [Approved scope, method and reproduction](m5.11.md). **M5.1 remains failed.**

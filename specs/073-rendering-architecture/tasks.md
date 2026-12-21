@@ -1,5 +1,13 @@
 # Mapped tasks
 
+## M5.11 native C/D comparison — 2026-12-21
+
+Completed the separately authorized [Stage 2](m5.11.md#native-comparison). Ran publication-01 once, verified both protocol preflights, replayed twice, compared analyses byte for byte and recorded [results](verification.md#m511-native-cd-comparison--2026-12-21). Any additional desktop run requires separate approval.
+
+## M5.11 C/D readiness — 2026-12-21
+
+The owner approved [Stage 1](m5.11.md#cd-runner-preparation) only. Check schedule, environment, binaries, interruption, malformed evidence, deadlines and replay. Run C and D on isolated xcb Vulkan at 100% and 125%, compare independent analyses, replay the retained matrix and reader-01, and run local tooling checks. Record [readiness](verification.md#m511-cd-readiness--2026-12-21) and stop for separate authorization.
+
 ## M5.11 publication repaint coalescing — 2026-12-21
 
 The owner approved the [isolated experiment](m5.11.md) only. Exercise the private lifecycle and malformed traces, run 64 paired-policy processes and 16 ordinary controls on Xvfb, then compare M5.10 transitions, work and composition delay. Run both SDK regression sets and local tooling checks. Record [results](verification.md#m511-publication-repaint-coalescing--2026-12-21) before recommending any further work. M5.1 remains failed.

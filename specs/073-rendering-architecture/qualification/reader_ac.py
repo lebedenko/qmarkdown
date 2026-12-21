@@ -18,8 +18,8 @@ POLICY = {"A": "control", "C": "every"}
 WORK = ("preparations", "paints", "uploads")
 
 
-def build():
-    driver = BASE / VERSION / "pacing-driver"
+def build(base=BASE, binaries=BINARIES, extra=frozenset()):
+    driver = base / VERSION / "pacing-driver"
     for path in (driver.parent, driver):
         lines = (path / "CMakeCache.txt").read_text().splitlines()
         check(
@@ -33,10 +33,10 @@ def build():
         if line.startswith("M5") and line.endswith("=ON")
     }
     check(
-        enabled == {"M55_UPDATES", "M56_ALIGNMENT", "M57_PHASE", "M59_READER"},
+        enabled == {"M55_UPDATES", "M56_ALIGNMENT", "M57_PHASE", "M59_READER"} | extra,
         "reader instrumentation",
     )
-    for name, digest in BINARIES.items():
+    for name, digest in binaries.items():
         check(
             hashlib.sha256((ROOT / "build" / name).read_bytes()).hexdigest() == digest,
             "checksum " + name,
@@ -59,26 +59,39 @@ def screen(root):
     )
 
 
-def jobs(native):
+def jobs(native, policies=POLICY):
+    a, b = policies
+    forward, reverse = a + b, b + a
     stages = ["trace", "-2", "-1", *map(str, range(10))] if native else ["100", "125"]
-    orders = ["AC", "CA", "AC", *(["AC", "CA"] * 5)] if native else ["AC", "AC"]
+    orders = (
+        [forward, reverse, forward, *([forward, reverse] * 5)]
+        if native
+        else [forward] * 2
+    )
     for stage, order in zip(stages, orders, strict=True):
         for letter in order:
-            yield VERSION, "vulkan", "A", stage + "-" + POLICY[letter]
+            yield VERSION, "vulkan", "A", stage + "-" + policies[letter]
 
 
-def evidence(t, raw, variant, scale):
+def evidence(t, raw, variant, scale, *, publications=None):
     reader = raw["reader"]
     check(
         type(reader["version"]) is int
         and reader == {"version": 1, "repeat": False}
         and reader["repeat"] is False
-        and variant in POLICY.values()
+        and variant
+        in (("every", "coalesced") if publications is not None else POLICY.values())
         and raw["alignment"]["variant"] == variant
         and raw["alignment"]["dpr"] == scale,
         "reader identity",
     )
-    matrix = verify_trace(raw, variant)
+    matrix = (
+        verify_trace(raw, variant)
+        if publications is None
+        else verify_trace(
+            raw, "every", deferred=publications["defer"] + publications["replace"]
+        )
+    )
     motion = motion_counts(raw, False)
     counts = motion["events"]
     check(counts["layout"] == motion["changedTicks"], "layout accounting")

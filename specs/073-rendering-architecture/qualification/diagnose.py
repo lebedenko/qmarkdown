@@ -9,6 +9,7 @@ import signal
 import time
 from pathlib import Path
 
+import publication_cd as cd
 import reader_ac as ac
 from acceptance import (
     BASE,
@@ -143,6 +144,7 @@ def analyze(
     phase=False,
     timing_policy=False,
     reader_scale=None,
+    publication_cd=False,
 ):
     clean(path)
     if variant:
@@ -155,7 +157,9 @@ def analyze(
         api,
         102400,
         native,
-        ac.BASE
+        cd.BASE
+        if publication_cd
+        else ac.BASE
         if reader_scale
         else TIMING_BASE
         if timing_policy
@@ -227,7 +231,10 @@ def analyze(
             )
         else:
             check(not (path / "stderr").stat().st_size, "unexpected smoke output")
-        result["reader"] = ac.evidence(t, r, variant, reader_scale)
+        if publication_cd:
+            cd.evidence(t, r, variant, reader_scale, result, native)
+        else:
+            result["reader"] = ac.evidence(t, r, variant, reader_scale)
         result["sha256"] = hashlib.sha256((path / "stdout").read_bytes()).hexdigest()
         return result
     if updates:
@@ -253,25 +260,42 @@ def collect(
     phase=False,
     timing_policy=False,
     reader_ac=False,
+    publication_cd=False,
 ):
     check(
-        sum((reader_ac, updates, startup, alignment, phase, timing_policy)) <= 1,
+        sum(
+            (
+                publication_cd,
+                reader_ac,
+                updates,
+                startup,
+                alignment,
+                phase,
+                timing_policy,
+            )
+        )
+        <= 1,
         "conflicting schedules",
     )
-    if reader_ac:
+    comparison = cd if publication_cd else ac
+    reader_schedule = reader_ac or publication_cd
+    if reader_schedule:
         check(pair == TARGET and not paired, "invalid reader schedule")
     jobs = list(
-        ac.jobs(native)
-        if reader_ac
+        comparison.jobs(native)
+        if reader_schedule
         else schedule(
             native, pair, paired, startup or updates, alignment, phase, timing_policy
         )
     )
-    updates = reader_ac or updates or alignment or phase or timing_policy
+    updates = reader_schedule or updates or alignment or phase or timing_policy
     options = {"updates": True} if updates else {}
     startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
-    if reader_ac:
+    if publication_cd:
+        result.update(schedule=cd.SCHEDULE, binaries=cd.BINARIES)
+        options["publication_cd"] = True
+    elif reader_schedule:
         result.update(schedule="reader-ac-v1", binaries=ac.BINARIES)
     elif timing_policy:
         options["timing_policy"] = True
@@ -299,11 +323,11 @@ def collect(
     try:
         for number, args in enumerate(jobs, 1):
             v, api, mode, index = args
-            if reader_ac:
+            if reader_schedule:
                 options["reader_scale"] = (
                     1.25 if native or index.startswith("125-") else 1
                 )
-            if reader_ac or alignment or phase or timing_policy:
+            if reader_schedule or alignment or phase or timing_policy:
                 options["variant"] = index.rsplit("-", 1)[1]
             key = name(*args)
             path = root / key
@@ -320,8 +344,8 @@ def collect(
                     f"{number}/{len(jobs)} {key} elapsed {elapsed:.0f}s remaining {eta}",
                     flush=True,
                 )
-                if reader_ac:
-                    ac.build()
+                if reader_schedule:
+                    comparison.build()
                 attempt(
                     root,
                     v,
@@ -336,7 +360,7 @@ def collect(
                 )
             row = analyze(path, native, *args, startup=startup, **options)
             result["attempts"][key] = row
-            if reader_ac:
+            if reader_schedule:
                 work = row["reader"]["traversal"]
                 check(
                     traversal.setdefault(options["reader_scale"], work) == work,
@@ -370,6 +394,7 @@ def replay(root):
         root,
         saved["native"],
         pair=saved.get("pair"),
+        publication_cd=saved.get("schedule") == cd.SCHEDULE,
         reader_ac=saved.get("schedule") == "reader-ac-v1",
         paired=saved.get("schedule") == "paired-v1",
         startup=saved.get("schedule") == "startup-v1",
@@ -379,6 +404,7 @@ def replay(root):
         updates=saved.get("schedule") == "updates-v1",
     )
     if saved.get("schedule") in (
+        cd.SCHEDULE,
         "reader-ac-v1",
         "alignment-v1",
         "alignment-phase-v1",
@@ -411,6 +437,7 @@ def compare(roots):
                 "alignment-v1",
                 "alignment-phase-v1",
                 "alignment-timing-v1",
+                cd.SCHEDULE,
                 "reader-ac-v1",
             ),
             "startup is mode A only",
@@ -452,6 +479,7 @@ def frame_analysis(root, phases=False):
             "alignment-v1",
             "alignment-phase-v1",
             "alignment-timing-v1",
+            cd.SCHEDULE,
             "reader-ac-v1",
         ),
         "use --alignment-analysis",
@@ -555,6 +583,7 @@ def main():
     capture_group.add_argument("--alignment", action="store_true")
     capture_group.add_argument("--alignment-phase", action="store_true")
     capture_group.add_argument("--alignment-timing", action="store_true")
+    capture_group.add_argument("--publication-cd", action="store_true")
     capture_group.add_argument("--reader-ac", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
@@ -568,16 +597,19 @@ def main():
     group.add_argument("--alignment-phase-analysis", action="store_true")
     group.add_argument("--alignment-timing-analysis", action="store_true")
     group.add_argument("--reader-ac-analysis", action="store_true")
+    group.add_argument("--publication-cd-analysis", action="store_true")
     args = parser.parse_args()
     probes = (
-        args.reader_ac
+        args.publication_cd
+        or args.reader_ac
         or args.updates
         or args.alignment
         or args.alignment_phase
         or args.alignment_timing
     )
     if (args.startup or probes) and (
-        args.reader_ac_analysis
+        args.publication_cd_analysis
+        or args.reader_ac_analysis
         or args.alignment_analysis
         or args.deadline_analysis
         or args.alignment_phase_analysis
@@ -627,6 +659,12 @@ def main():
             )
         )
         return
+    if args.publication_cd_analysis:
+        if len(args.names) != 1:
+            parser.error("expected one publication session")
+        root = OUTPUT / args.names[0]
+        print(json.dumps(cd.analysis(root, replay(root)), sort_keys=True))
+        return
     if args.reader_ac_analysis:
         if len(args.names) != 1:
             parser.error("expected one reader session")
@@ -672,6 +710,12 @@ def main():
     native = args.authorized_idle_wayland
     if root.name == "reader-01" and not (native and args.reader_ac):
         parser.error("reader-01 reserved for authorized native A/C")
+    if (root.name == "publication-01") != (native and args.publication_cd):
+        parser.error("publication-01 reserved and required for authorized native C/D")
+    if args.publication_cd:
+        root.mkdir(parents=True)
+        collect(root, native, True, TARGET, publication_cd=True)
+        return
     if args.reader_ac:
         root.mkdir(parents=True)
         collect(root, native, True, TARGET, reader_ac=True)
