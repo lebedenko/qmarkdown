@@ -1,4 +1,4 @@
-"""Generate private M5.13 and M5.14 viewers, linking the pinned M5.11 module."""
+"""Generate private M5.13 through M5.15 viewers, linking the pinned M5.11 module."""
 
 import subprocess
 
@@ -12,8 +12,10 @@ DEST = BASE / VERSION
 DRIVER = DEST / "pacing-driver"
 
 
-def prepare(*, experiment=False):
+def prepare(*, experiment=False, diagnostic=False):
     base = ROOT / "build/m514" if experiment else BASE
+    if diagnostic:
+        base = ROOT / "build/m515"
     dest = base / VERSION
     driver = dest / "pacing-driver"
     cd.build()
@@ -43,6 +45,12 @@ def prepare(*, experiment=False):
     record = 'if (enabled) result["gpuTiming"] = timing.finish(probe->completed);'
     if experiment:
         record += '\n    result["experiment"] = timing.experiment(probeMode, probe->completed);'
+    calibration = "    if (enabled) timing.before = timing.calibrate();"
+    if diagnostic:
+        mode = 'const auto probeMode = qgetenv("M515_MODE"); if (probeMode.size() != 1 || !QByteArray("OBSF").contains(probeMode)) return 2; const bool enabled = probeMode == "F";'
+        attach = 'if (probeMode != "O") timing.attach(window, *probe, enabled, probeMode == "S");'
+        calibration = '    if (enabled || probeMode == "S") timing.before = timing.timedCalibration(timing.beforeNs);'
+        record = 'result["experiment"] = timing.diagnostic(probeMode, probe->completed, result);'
     for marker, addition in [
         ('#include "startup.h"', '#include "gpu_timing.h"'),
         (
@@ -64,9 +72,7 @@ def prepare(*, experiment=False):
         check(code.count(marker) == 1, marker)
         code = code.replace(
             marker,
-            marker + "\n    " + addition
-            if addition
-            else "    if (enabled) timing.before = timing.calibrate();\n" + marker,
+            marker + "\n    " + addition if addition else calibration + "\n" + marker,
         )
     (source / "viewer.cpp").write_text("#include <vulkan/vulkan.h>\n" + code)
     (source / "CMakeLists.txt").write_text(

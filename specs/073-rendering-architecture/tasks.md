@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.15 query overhead and drift — 2026-12-22
+
+The owner approved [M5.15](m5.15.md) for disposable diagnostics, read-only telemetry, 32 isolated processes and offline analysis only. Verify instrumentation, schedule, telemetry and decision guards. Supervise both sessions, replay historical and new evidence, compare checksums and record [results](verification.md#m515-query-overhead-and-drift--2026-12-22).
+
 ## M5.14 probe overhead — 2026-12-21
 
 The owner approved [M5.14](m5.14.md) for isolated diagnostics and offline analysis only. Tested evidence and decision guards, supervised 18 isolated processes, replayed twice and recorded checksums, limitations and the recommendation in [verification](verification.md#m514-probe-overhead--2026-12-21).

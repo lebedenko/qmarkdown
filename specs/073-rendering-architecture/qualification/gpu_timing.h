@@ -16,6 +16,34 @@ struct GpuTiming {
     PFN_vkGetCalibratedTimestampsKHR sample{};
     QString extension;
     QJsonArray before;
+    qint64 configureNs{}, initializeNs{}, beforeNs{}, afterNs{};
+
+    QJsonArray timedCalibration(qint64 &elapsed) const {
+        QElapsedTimer timer;
+        timer.start();
+        auto data = calibrate();
+        elapsed = timer.nsecsElapsed();
+        return data;
+    }
+
+    QJsonObject diagnostic(const QByteArray &mode, size_t count, QJsonObject &result) {
+        auto record = experiment(mode, count);
+        record["version"] = 2;
+        record["setup"] = bool(pool && sample);
+        if (mode == "S" || mode == "F") {
+            auto after = timedCalibration(afterNs);
+            QJsonObject clocks{{"version", 1}, {"bits", int(bits)}, {"period", period},
+                               {"extension", extension}, {"before", before}, {"after", after}};
+            record["clocks"] = clocks;
+            record["configureNs"] = configureNs;
+            record["initializeNs"] = initializeNs;
+            record["beforeNs"] = beforeNs;
+            record["afterNs"] = afterNs;
+            if (mode == "F")
+                result["gpuTiming"] = finish(count, &clocks);
+        }
+        return record;
+    }
     struct Slot {
         qint64 tick = -1;
         bool ended = false;
@@ -77,18 +105,26 @@ struct GpuTiming {
         }
     }
 
-    void attach(QQuickWindow &w, StartupCapture &cpu, bool full = true) {
-        if (full) {
+    void attach(QQuickWindow &w, StartupCapture &cpu, bool full = true, bool setupOnly = false) {
+        const bool setup = full || setupOnly;
+        if (setup) {
+            QElapsedTimer timer;
+            timer.start();
             auto config = w.graphicsConfiguration();
             config.setDeviceExtensions({"VK_KHR_calibrated_timestamps", "VK_EXT_calibrated_timestamps"});
             w.setGraphicsConfiguration(config);
+            configureNs = timer.nsecsElapsed();
         }
         QObject::connect(
             &w, &QQuickWindow::beforeRendering, &w,
-            [this, &w, &cpu, full] {
-                if (full && cpu.count == 1)
+            [this, &w, &cpu, full, setup] {
+                if (setup && cpu.count == 1) {
+                    QElapsedTimer timer;
+                    timer.start();
                     initialize(w);
-                if ((full && !pool) || cpu.overflow)
+                    initializeNs = timer.nsecsElapsed();
+                }
+                if ((setup && !pool) || cpu.overflow)
                     return;
                 // Flush deferred QRhi commands before acquiring the native buffer.
                 w.beginExternalCommands();
@@ -106,8 +142,8 @@ struct GpuTiming {
             Qt::DirectConnection);
         QObject::connect(
             &w, &QQuickWindow::afterRendering, &w,
-            [this, &w, &cpu, full] {
-                if ((full && !pool) || cpu.overflow)
+            [this, &w, &cpu, full, setup] {
+                if ((setup && !pool) || cpu.overflow)
                     return;
                 // Flush deferred QRhi commands before acquiring the native buffer.
                 w.beginExternalCommands();
@@ -159,8 +195,8 @@ struct GpuTiming {
         return samples;
     }
 
-    QJsonObject finish(size_t count) const {
-        QJsonObject result{{"version", 1},           {"bits", int(bits)}, {"period", period},
+    QJsonObject finish(size_t count, const QJsonObject *clocks = nullptr) const {
+        QJsonObject result = clocks ? *clocks : QJsonObject{{"version", 1},           {"bits", int(bits)}, {"period", period},
                            {"extension", extension}, {"before", before},  {"after", calibrate()}};
         if (!pool || !recorded)
             result["unsupported"] = !pool ? "queue or pool" : "command buffer";

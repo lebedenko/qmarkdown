@@ -1,5 +1,161 @@
 # Actual verification
 
+## M5.15 query overhead and drift — 2026-12-22
+
+**Retain C. M5.1 remains failed.** All 32 [approved launches](m5.15.md)
+completed once in order with clean logs and valid instrumentation and
+correctness evidence. The measured idle interval was 120.000201150 s.
+No comparison met the cadence rule. Establish more repeatable isolated
+conditions before changing the probe or seeking native approval.
+Keep all four controls. Session reversals and changes in GPU state
+prevent an equivalence claim or a causal explanation of M5.13 versus
+M5.14. No native runs or shipping changes.
+
+### Matched results
+
+Signed left minus right. Entries show session one / session two / combined
+medians. Frame percentages use the right mode's frame count. Rate is
+extra renders per 100 measured gaps. CPU is the difference of process
+median render start to submission in µs.
+
+| Pair | Frames % | Rate | CPU µs |
+|---|---:|---:|---:|
+| B − O | -2.88 / +1.85 / +0.42 | +2.61 / -3.03 / -1.05 | +9.90 / +7.34 / +9.59 |
+| S − B | -3.76 / +5.06 / +0.83 | +6.74 / -8.55 / -3.71 | -0.62 / +1.35 / +0.40 |
+| F − S | +7.06 / -0.41 / +2.61 | -8.62 / +2.24 / -3.17 | -0.64 / -0.25 / -0.38 |
+| F − B | +2.21 / +2.96 / +2.96 | -2.31 / -5.82 / -5.82 | -0.80 / +1.09 / -0.38 |
+| F − O | -0.80 / +6.12 / +1.65 | +1.13 / -8.99 / -2.28 | +9.44 / +8.48 / +8.84 |
+| S − O | -8.09 / +6.14 / +0.89 | +10.17 / -9.96 / +0.09 | +10.04 / +8.69 / +9.11 |
+
+B added 4.48–12.15 µs of render CPU time in every block versus O.
+Median sync end to submission also rose by 9.75 µs. Neither setup
+nor recording added consistent render CPU time. S lost frames to B in
+all four first-session blocks and gained in all four second-session
+blocks. F gained against S in the first four, then lost twice, tied
+once and gained once. Even F versus O changed sign by session and
+relative order. B versus O and S versus O also reversed by order.
+
+Each cell below gives frame percentage / rate difference. The last
+two columns give median frame percentages by left-first / right-first
+order and the range across all eight single omissions. The retained
+analysis gives each omission, session order split and timing distribution.
+
+| Pair | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Order | Omit |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| B − O | -5.0 / +6.5 | +1.6 / -3.9 | -0.8 / -1.3 | -7.3 / +10.7 | -2.5 / +4.6 | +4.4 / -5.6 | +1.7 / -0.8 | +2.0 / -5.3 | +1.67 / -3.75 | -0.80 to +1.64 |
+| F − B | +7.8 / -10.8 | -0.8 / +3.5 | -4.8 / +10.2 | +5.2 / -8.2 | +0.9 / +0.5 | +3.4 / -5.6 | +2.5 / -6.0 | +7.8 / -7.4 | +2.13 / +5.17 | +2.52 to +3.39 |
+| F − O | +2.5 / -4.2 | +0.8 / -0.3 | -5.6 / +8.9 | -2.4 / +2.6 | -1.7 / +5.0 | +8.0 / -11.2 | +4.3 / -6.8 | +10.0 / -12.7 | -2.06 / +3.38 | +0.82 to +2.48 |
+| F − S | +8.8 / -8.6 | +3.4 / -5.5 | +5.4 / -8.7 | +9.0 / -12.6 | -5.7 / +9.2 | -0.8 / +2.8 | +0.0 / -0.8 | +1.9 / +1.7 | +5.31 / +1.68 | +1.85 to +3.36 |
+| S − B | -0.9 / -2.2 | -4.0 / +9.1 | -9.7 / +18.9 | -3.5 / +4.4 | +7.0 / -8.7 | +4.2 / -8.4 | +2.5 / -5.2 | +5.9 / -9.2 | +0.38 / +0.83 | -0.87 to +2.52 |
+| S − O | -5.8 / +4.3 | -2.5 / +5.2 | -10.4 / +17.6 | -10.5 / +15.2 | +4.2 / -4.2 | +8.8 / -13.9 | +4.3 / -6.0 | +8.0 / -14.4 | +0.91 / -0.77 | -2.46 to +4.24 |
+
+### Processes and environment
+
+Initial composition / first swap, forward / reverse traversal, time to
+measurement and median submission to swap are in ms. Render CPU is in µs.
+Busy is host CPU percentage between snapshots. Temperature is post-run °C.
+
+| Session.launch | Frames | Rate | Initial | Traversal | To measure | Swap | Render | Busy | °C |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.1 O | 121 | 42.1 | 34.7 / 39.9 | 985 / 970 | 2245 | 4.94 | 31.1 | 3.02 | 44.6 |
+| 1.2 B | 115 | 48.7 | 37.5 / 42.8 | 982 / 981 | 2257 | 4.95 | 43.3 | 2.78 | 46.0 |
+| 1.3 F | 124 | 37.9 | 36.3 / 41.4 | 989 / 974 | 2255 | 4.93 | 41.5 | 2.90 | 47.1 |
+| 1.4 S | 114 | 46.5 | 37.4 / 42.7 | 991 / 978 | 2262 | 4.98 | 41.9 | 2.78 | 48.1 |
+| 1.5 B | 124 | 35.5 | 35.4 / 40.8 | 981 / 984 | 2257 | 4.93 | 40.9 | 2.97 | 48.9 |
+| 1.6 S | 119 | 44.5 | 37.2 / 42.3 | 989 / 986 | 2268 | 4.95 | 41.6 | 2.79 | 49.8 |
+| 1.7 O | 122 | 39.3 | 42.6 / 47.8 | 996 / 976 | 2271 | 4.95 | 31.0 | 2.78 | 50.5 |
+| 1.8 F | 123 | 39.0 | 31.8 / 36.9 | 982 / 974 | 2244 | 4.91 | 40.0 | 2.71 | 51.2 |
+| 1.9 S | 112 | 53.6 | 34.4 / 39.6 | 992 / 980 | 2262 | 4.94 | 41.1 | 2.76 | 51.7 |
+| 1.10 F | 118 | 44.9 | 31.6 / 36.7 | 987 / 987 | 2262 | 4.89 | 40.3 | 2.82 | 52.1 |
+| 1.11 B | 124 | 34.7 | 32.4 / 38.1 | 981 / 976 | 2246 | 4.91 | 41.0 | 2.85 | 52.6 |
+| 1.12 O | 125 | 36.0 | 39.2 / 44.4 | 996 / 972 | 2263 | 4.91 | 31.6 | 2.69 | 53.0 |
+| 1.13 F | 121 | 39.7 | 33.5 / 38.6 | 976 / 973 | 2239 | 4.95 | 41.5 | 2.73 | 53.4 |
+| 1.14 O | 124 | 37.1 | 33.8 / 38.9 | 973 / 997 | 2259 | 4.94 | 31.7 | 2.72 | 53.7 |
+| 1.15 S | 111 | 52.3 | 38.9 / 44.6 | 993 / 989 | 2277 | 5.02 | 39.6 | 2.78 | 53.4 |
+| 1.16 B | 115 | 47.8 | 41.0 / 46.4 | 993 / 984 | 2273 | 4.94 | 41.6 | 2.91 | 54.4 |
+| 2.1 F | 116 | 47.4 | 38.1 / 43.4 | 983 / 985 | 2262 | 4.92 | 40.4 | 2.98 | 45.8 |
+| 2.2 O | 118 | 42.4 | 35.0 / 40.1 | 988 / 982 | 2260 | 4.96 | 32.0 | 2.78 | 47.1 |
+| 2.3 S | 123 | 38.2 | 35.0 / 40.1 | 990 / 983 | 2264 | 4.94 | 41.7 | 2.76 | 48.3 |
+| 2.4 B | 115 | 47.0 | 31.9 / 36.9 | 978 / 978 | 2243 | 4.92 | 41.8 | 2.72 | 49.3 |
+| 2.5 S | 123 | 37.4 | 39.4 / 44.5 | 984 / 987 | 2267 | 4.90 | 40.5 | 2.89 | 50.1 |
+| 2.6 F | 122 | 40.2 | 36.7 / 41.8 | 984 / 985 | 2262 | 4.90 | 40.3 | 2.76 | 50.8 |
+| 2.7 B | 118 | 45.8 | 39.8 / 44.8 | 997 / 987 | 2280 | 4.94 | 39.1 | 2.72 | 51.5 |
+| 2.8 O | 113 | 51.3 | 35.7 / 41.1 | 983 / 983 | 2258 | 4.98 | 31.7 | 2.75 | 52.1 |
+| 2.9 B | 119 | 45.4 | 39.2 / 44.4 | 986 / 989 | 2270 | 4.96 | 37.8 | 2.81 | 52.5 |
+| 2.10 S | 122 | 40.2 | 37.1 / 42.5 | 985 / 979 | 2257 | 4.90 | 41.7 | 2.79 | 53.0 |
+| 2.11 O | 117 | 46.2 | 39.3 / 44.6 | 983 / 971 | 2249 | 4.95 | 33.3 | 2.78 | 53.4 |
+| 2.12 F | 122 | 39.3 | 34.7 / 40.0 | 989 / 987 | 2267 | 4.92 | 43.4 | 2.73 | 53.8 |
+| 2.13 O | 100 | 70.0 | 36.2 / 41.4 | 984 / 980 | 2256 | 5.09 | 32.7 | 2.82 | 53.6 |
+| 2.14 B | 102 | 64.7 | 34.8 / 39.9 | 983 / 989 | 2262 | 5.05 | 40.0 | 2.78 | 53.9 |
+| 2.15 F | 110 | 57.3 | 37.2 / 42.4 | 988 / 976 | 2257 | 5.00 | 41.0 | 2.79 | 54.2 |
+| 2.16 S | 108 | 55.6 | 39.6 / 44.8 | 995 / 992 | 2282 | 4.98 | 41.3 | 2.72 | 54.4 |
+
+First to second half medians changed from 121.5 to 119.5 frames and
+40.75 to 42.29 extras per 100 gaps in session one, 118 to 113.5 and
+44.07 to 50.85 in session two. Post-run temperature rose by 4.68 and
+4.05 °C respectively. The last block spanned only 100–110 frames across
+all modes. All four post-run snapshots showed P5 and 375 MHz graphics.
+Across 64 snapshots graphics ranged from 345 to 1665 MHz, memory from
+810 to 9001 MHz and GPU utilization from 0 to 6%. Collection took
+14–1776 ms. Both session-opening samples reported an anomalous
+593.21 W. Preserve those readings but treat power associations cautiously.
+
+Process Spearman correlations with frames (n = 16 / 16 / 32) were
++0.48 / +0.72 / +0.64 for post-run graphics clock,
+−0.61 / −0.80 / −0.69 for median swap latency and
+−0.36 / +0.29 / −0.16 for forward traversal. Combined correlations
+were −0.20 for reverse traversal, +0.01 for host busy percentage,
+−0.01 for CPU pressure growth (some), −0.18 for initial one-minute
+load and −0.28 for post-run temperature. Snapshots cannot establish
+clocks during rendering. The analysis retains every snapshot, delta,
+phase, sample count and pairwise association, including undefined
+values for constant metrics.
+
+### Timing and historical context
+
+Nearest-rank process timing distributions in ms. GPU is the median
+measured render duration per F process. Setup sums configuration and
+initialization. Calibration sums both sample groups.
+
+| Timing | n | Median | p95 | p99 | Max |
+|---|---:|---:|---:|---:|---:|
+| Composition | 32 | 36.310 | 40.966 | 42.637 | 42.637 |
+| First swap | 32 | 41.393 | 46.410 | 47.778 | 47.778 |
+| Forward | 32 | 984.987 | 996.014 | 997.167 | 997.167 |
+| Reverse | 32 | 981.719 | 991.782 | 996.685 | 996.685 |
+| To measurement | 32 | 2261.627 | 2280.138 | 2282.368 | 2282.368 |
+| S setup | 8 | 0.050806 | 0.058335 | 0.058335 | 0.058335 |
+| F setup | 8 | 0.050095 | 0.054447 | 0.054447 | 0.054447 |
+| S calibration | 8 | 0.085296 | 0.104065 | 0.104065 | 0.104065 |
+| F calibration | 8 | 0.081733 | 0.096306 | 0.096306 | 0.096306 |
+| GPU | 8 | 0.010336 | 0.010688 | 0.010688 | 0.010688 |
+
+S and F used KHR calibration with 64 valid bits at 1 ns per tick.
+Maximum selected deviation was 2,752 ns and maximum absolute drift
+10,074 ns. Historical 125% replay gave ordinary process medians of
+32 / 37 ms for composition / swap, 979 / 965 ms forward / reverse
+and 2238 ms to measurement in M5.13 (four processes). M5.14 (18)
+gave 71 / 80, 1910 / 1932 and 4237 ms. The prolonged M5.14 traversal
+slowdown did not recur. Historical environmental snapshots are unavailable.
+
+### Reproduction evidence
+
+Retained 19 MiB under ignored `build/m515/`. The RTX 4080 Laptop GPU
+UUID was `GPU-dd28c665-ec8d-dd59-bf73-730dcee441a6`. SHA-256 identities
+for Qt 6.12.0 Release and evidence follow. The manifest covers all
+32 captures, 64 snapshots and the idle record.
+
+- Viewer `a515fd2528c7aacd1e1a2392c60e808ad3eb3619f3a72d0f4736a53bf9aa1a33`
+- M5.11 module `57d0f1ad18439c01407c314bc9123c40a5134a40b7ae59bd5875ea457f8a91e1`
+- Qt Core `26341368e3f2017ab9e33a3faa8806ae87fd59f2f8491f4c5aa7e8c1053b8a05`
+- Manifest `c52e52909bc5b1d4add21cb925f9e58bcc6d1b957eadfef40c709a7d8535ac57`
+- Byte-identical analysis across two replays `3a221835034d9c7508aff38a93c873c3b9a220b38c2fd95c61e3c3f6c71fc609`
+- Unchanged M5.13 report `e46a929c619ffb05e238c40d9114c6c7eeff42e9d17d2cd7421053750e552f13`
+- Unchanged M5.14 analysis `1682ab3e926a8b9624162cd2ae8eb79386e93adb2be628af9c2d96d7ea81de77`
+
+Passed 138 qualification and five desktop Python tests, Ruff lint and
+format checks, documentation, storage, whitespace and `task check`.
+
 ## M5.14 probe overhead — 2026-12-21
 
 **Retain C. M5.1 remains failed.** All 18 [approved isolated processes](m5.14.md)

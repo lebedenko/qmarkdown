@@ -33,7 +33,7 @@ def ticks(value):
     return uint(int(value))
 
 
-def convert(g, renders):
+def convert(g, renders, *, setup_only=False):
     check(uint(g["version"]) == 1 and 0 < len(renders) <= 8192, "version or capacity")
     bits = uint(g["bits"])
     period = g["period"]
@@ -65,12 +65,16 @@ def convert(g, renders):
             "unsupported evidence",
         )
         return {"outcome": "unsupported", "reason": g["unsupported"]}
-    check(bits and period and len(g["queries"]) == len(renders), "query capacity")
+    if setup_only:
+        check(bits and period and "queries" not in g, "setup evidence")
+        renders = []
+    else:
+        check(bits and period and len(g["queries"]) == len(renders), "query capacity")
     modulus = 1 << bits
     period = Fraction(str(period))
     pairs = []
     available = True
-    for i, (row, render) in enumerate(zip(g["queries"], renders, strict=True)):
+    for i, (row, render) in enumerate(zip(g.get("queries", []), renders, strict=True)):
         serial, tick, a, x, b, y = row
         check(uint(serial) == i and uint(tick) == render["tick"], "GPU association")
         check(type(x) is type(y) is bool, "availability")

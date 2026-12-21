@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.15 query overhead and drift — 2026-12-22
+
+The owner approved [M5.15](m5.15.md) for disposable diagnostics, read-only telemetry, 32 isolated processes and offline analysis only. Use one disposable viewer, private experiment v2, two balanced sessions and parent snapshots. Match within blocks and evaluate session, order and omission sensitivity independently of CPU timing.
+
 ## M5.14 probe overhead — 2026-12-21
 
 The owner approved [M5.14](m5.14.md) for isolated diagnostics and offline analysis only. Use one disposable viewer, balanced O/B/F blocks, strict per-render evidence and signed within-block comparisons. Keep historical processes separate.

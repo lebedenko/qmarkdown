@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.15 query overhead and drift — 2026-12-22
+
+The owner approved [M5.15](m5.15.md) for disposable diagnostics, read-only telemetry, 32 isolated processes and offline analysis only. Separate external commands, setup and calibration, and timestamp recording under unchanged C conditions. Assess environmental drift and repeatability without changing M5.1 acceptance.
+
 ## M5.14 probe overhead — 2026-12-21
 
 The owner approved [M5.14](m5.14.md) for isolated diagnostics and offline analysis only. Isolate the cadence and CPU costs of external commands and remaining GPU instrumentation under the unchanged 125% C workload. Retain C and the failed M5.1 verdict.
