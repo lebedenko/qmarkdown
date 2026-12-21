@@ -1,5 +1,159 @@
 # Actual verification
 
+## M5.5 native update scheduling — 2026-12-21
+
+**M5.1 remains failed.** Only A1 and A8 passed. Pixel alignment is the
+strongest candidate for scheduling the recurring extra render. Layout
+publication supplied the newer content. The probes distinguish those
+observations but cannot prove which request Qt acted on.
+
+### Session and integrity
+
+The owner separately approved [section 5](m5.5.md). The single updates-01
+session completed in about 121 seconds at 2205755 with all 13 fresh processes
+clean (protocol trace, two warmups, ten measurements). No interruption or
+retry. Used the existing Qt 6.12.0 Release copy, Wayland Vulkan A on the
+RTX 4080 Laptop GPU, focused Hyprland eDP-1 at 2560 × 1600, 125%, 240.001 Hz.
+Each process used 100 KiB, 480 × 640, 720 logical px/s, 2 s warmup and 5 s
+measurement.
+
+Both replays validated the saved report and protocol association. Two joint
+startup-01/updates-01 analyses were byte-identical. Startup and update
+validation checked clock alignment, event order, bounds and generation
+correlation against authoritative rows. All 7,116 measured frames had
+feedback, none missing, discarded or using fallback. Measured processes
+peaked at 28,708/131,072 GUI events and 1,929/8,192 render rows. Raw data
+stays under ignored `build/m52/updates-01`. Comparison, phase and frame
+reports stay under `build/m55/`.
+
+Local checks passed on 2026-12-21. The qualification suite ran 36 tests
+and shared desktop ran five. Ruff lint and format checks passed for both
+directories, along with `task check` (99 tests), documentation links,
+storage policy and `git diff --check`.
+
+### Cadence and pacing
+
+No sync began between reverse completion and tick one. The serial range
+covers reverse traversal through tick ten. Each process kept one delta
+from its first pair through its last. W/M/T counts pairs by following
+submission in warmup, measurement and tail. Compliance gives percentages
+within 1.1 and two periods (minimum 95% and 99%). All had zero stalls
+over 100 ms. All delta-two runs missed both limits.
+
+Durations throughout are nearest-rank p50/p95/p99/max in ms. Submission
+intervals and GUI phases use adjacent measured armed frames.
+
+| Run | Renders | Ticks | Serials | Delta | W/M/T | Submission interval | Compliance % |
+|---|---:|---:|---|---:|---|---|---|
+| A0 | 1913 | 830 | 133–271 | 2 | 239/590/0 | 8.3528/10.0004/12.6830/12.8613 | 0.00/52.29 |
+| A1 | 1929 | 1675 | 133–262 | 1 | 478/1195/1 | 4.1594/4.4987/5.2537/8.2767 | 99.58/99.83 |
+| A2 | 1925 | 836 | 133–271 | 2 | 239/596/0 | 8.3483/8.7994/12.4945/12.7709 | 0.00/53.78 |
+| A3 | 1921 | 834 | 133–271 | 2 | 239/594/0 | 8.3388/8.9094/12.5914/12.8554 | 0.00/52.95 |
+| A4 | 1925 | 835 | 135–273 | 2 | 239/595/0 | 8.3476/8.8534/12.3557/12.9534 | 0.00/54.88 |
+| A5 | 1921 | 834 | 133–271 | 2 | 239/594/0 | 8.3486/8.9320/12.6930/12.9299 | 0.00/54.81 |
+| A6 | 1929 | 838 | 133–271 | 2 | 239/597/1 | 8.3445/8.7721/10.9440/12.6108 | 0.00/55.37 |
+| A7 | 1928 | 837 | 133–272 | 2 | 239/596/1 | 8.3285/8.7896/12.2822/16.6270 | 0.00/54.29 |
+| A8 | 1904 | 1650 | 133–262 | 1 | 478/1170/1 | 4.1805/5.5482/7.8920/12.6346 | 97.52/99.14 |
+| A9 | 1911 | 829 | 133–271 | 2 | 239/589/0 | 8.3454/9.7871/12.6092/13.0021 | 0.00/52.72 |
+
+M5.4 had three consecutive processes at 4.165–4.182 ms and seven alternating
+at 8.335–8.357 ms. Here two were consecutive at 4.159–4.181 ms and eight
+alternated at 8.329–8.353 ms. Both sessions had two passes. M5.4's third
+fast process missed the two-period limit. The sample cannot resolve a change
+in pattern frequency. Neither pattern appears materially displaced. Measured
+median swap times stayed within the respective M5.4 ranges of 0.202–0.219
+and 3.959–3.995 ms to within 0.002 ms. Median explicit call time increased
+from 0.55–0.67 µs to 0.68–0.80 µs across groups. This is consistent with
+small probe overhead, far below the extra refresh period. Separate launches
+cannot establish the exact overhead.
+
+### Request order and composition
+
+Across all 6,665 intervening renders, alignment ran during the preceding
+armed delivery before armed sync. That sync painted the latest publication,
+one generation behind the request, as did every armed sync in both groups.
+Every intervening sync began before GUI return, the next advance and the
+explicit update. Its swap completed after that update returned. The next
+viewer calls were too late to start the extra sync.
+
+- After tick one in each slow process, alignment raised pending alone.
+  The extra sync retained the previous generation and publication. These
+  eight were the only single-source classifications.
+- After tick two in each slow process, alignment left pending clear.
+  The first publication raised it and the second found it set. Both calls
+  followed armed sync and preceded the next delivery.
+- In all remaining 6,649 gaps, alignment raised pending before armed sync.
+  Both publication calls after that sync found pending already set before
+  the next delivery. This includes every measured gap. In these and the
+  eight publication-led gaps, the extra sync painted the requested newer
+  generation and latest publication. No extra sync changed publication
+  alone. All 6,657 newer cases had overlapping sources and inconclusive
+  automatic attribution. The following armed sync retained that publication.
+
+A1 and A8 had 3,323 adjacent pairs and no intermediate render. Every next
+sync painted newer content. Alignment raised pending on the first pair of
+each run too, so this transition alone does not predict a slow process.
+Thereafter the contentY setter raised pending 813/835 times (A1/A8) and
+publication raised it 860/813 times. When the setter led, both publications
+found pending set. When publication led, the second found it set. The
+explicit update always found work pending. Setter, explicit update and
+both publications preceded the same delivery. Alignment during that
+delivery left pending clear. These overlapping sequences cannot isolate
+Qt's internal scheduling decision.
+
+**Next investigation.** Isolate the pixel-alignment surface update during
+viewport synchronization in a separately approved diagnostic copy. Vary only
+that request, retain the alignment calculation and asynchronous publication,
+and compare pending transitions, serial deltas and painted IDs from tick one.
+If publication takes over and alternation persists, alignment alone cannot
+explain the extra render. No correction or fresh qualification was attempted.
+
+### Timing detail
+
+Advance ends at explicit entry. Update ends at its return. Wait ends at
+sync start. Gap spans sync end to render start. Wake spans swap to GUI
+return, followed by the delay to advance.
+
+| Run | Advance | Update | Wait | Gap | Wake | Delay |
+|---|---|---|---|---|---|---|
+| A0 | 0.0121/0.0178/0.0255/0.0359 | 0.0008/0.0011/0.0014/0.0029 | 4.0125/4.6531/8.0687/8.4786 | 0.0295/0.0478/0.0602/0.1806 | 0.2043/0.3343/0.3932/0.8883 | 0.0020/0.0030/0.0039/0.0119 |
+| A1 | 0.0064/0.0143/0.0195/0.0380 | 0.0007/0.0010/0.0012/0.0185 | 3.5987/4.0875/4.7133/7.7738 | 0.0265/0.0388/0.0478/0.1013 | 0.2006/1.0067/1.7871/2.7586 | 0.0015/0.0024/0.0031/0.0188 |
+| A2 | 0.0113/0.0171/0.0234/0.0370 | 0.0007/0.0011/0.0014/0.0145 | 4.0055/4.3608/6.0374/8.2823 | 0.0294/0.0440/0.0568/0.0656 | 0.2027/0.3225/0.3711/0.4572 | 0.0019/0.0028/0.0034/0.0081 |
+| A3 | 0.0122/0.0166/0.0250/0.1196 | 0.0008/0.0011/0.0014/0.0043 | 3.9986/4.4013/8.0275/8.2823 | 0.0297/0.0459/0.0615/0.1939 | 0.1927/0.3198/0.3524/0.4458 | 0.0019/0.0028/0.0033/0.0056 |
+| A4 | 0.0123/0.0180/0.0290/0.0403 | 0.0008/0.0011/0.0013/0.0120 | 4.0063/4.3988/6.1237/8.3789 | 0.0268/0.0442/0.0532/0.1890 | 0.2084/0.3398/0.3998/0.6692 | 0.0020/0.0030/0.0038/0.0162 |
+| A5 | 0.0108/0.0174/0.0227/0.0421 | 0.0007/0.0011/0.0019/0.0103 | 4.0278/4.4160/6.0760/8.2664 | 0.0287/0.0440/0.0538/0.1533 | 0.1882/0.3115/0.4145/0.4519 | 0.0019/0.0030/0.0037/0.0121 |
+| A6 | 0.0118/0.0168/0.0228/0.0355 | 0.0008/0.0011/0.0012/0.0067 | 4.0181/4.3510/4.5279/8.0638 | 0.0290/0.0455/0.0545/0.0650 | 0.1891/0.2992/0.3558/0.5750 | 0.0019/0.0028/0.0035/0.0116 |
+| A7 | 0.0111/0.0163/0.0202/0.0350 | 0.0007/0.0011/0.0013/0.0028 | 4.0134/4.3613/5.8620/11.8314 | 0.0279/0.0439/0.0544/0.1545 | 0.1801/0.3157/0.3694/0.4634 | 0.0019/0.0028/0.0034/0.0099 |
+| A8 | 0.0065/0.0148/0.0208/0.0418 | 0.0007/0.0010/0.0013/0.0094 | 3.6635/4.8215/7.3211/11.7278 | 0.0272/0.0414/0.0521/0.1625 | 0.1098/0.9681/1.8230/2.5895 | 0.0015/0.0025/0.0034/0.0506 |
+| A9 | 0.0120/0.0175/0.0248/0.0347 | 0.0008/0.0011/0.0012/0.0014 | 4.0078/4.5426/8.1446/8.4980 | 0.0278/0.0420/0.0525/0.0910 | 0.2169/0.3248/0.3914/0.7061 | 0.0020/0.0030/0.0039/0.0265 |
+
+A covers all armed frames, U all unarmed including traversal. S/L splits
+swaps below vs at least half a refresh period. N counts nominal 240 Hz
+estimates where measured feedback was unavailable. Render ends at submission.
+
+| Run | Set | S/L | N | Sync | Render | Swap |
+|---|---|---|---:|---|---|---|
+| A0 | A | 3/827 | 240 | 0.0229/0.0368/0.0461/0.1529 | 0.0906/0.1385/0.1653/0.2304 | 3.9703/4.3400/6.0091/8.3856 |
+| A0 | U | 250/833 | 1083 | 0.0223/0.0455/0.0689/0.1117 | 0.0818/0.1299/0.1559/7.4474 | 3.8645/4.3315/7.8689/8.5032 |
+| A1 | A | 1675/0 | 480 | 0.0230/0.0408/0.0587/0.0923 | 0.0849/0.1225/0.1427/0.2301 | 0.2040/0.2826/0.3243/0.4128 |
+| A1 | U | 244/10 | 254 | 0.0056/0.0292/0.0450/0.1396 | 0.0232/0.0486/0.7181/6.4924 | 0.0642/0.2013/4.1531/4.7075 |
+| A2 | A | 2/834 | 240 | 0.0234/0.0369/0.0539/0.1834 | 0.0915/0.1359/0.1735/0.2575 | 3.9612/4.3131/5.2009/8.1485 |
+| A2 | U | 246/843 | 1089 | 0.0227/0.0466/0.0671/0.1352 | 0.0832/0.1270/0.1581/6.4930 | 3.8821/4.2505/4.7725/8.2909 |
+| A3 | A | 1/833 | 240 | 0.0237/0.0378/0.0506/0.0990 | 0.0942/0.1384/0.1671/0.2875 | 3.9687/4.2954/5.7478/8.0467 |
+| A3 | U | 244/843 | 1087 | 0.0234/0.0501/0.0709/0.1800 | 0.0867/0.1372/0.1727/6.9033 | 3.8612/4.2422/5.6684/8.2302 |
+| A4 | A | 2/833 | 240 | 0.0215/0.0380/0.0483/0.0718 | 0.0878/0.1402/0.1775/0.3985 | 3.9691/4.3521/5.6338/8.3784 |
+| A4 | U | 240/850 | 1090 | 0.0210/0.0490/0.0706/0.1421 | 0.0781/0.1338/0.1678/6.4187 | 3.8770/4.2515/5.7807/8.2783 |
+| A5 | A | 4/830 | 240 | 0.0229/0.0367/0.0474/0.0629 | 0.0904/0.1341/0.1551/0.2984 | 3.9691/4.3251/5.5795/8.3402 |
+| A5 | U | 248/839 | 1087 | 0.0226/0.0451/0.0681/0.2960 | 0.0805/0.1304/0.1604/6.3677 | 3.8771/4.2764/5.5153/8.2816 |
+| A6 | A | 1/837 | 241 | 0.0232/0.0364/0.0481/0.0729 | 0.0920/0.1375/0.1622/0.2496 | 3.9645/4.2615/5.2242/8.1594 |
+| A6 | U | 245/846 | 1091 | 0.0228/0.0446/0.0622/0.1356 | 0.0829/0.1308/0.1690/6.6262 | 3.8774/4.2309/4.4026/7.9436 |
+| A7 | A | 1/836 | 241 | 0.0229/0.0372/0.0451/0.1127 | 0.0914/0.1369/0.1725/0.2643 | 3.9635/4.3057/4.4352/7.9912 |
+| A7 | U | 240/851 | 1091 | 0.0226/0.0454/0.0638/0.0859 | 0.0811/0.1286/0.1561/6.3592 | 3.8765/4.2193/4.5905/11.7961 |
+| A8 | A | 1650/0 | 480 | 0.0228/0.0430/0.0633/0.1034 | 0.0835/0.1251/0.1468/0.2321 | 0.2069/0.2940/0.3401/0.5179 |
+| A8 | U | 246/8 | 254 | 0.0047/0.0295/0.0408/0.0707 | 0.0272/0.0522/0.7406/6.4851 | 0.0702/0.2060/4.3208/8.5780 |
+| A9 | A | 1/828 | 240 | 0.0233/0.0363/0.0439/0.0985 | 0.0917/0.1368/0.1571/0.2368 | 3.9688/4.3931/7.6827/8.3904 |
+| A9 | U | 245/837 | 1082 | 0.0237/0.0485/0.0694/0.1077 | 0.0833/0.1309/0.1562/6.5908 | 3.8660/4.2689/6.5845/8.4231 |
+
 ## M5.5 extra renders and isolated readiness — 2026-12-21
 
 The owner approved [M5.5 sections 1–4](m5.5.md). **M5.1 remains failed.**
@@ -95,8 +249,7 @@ The offline command also reports the intervening subset and individual gaps.
   whitespace checks.
 
 Does native Vulkan show the same competing requests, and does capture alter
-the cadence split? Xvfb cannot answer either question. The procedure in
-[section 5](m5.5.md) requires separate approval.
+the cadence split? Xvfb cannot answer either question. The separately approved native session above addresses both questions.
 
 ## M5.4 native startup session — 2026-12-21
 

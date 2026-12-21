@@ -2,7 +2,7 @@
 
 ## M5.5 approval — 2026-12-21
 
-The owner approved [sections 1–4](m5.5.md) only. Replay and analyze startup first (§1), instrument the copy (§2), validate and classify updates-v1 (§3), then run isolated checks and record evidence (§4). Native execution requires separate approval. M5.1 remains failed.
+The owner initially approved [sections 1–4](m5.5.md) only. Replay and analyze startup first (§1), instrument the copy (§2), validate and classify updates-v1 (§3), then run isolated checks and record evidence (§4). The owner separately approved [section 5](m5.5.md) on 2026-12-21 for one updates-01 session, offline analysis and documentation. Run the 13 processes once under the stop rules, replay twice on completion, compare every measured process and document verification. M5.1 remains failed.
 
 ## M5.4 approval — 2026-12-21
 

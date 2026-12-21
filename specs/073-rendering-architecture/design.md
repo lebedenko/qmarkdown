@@ -2,7 +2,7 @@
 
 ## M5.5 approval — 2026-12-21
 
-The owner approved [sections 1–4](m5.5.md) only. Use bounded GUI and render traces in a separate build copy. Correlate window pending state, surface requests and actual composition on the startup clock. Keep overlapping explanations. Native execution requires separate approval. M5.1 remains failed.
+The owner initially approved [sections 1–4](m5.5.md) only. Use bounded GUI and render traces in a separate build copy. Correlate window pending state, surface requests and actual composition on the startup clock. Keep overlapping explanations. The owner separately approved [section 5](m5.5.md) on 2026-12-21 for one updates-01 session, offline analysis and documentation. Use the existing Release probes and M5.4 reference groups. Interpret pending transitions only at window level. M5.1 remains failed.
 
 ## M5.4 approval — 2026-12-21
 
