@@ -122,7 +122,7 @@ CALLS = {
 MOTION = ("setter", "set", "explicit", "updated")
 
 
-def validate_trace(raw, alignment=False, early=False):
+def validate_trace(raw, alignment=False, early=False, *, deferred=0):
     """Called after startup.capture has matched all authoritative rows."""
     trace, s = raw["updateTrace"], raw["startup"]
     events, generations = trace["events"], trace["generations"]
@@ -191,7 +191,7 @@ def validate_trace(raw, alignment=False, early=False):
             "early request order",
         )
     check(traversal == list(range(1, 61)) * 2, "traversal count")
-    check(counts["publication"] == counts["published"], "publication count")
+    check(counts["publication"] + deferred == counts["published"], "publication count")
     check(len(motion) == 4 * len(s["updates"]), "motion events")
     for i, u in enumerate(s["updates"]):
         group = motion[4 * i : 4 * i + 4]

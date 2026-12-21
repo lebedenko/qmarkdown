@@ -15,6 +15,9 @@ struct UpdateCapture {
     };
     struct Generation {
         quint64 requested, published, composed, publication, painted;
+#ifdef M511_PUBLICATION
+        quint64 epoch, exactGeneration;
+#endif
     };
     StartupCapture &startup;
     QWindowPrivate *state;
@@ -104,6 +107,11 @@ struct UpdateCapture {
                 generations[startup.count - 1] = {
                     surface->requestedGeneration(), frame ? frame->generation : 0,
                     surface->paintedGeneration, surface->publication, surface->paintedPublication};
+#ifdef M511_PUBLICATION
+                auto &g = generations[startup.count - 1];
+                g.epoch = surface->epoch.load();
+                g.exactGeneration = surface->composed.load();
+#endif
             },
             Qt::DirectConnection);
     }

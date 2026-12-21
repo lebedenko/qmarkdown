@@ -112,9 +112,9 @@ def schedule():
                 yield v, api, 1, False, None, mode
 
 
-def launch(path, v, api, scale, repeat, policy, mode):
+def launch(path, v, api, scale, repeat, policy, mode, *, base=BASE):
     sdk = ROOT / f"build/qt-{v}"
-    dest = BASE / v
+    dest = base / v
     env = dict(
         os.environ,
         QT_QPA_PLATFORM="xcb",
@@ -142,10 +142,10 @@ def launch(path, v, api, scale, repeat, policy, mode):
         subprocess.run(command, env=env, stdout=out, stderr=log, timeout=90, check=True)
 
 
-def validate(path, v, api, scale, repeat, policy, mode):
+def validate(path, v, api, scale, repeat, policy, mode, *, base=BASE, project=None):
     meta, t, raw = map(json.loads, path.read_text().splitlines())
     check(meta["mode"] == mode and meta["dpr"] == scale, "configuration")
-    identity(meta, v, api, 102400, False, BASE, scale)
+    identity(meta, v, api, 102400, False, base, scale)
     check(not raw["monotonic"] and not raw["requests"], "feedback")
     timing(raw["frames"], mode, False)
     if mode in "AD":
@@ -168,7 +168,8 @@ def validate(path, v, api, scale, repeat, policy, mode):
         "reader identity",
     )
     startup = capture(t, raw, False)
-    matrix = verify_trace(raw, policy)
+    projected, deferred = project(raw, policy) if project else (raw, 0)
+    matrix = verify_trace(projected, "every" if project else policy, deferred=deferred)
     line = timeline(raw, startup["boundariesNs"])
     return {
         **motion_counts(raw, repeat),
@@ -186,7 +187,7 @@ def validate(path, v, api, scale, repeat, policy, mode):
     }
 
 
-def verify_trace(raw, policy):
+def verify_trace(raw, policy, *, deferred=0):
     trace = raw["updateTrace"]
     events = trace["events"]
     check(
@@ -234,7 +235,7 @@ def verify_trace(raw, policy):
     # Project the reader stream onto the existing schema for the common checks.
     common = [e for e in events if e[1] not in EXTRA]
     projected = dict(raw, updateTrace=dict(trace, events=common, count=len(common)))
-    validate_trace(projected, True)
+    validate_trace(projected, True, deferred=deferred)
     rows = decisions(projected, False, True, covered)
     matrix = matrices(raw, rows)
     check(

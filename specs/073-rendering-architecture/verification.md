@@ -1,5 +1,79 @@
 # Actual verification
 
+## M5.11 publication repaint coalescing — 2026-12-21
+
+[Approved scope, method and reproduction](m5.11.md). **M5.1 remains failed.**
+No native session or runner preparation, production changes or fresh
+qualification. The disposable builds used checkout
+`ade5e15a622eaa9f5cf0019e49555971ef68a30e` plus the local qualification
+hooks. SHA-256 identities follow.
+
+| Release SDK | Viewer | libQMarkdown.so |
+|---|---|---|
+| 6.8.0 | `4b95e8cd1ad5da47428705c621fa26ddee3ce4937a05256749f8d6bd9411fbc8` | `5397fc075b3f84480d2a8481ac613ebb68d4366b3107e720b92edac73ee314b7` |
+| 6.12.0 | `f8b33cfbe45e6c51928d9756b47561a5fcaea4e1de1f4d95461c6ebb6e95ddd8` | `57d0f1ad18439c01407c314bc9123c40a5134a40b7ae59bd5875ea457f8a91e1` |
+
+Both SDKs passed the focused surface lifecycle cases and all ten affected
+CTest entries each. The initial destruction assertion depended on reader
+teardown order. A detached surface verified cancellation directly. The
+strengthened fallback case seeded a covered request and disconnected the
+animation callback. Each SDK delivered the precise timeout, issued a flush
+and painted the latest publication. Both surface suites passed again.
+
+All nine focused Python tests, 86 qualification tests in total and five
+desktop tests passed. Ruff lint and format passed in both directories.
+M5.9 run1 replay matched the retained report. Documentation links, storage,
+whitespace and `task check` (99 tests) passed.
+
+### Isolated comparison
+
+All 64 instrumented and 16 ordinary A–D processes completed on Xvfb/xcb.
+The sandbox blocked the initial smoke display. A separate smoke process
+and the matrix used isolated Xvfb outside the sandbox. The initial analysis
+and independent replay of build/m511/matrix/report.json matched byte for
+byte with SHA-256
+`eb35deae16957514b7ba9ed282f4ee04420674d9000632732a0ea351f45c4ad8`.
+The two Release trees, test logs and captures occupy about 114 MiB locally.
+
+Each row covers 16 processes. Opportunities count eligible publications,
+including prefetch replacements. Delay in milliseconds covers eligible
+IDs actually composed. Cadence counts are uninterrupted, mixed and
+persistently alternating, in that order. Second deliveries and extra
+renders had equal totals in each row.
+
+| Policy and trajectory | Changed ticks | Syncs | Opportunities | Second deliveries | Extra renders | Cadence | Delay median / p95 / max (ms) |
+|---|---:|---:|---:|---:|---:|---|---|
+| C reference | 2,572 | 6,912 | 4,335 | 387 | 387 | 6 / 6 / 4 | 5.105 / 5.902 / 7.196 |
+| D reference | 2,515 | 6,861 | 4,236 | 381 | 381 | 8 / 4 / 4 | 5.299 / 6.049 / 7.526 |
+| C repeated | 1,852 | 6,647 | 2,954 | 291 | 291 | 7 / 9 / 0 | 5.119 / 5.868 / 7.296 |
+| D repeated | 1,857 | 6,645 | 3,009 | 274 | 274 | 7 / 9 / 0 | 5.293 / 6.044 / 11.105 |
+
+D created 3,624 pending repaints, replaced them 3,621 times and consumed
+3,451 through early updates. Stops flushed the other 173. The timer fired
+0/3,624 times during the matrix. The focused tests exercised timeout
+delivery on both SDKs. Vulkan at 150% and 200% had no eligible publications
+on either SDK or trajectory, leaving the effect inconclusive in those
+16 processes. All 48 other instrumented processes had opportunities.
+
+Across 27,065 synchronizations replay found zero stale matrices, incorrect
+suppressions, missed latest publications or unresolved repaints. Final
+content settled in all cases. Each changed tick issued one layout and one
+early request. Traversal counters matched across all 32 pairs. Resident
+preparations, paints and uploads were zero.
+
+**D passes isolated acceptance and is ready for a separately approved
+comparison.** The evidence does not establish that D prevents alternating
+rendering. In reference motion, the first extra render followed an ordinary
+interval in five mixed C and three mixed D runs. Each had an eligible
+publication before the second delivery. C requested an immediate repaint
+in all five. D deferred in all three and still saw the second delivery.
+One further mixed process per policy had a gap on the first tick.
+The four persistently alternating reference processes per policy provided
+no opportunity to intervene. Counts depend on how many ticks completed.
+Native benefit remains unknown. Keep C as the comparator and retain the
+[balanced proposal](m5.11.md#proposed-comparison-requiring-separate-approval)
+for separate approval.
+
 ## M5.10 offline diagnostics — 2026-12-21
 
 Both independent [analyses](m5.10.md) replayed alignment-01 (20),

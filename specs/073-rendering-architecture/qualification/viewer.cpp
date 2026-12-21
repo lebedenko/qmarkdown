@@ -91,6 +91,9 @@ int main(int argc, char **argv) {
 #ifdef M59_READER
     constexpr bool skipFirst = false;
     updates = variant == "--control" || variant == "--settled" || variant == "--every";
+#ifdef M511_PUBLICATION
+    updates = updates || variant == "--coalesced";
+#endif
 #else
 #ifdef M58_TIMING
     const bool earlyFirst = variant == "--earlyfirst";
@@ -139,6 +142,12 @@ int main(int argc, char **argv) {
     if (surface)
         surface->policy = variant == "--every" ? DocumentSurface::Every :
                           variant == "--settled" ? DocumentSurface::Settled : DocumentSurface::Control;
+#ifdef M511_PUBLICATION
+    if (surface && variant == "--coalesced") {
+        surface->policy = DocumentSurface::Every;
+        surface->coalesced = true;
+    }
+#endif
     const bool repeat = qEnvironmentVariableIsSet("M59_REPEAT");
 #endif
     auto state = control ? nullptr : surface->coordinator();
@@ -589,6 +598,14 @@ int main(int argc, char **argv) {
     }
 #endif
     tracking = false;
+#ifdef M511_PUBLICATION
+    if (trace) {
+        QEventLoop settle;
+        QTimer::singleShot(150, &settle, &QEventLoop::quit);
+        settle.exec();
+        trace->mark("settled", surface->pendingId);
+    }
+#endif
     if (native) {
         QTimer::singleShot(500, &loop, &QEventLoop::quit);
         loop.exec();
@@ -641,6 +658,17 @@ int main(int argc, char **argv) {
 #ifdef M59_READER
     if (trace)
         result["reader"] = QJsonObject{{"version", 1}, {"repeat", repeat}};
+#ifdef M511_PUBLICATION
+    if (trace) {
+        QJsonArray syncs;
+        for (size_t i = 0; i < probe->completed.load(); ++i) {
+            const auto &g = trace->generations[i];
+            syncs.append(QJsonArray{qint64(g.epoch), qint64(g.exactGeneration)});
+        }
+        result["publication"] = QJsonObject{{"version", 1}, {"sync", syncs},
+                                             {"complete", settled()}};
+    }
+#endif
 #endif
     if (trace)
         result["updateTrace"] = trace->record(result["startup"].toObject()["renders"].toArray().size());

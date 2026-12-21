@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.11 publication repaint coalescing — 2026-12-21
+
+The owner approved the [isolated experiment](m5.11.md) only. Exercise the private lifecycle and malformed traces, run 64 paired-policy processes and 16 ordinary controls on Xvfb, then compare M5.10 transitions, work and composition delay. Run both SDK regression sets and local tooling checks. Record [results](verification.md#m511-publication-repaint-coalescing--2026-12-21) before recommending any further work. M5.1 remains failed.
+
 ## M5.10 offline diagnostics — 2026-12-21
 
 The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Test synthetic ordering, content, feedback and timing edges. Replay four reports, enforce cadence and miss totals, compare two independent outputs and run local Python, Ruff and repository checks. Record counterexamples and propose one experiment for separate approval.

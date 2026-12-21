@@ -7,7 +7,7 @@ from prepare_alignment import alignment
 BASE = ROOT / "build/m59"
 
 
-def reader(hook):
+def reader(hook, base=BASE):
     alignment(hook)
     hook(
         "../../../tests/tst_surface.cpp",
@@ -46,7 +46,7 @@ public:
 
 class DocumentSurface :""",
     )
-    path = BASE / "source/src/QMarkdown/private" / h
+    path = base / "source/src/QMarkdown/private" / h
     with path.open("a") as out:
         out.write(
             "\nQML_DECLARE_TYPEINFO(QMarkdownPrivate::ReaderMotion, QML_HAS_ATTACHED_PROPERTIES)\n"

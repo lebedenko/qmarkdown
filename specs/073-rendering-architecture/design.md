@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.11 publication repaint coalescing — 2026-12-21
+
+The owner approved the [isolated experiment](m5.11.md) only. Compare M5.9 every-change invalidation with a single pending publication on the same Release build. Use covered synchronization epochs, exact visible tiles and current geometry. Keep the original one-refresh timer across replacements. Replay publication identity and exact composition alongside reader and alignment evidence. M5.1 remains failed.
+
 ## M5.10 offline diagnostics — 2026-12-21
 
 The owner approved the [offline plan](m5.10.md) for tooling, tests, analysis and documentation only. Join request and generation evidence to the render timeline. Compare ten changed ticks on either side of each onset with consecutive gaps and persistent starts. Reuse signed nanosecond decomposition and compare five neighboring presentations on each side within process and by policy.

@@ -43,6 +43,14 @@ def signals(events, frame):
         "priorPublication": any(e[1] == "publication" for e in events[:first]),
         "secondDelivery": len(delivery) > 1,
     }
+    if "opportunity" in names:
+        flags["eligiblePublication"] = any(
+            e[1] == "opportunity" and e[2] for e in after
+        )
+        flags["deferredPublication"] = any(e[1] == "defer" for e in after)
+        flags["eligibleBeforeSecond"] = len(delivery) > 1 and any(
+            e[1] == "opportunity" and e[2] for e in events[first + 1 : delivery[1]]
+        )
     if publication:
         ns = publication[0]
         returned = next(
