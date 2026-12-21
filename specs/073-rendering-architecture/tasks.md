@@ -1,5 +1,11 @@
 # Mapped tasks
 
+## M5.9 A/C readiness — 2026-12-21
+
+The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.
+
+Verify scheduling, build and environment guards, request attribution, matrix recovery, pacing boundaries and interruption handling. Replay the isolated matrix and ten retained sessions, capture four Xvfb processes, compare independent analyses and record [results](verification.md#m59-ac-readiness--2026-12-21).
+
 ## M5.9 approval — 2026-12-21
 
 The owner approved [M5.9 local work](m5.9.md). Build and test the private helper, check request and matrix evidence, run both SDKs across the backend and scale matrix, replay all retained sessions, reconstruct 90 timelines twice and record a separately approvable native comparison. See [verification](verification.md#m59-reader-invalidation--2026-12-21).

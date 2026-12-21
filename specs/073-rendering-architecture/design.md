@@ -1,5 +1,11 @@
 # Evaluation design
 
+## M5.9 A/C readiness — 2026-12-21
+
+The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.
+
+Extend the existing supervised runner with reader-ac-v1. Use the reference trajectory and generation-based coverage reconstruction. Reuse the signed timing decomposition for the new processes and the 90 retained measurements. Keep smoke scales and historical policies separate.
+
 ## M5.9 approval — 2026-12-21
 
 The owner approved the [reader policies and timing analysis](m5.9.md). Scope vertical notifications to the attached reader. Compare ordinary, exact-composed and every-change requests in a disposable build. Use an atomic synchronization generation and GUI-owned ticket. Resolve presentation changes into signed submission, swap and remaining delay components.

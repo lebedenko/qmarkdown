@@ -1,6 +1,7 @@
 """M5.2 isolated smoke, authorized native comparison and offline replay."""
 
 import argparse
+import hashlib
 import json
 import re
 import resource
@@ -8,6 +9,7 @@ import signal
 import time
 from pathlib import Path
 
+import reader_ac as ac
 from acceptance import (
     BASE,
     ROOT,
@@ -140,6 +142,7 @@ def analyze(
     variant=None,
     phase=False,
     timing_policy=False,
+    reader_scale=None,
 ):
     clean(path)
     if variant:
@@ -152,7 +155,9 @@ def analyze(
         api,
         102400,
         native,
-        TIMING_BASE
+        ac.BASE
+        if reader_scale
+        else TIMING_BASE
         if timing_policy
         else PHASE_BASE
         if phase
@@ -161,6 +166,7 @@ def analyze(
         else UPDATE_BASE
         if updates
         else BASE,
+        reader_scale or 1,
     )
     result = {"device": meta["device"], "kind": kind, "status": "SMOKE"}
     if not native:
@@ -209,6 +215,21 @@ def analyze(
         result["startup"] = capture(t, r, native)
     check(("updateTrace" in r) == updates, "update selection")
     check(("alignment" in r) == bool(variant), "alignment selection")
+    if reader_scale:
+        check(kind == "hardware" and meta["device"] == GPU, "reader GPU")
+        if native:
+            ac.screen(path.parent)
+            check(
+                not m["fallback"]
+                and not m["discarded"]
+                and r["frames"][0].get("refreshNs", 0) > 0,
+                "invalid feedback",
+            )
+        else:
+            check(not (path / "stderr").stat().st_size, "unexpected smoke output")
+        result["reader"] = ac.evidence(t, r, variant, reader_scale)
+        result["sha256"] = hashlib.sha256((path / "stdout").read_bytes()).hexdigest()
+        return result
     if updates:
         result["updates"] = validate_trace(
             r, bool(variant), timing_policy and variant == "earlyfirst"
@@ -231,21 +252,28 @@ def collect(
     alignment=False,
     phase=False,
     timing_policy=False,
+    reader_ac=False,
 ):
     check(
-        sum((updates, startup, alignment, phase, timing_policy)) <= 1,
+        sum((reader_ac, updates, startup, alignment, phase, timing_policy)) <= 1,
         "conflicting schedules",
     )
+    if reader_ac:
+        check(pair == TARGET and not paired, "invalid reader schedule")
     jobs = list(
-        schedule(
+        ac.jobs(native)
+        if reader_ac
+        else schedule(
             native, pair, paired, startup or updates, alignment, phase, timing_policy
         )
     )
-    updates = updates or alignment or phase or timing_policy
+    updates = reader_ac or updates or alignment or phase or timing_policy
     options = {"updates": True} if updates else {}
     startup = startup or updates
     result = {"native": native, "attempts": {}, "status": "running"}
-    if timing_policy:
+    if reader_ac:
+        result.update(schedule="reader-ac-v1", binaries=ac.BINARIES)
+    elif timing_policy:
         options["timing_policy"] = True
         result["schedule"] = "alignment-timing-v1"
     elif phase:
@@ -260,6 +288,7 @@ def collect(
     if pair is not None:
         result.update(pair=pair, expectedAttempts=len(jobs))
     devices = {CONFIGS[TARGET]: GPU} if paired or (startup and native) else {}
+    traversal = {}
     started = time.monotonic()
 
     def save():
@@ -270,7 +299,11 @@ def collect(
     try:
         for number, args in enumerate(jobs, 1):
             v, api, mode, index = args
-            if alignment or phase or timing_policy:
+            if reader_ac:
+                options["reader_scale"] = (
+                    1.25 if native or index.startswith("125-") else 1
+                )
+            if reader_ac or alignment or phase or timing_policy:
                 options["variant"] = index.rsplit("-", 1)[1]
             key = name(*args)
             path = root / key
@@ -287,6 +320,8 @@ def collect(
                     f"{number}/{len(jobs)} {key} elapsed {elapsed:.0f}s remaining {eta}",
                     flush=True,
                 )
+                if reader_ac:
+                    ac.build()
                 attempt(
                     root,
                     v,
@@ -301,6 +336,12 @@ def collect(
                 )
             row = analyze(path, native, *args, startup=startup, **options)
             result["attempts"][key] = row
+            if reader_ac:
+                work = row["reader"]["traversal"]
+                check(
+                    traversal.setdefault(options["reader_scale"], work) == work,
+                    "traversal work changed",
+                )
             check(
                 devices.setdefault((v, api), row["device"]) == row["device"],
                 "device changed",
@@ -329,6 +370,7 @@ def replay(root):
         root,
         saved["native"],
         pair=saved.get("pair"),
+        reader_ac=saved.get("schedule") == "reader-ac-v1",
         paired=saved.get("schedule") == "paired-v1",
         startup=saved.get("schedule") == "startup-v1",
         timing_policy=saved.get("schedule") == "alignment-timing-v1",
@@ -337,6 +379,7 @@ def replay(root):
         updates=saved.get("schedule") == "updates-v1",
     )
     if saved.get("schedule") in (
+        "reader-ac-v1",
         "alignment-v1",
         "alignment-phase-v1",
         "alignment-timing-v1",
@@ -368,6 +411,7 @@ def compare(roots):
                 "alignment-v1",
                 "alignment-phase-v1",
                 "alignment-timing-v1",
+                "reader-ac-v1",
             ),
             "startup is mode A only",
         )
@@ -404,7 +448,12 @@ def frame_analysis(root, phases=False):
     )
     check(
         report.get("schedule")
-        not in ("alignment-v1", "alignment-phase-v1", "alignment-timing-v1"),
+        not in (
+            "alignment-v1",
+            "alignment-phase-v1",
+            "alignment-timing-v1",
+            "reader-ac-v1",
+        ),
         "use --alignment-analysis",
     )
     runs = {}
@@ -506,6 +555,7 @@ def main():
     capture_group.add_argument("--alignment", action="store_true")
     capture_group.add_argument("--alignment-phase", action="store_true")
     capture_group.add_argument("--alignment-timing", action="store_true")
+    capture_group.add_argument("--reader-ac", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--authorized-idle-wayland", action="store_true")
     group.add_argument("--replay", action="store_true")
@@ -517,12 +567,18 @@ def main():
     group.add_argument("--deadline-analysis", action="store_true")
     group.add_argument("--alignment-phase-analysis", action="store_true")
     group.add_argument("--alignment-timing-analysis", action="store_true")
+    group.add_argument("--reader-ac-analysis", action="store_true")
     args = parser.parse_args()
     probes = (
-        args.updates or args.alignment or args.alignment_phase or args.alignment_timing
+        args.reader_ac
+        or args.updates
+        or args.alignment
+        or args.alignment_phase
+        or args.alignment_timing
     )
     if (args.startup or probes) and (
-        args.alignment_analysis
+        args.reader_ac_analysis
+        or args.alignment_analysis
         or args.deadline_analysis
         or args.alignment_phase_analysis
         or args.alignment_timing_analysis
@@ -571,6 +627,14 @@ def main():
             )
         )
         return
+    if args.reader_ac_analysis:
+        if len(args.names) != 1:
+            parser.error("expected one reader session")
+        from presentation import reader_analysis
+
+        root = OUTPUT / args.names[0]
+        print(json.dumps(reader_analysis(root, replay(root)), sort_keys=True))
+        return
     if args.alignment_analysis:
         if args.pair or args.paired or len(args.names) != 1:
             parser.error("expected one alignment session")
@@ -606,6 +670,12 @@ def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     signal.signal(signal.SIGTERM, interrupt)
     native = args.authorized_idle_wayland
+    if root.name == "reader-01" and not (native and args.reader_ac):
+        parser.error("reader-01 reserved for authorized native A/C")
+    if args.reader_ac:
+        root.mkdir(parents=True)
+        collect(root, native, True, TARGET, reader_ac=True)
+        return
     if native:
         compatible()
     base = (

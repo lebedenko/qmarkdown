@@ -1,5 +1,43 @@
 # Actual verification
 
+## M5.9 A/C readiness — 2026-12-21
+
+**M5.1 remains failed.** Recommend separate approval for the
+[five-minute A/C session](m5.9.md#ac-runner-preparation). No native
+process launched. The reserved reader-01 directory remains unused.
+Shipping sources, viewer and disposable binaries are unchanged.
+
+The focused synthetic checks passed. The 112 attempts in m59/run1
+replayed against their existing report. The sandbox prevented the first
+Xvfb display connection. The runner stopped and preserved reader-smoke-01.
+A fresh isolated reader-smoke-02 session completed on Qt 6.12.0 Release,
+xcb Vulkan, RTX 4080 Laptop GPU. Replay matched the report.
+
+| Scale | Policy | Changed ticks | Motion early | Syncs | Traversal preparations / paints / uploads |
+|---|---|---:|---:|---:|---|
+| 100% | A | 210 | 0 | 456 | 6 / 8 / 6 |
+| 100% | C | 208 | 208 | 456 | 6 / 8 / 6 |
+| 125% | A | 111 | 0 | 467 | 6 / 20 / 16 |
+| 125% | C | 143 | 143 | 456 | 6 / 20 / 16 |
+
+All four recorded one layout request per changed tick, zero additional
+motion preparations, paints or uploads, zero stale matrices and no incorrect
+suppression. Isolated timing cannot establish native cadence or compliance.
+
+All ten retained native sessions replayed unchanged. Two independent
+reader analyses covering four smoke and 90 historical measurements matched
+byte for byte (SHA-256
+`7b31f5eb06f92c3bbbb27dad3694190c3c980520df325069302d69ad02cabd4b`).
+M5.8 control and earlyfirst had 2/10 and 10/10 uninterrupted processes,
+respectively. Both passed pacing in 2/10 processes. Pooled 1.1 / two-period
+fractions were 32.77% / 68.02% and 96.86% / 98.47%. Whether every-change
+invalidation improves these results remains open.
+
+Qualification and desktop Python tests passed (72 and 5), along with Ruff
+lint and formatting. `task check` passed all 99 tests. Documentation, storage
+and whitespace checks passed. Ignored build/m59 uses about 736 MiB including the
+existing builds and matrix. The two smoke directories use about 1.8 MiB.
+
 ## M5.9 reader invalidation — 2026-12-21
 
 **M5.1 remains failed.** [Approved scope and methods](m5.9.md).

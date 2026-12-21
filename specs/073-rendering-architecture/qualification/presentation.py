@@ -249,6 +249,145 @@ def analyze(out):
     )
 
 
+def comparison_summary(rows):
+    if not rows:
+        return None
+    stats = summary(rows)
+    stats["compliance"] = [
+        stats[key] / len(rows) for key in ("withinFast", "withinTwo")
+    ]
+    stats["stalls"] = sum(row["metrics"]["gap"] > 100_000_000 for row in rows)
+    return stats
+
+
+def reader_analysis(root, report):
+    """Compare matching policies across sessions without pooling their samples."""
+    check(
+        report.get("schedule") == "reader-ac-v1" and report["status"] == "complete",
+        "reader session",
+    )
+    native = report["native"]
+    sessions = [(root, report, 20 if native else 4)]
+    for name, count in (
+        ("alignment-01", 20),
+        ("alignment-phase-01", 40),
+        ("alignment-timing-01", 30),
+    ):
+        path = OUTPUT / name
+        sessions.append((path, replay(path), count))
+    processes = {}
+    groups = defaultdict(list)
+    intervals = defaultdict(list)
+    for path, session, expected in sessions:
+        runs = 0
+        for key, record in session["attempts"].items():
+            stage, _, policy = key.split("-A-")[1].partition("-")
+            if not stage.isdigit():
+                continue
+            runs += 1
+            label = path.name + "/" + key
+            group = path.name + "/" + policy
+            if not session["native"]:
+                group += "/" + stage
+            meta, t, raw = map(
+                json.loads, (path / key / "stdout").read_text().splitlines()
+            )
+            data = process(raw, record, label)
+            rows = data["intervals"]
+            for row in rows:
+                metrics = row["metrics"]
+                period = data["frames"][row["index"]]["period"]
+                metrics["submissionExcess"] = metrics["interval"] - period
+            events = Counter(
+                e[1]
+                for e in raw["updateTrace"]["events"]
+                if e[0] >= raw["startup"]["motionNs"]
+            )
+            reader = record.get("reader")
+            changed = reader["motion"]["changedTicks"] if reader else events["setter"]
+            counts = {
+                "changedTicks": changed,
+                "layout": events["layout"],
+                "early": events["early"],
+                "assigned": events["assigned"],
+                "suppressed": events["suppressed"],
+                "stale": reader["matrix"]["mismatches"]
+                if reader
+                else record["alignment"]["mismatches"],
+                "syncs": len(raw["alignment"]["sync"]),
+                **{
+                    k: raw["sustained"][k] - t["reverse"][k]
+                    for k in ("preparations", "paints", "uploads")
+                },
+            }
+            result = {
+                "cadence": data["cadence"],
+                "ordering": data["ordering"],
+                "counts": counts,
+                "layoutsPerChange": counts["layout"] / changed,
+                "status": record["status"],
+                "feedback": len(data["feedback"]) if session["native"] else None,
+                "skippedRefreshes": sum(
+                    max(0, r["step"] - 1)
+                    for r in rows
+                    if r["category"] != "missingFeedback"
+                ),
+                "presentation": comparison_summary(rows),
+                "categories": data["summary"],
+            }
+            if reader:
+                result.update(
+                    reader=reader,
+                    scale=meta["dpr"],
+                    intervals=rows,
+                    frames=data["frames"],
+                    revisions=raw["alignment"]["ticks"],
+                )
+            processes[label] = result
+            groups[group].append(result)
+            intervals[group].extend(rows)
+        check(runs == expected, "measurement count")
+    aggregates = {}
+    for group, runs in groups.items():
+        rows = intervals[group]
+        totals = Counter()
+        for item in runs:
+            totals.update(item["counts"])
+        aggregates[group] = {
+            "processes": len(runs),
+            "cadence": Counter(r["cadence"]["classification"] for r in runs),
+            "secondBeforeAdvanceAndPublication": sum(
+                r["ordering"][0]["secondBeforeAdvanceAndPublication"] for r in runs
+            ),
+            "status": Counter(r["status"] for r in runs),
+            "motionEvents": sum(
+                (
+                    Counter(r["reader"]["motion"]["events"])
+                    for r in runs
+                    if "reader" in r
+                ),
+                Counter(),
+            ),
+            "matrixStates": sum(
+                (
+                    Counter(r["reader"]["matrix"]["states"])
+                    for r in runs
+                    if "reader" in r
+                ),
+                Counter(),
+            ),
+            "counts": totals,
+            "layoutsPerChange": totals["layout"] / totals["changedTicks"],
+            "skippedRefreshes": sum(r["skippedRefreshes"] for r in runs),
+            "presentation": comparison_summary(rows),
+            "categories": {
+                c: summary([r for r in rows if r["category"] == c])
+                for c in {r["category"] for r in rows}
+            },
+        }
+    return {"processes": processes, "groups": aggregates}
+
+
 if __name__ == "__main__":
     check(sys.argv[1].isidentifier(), "output name")
     analyze(BASE / sys.argv[1])

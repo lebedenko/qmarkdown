@@ -7,6 +7,7 @@ import resource
 import signal
 import subprocess
 
+import reader_ac
 from acceptance import (
     association,
     check,
@@ -70,11 +71,16 @@ def attempt(
     variant=None,
     phase=False,
     timing_policy=False,
+    reader_scale=None,
 ):
     if native:
         display(root)
+        if reader_scale:
+            reader_ac.screen(root)
     dest = (
-        TIMING_BASE
+        reader_ac.BASE
+        if reader_scale
+        else TIMING_BASE
         if timing_policy
         else PHASE_BASE
         if phase
@@ -99,6 +105,10 @@ def attempt(
     )
     env.pop("QT_SCALE_FACTOR", None)
     env.pop("WAYLAND_DEBUG", None)
+    if reader_scale:
+        env.pop("M59_REPEAT", None)
+        if not native:
+            env["QT_SCALE_FACTOR"] = str(reader_scale)
     if trace:
         env["WAYLAND_DEBUG"] = "client"
     if size:
@@ -110,7 +120,9 @@ def attempt(
                 (v, api, mode) == ("6.12.0", "vulkan", "A")
                 and variant
                 in (
-                    TIMING
+                    reader_ac.POLICY.values()
+                    if reader_scale
+                    else TIMING
                     if timing_policy
                     else POLICIES
                     if phase

@@ -1,5 +1,11 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.9 A/C readiness — 2026-12-21
+
+The owner approved [runner preparation](m5.9.md#ac-runner-preparation), local tests, isolated verification and documentation only. Native execution requires separate approval.
+
+Require balanced A/C diagnostics with unchanged release binaries, bounded and independently validated intervention evidence, equivalent work, and separate correctness, cadence and presentation results. Stop on invalid evidence or interruption. Keep M5.1 failed.
+
 ## M5.9 approval — 2026-12-21
 
 The owner approved [M5.9](m5.9.md) for private reader scrolling and offline presentation analysis. Require correct final alignment, one-use coverage and no reproducible extra layout, raster or upload work. Preserve ordinary views and all existing formats and thresholds. Native work and shipping changes remain separate.
