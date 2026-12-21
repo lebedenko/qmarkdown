@@ -2,9 +2,74 @@
 
 ## M5.2 frame pacing diagnosis — 2026-12-21
 
-**Partial. M5.1 remains failed.** The owner kept native execution pending.
-No new Wayland preflight, pilot or confirmation was run. The
-[diagnostic procedure](m5.2.md) describes the remaining comparison.
+**Pilot complete. M5.1 remains failed.** The owner authorized one native
+[diagnostic session](m5.2.md) on 2026-12-21. Qt 6.12.0 Release used
+OpenGL on Intel RPL-S (Mesa 26.3.2), the 100 KiB fixture and focused
+eDP-1 at 2560 × 1600, 125% scale and 240.001 Hz. All 32 attempts
+completed in the approved rotation without retries. Replay reproduced
+the ignored `build/m52/pilot-01/report.json` and comparison succeeded.
+
+### Native pilot measurements
+
+Excluding four protocol preflights and eight warmups, all swap-triggered
+runs failed (A reader, B rectangle). All continuous animation runs passed
+(C rectangle, D reader). Compliance gives the percentages of presentation
+intervals within 1.1 and two refresh periods, requiring at least 95% and
+99% respectively. Only B0, B1, B3 and B4 passed just the first threshold.
+Frames count presentations. Deltas count sequence steps of one/two/three
+refreshes. All runs had zero discards, missing feedback, coalesced ticks
+and stalls over 100 ms. All reader runs had zero resident preparations,
+paints and uploads, consistent with M5.1.
+
+Times are p50/p95 milliseconds. GUI spans advancement to request, wait
+spans request to sync start, sync covers synchronization and render spans
+render start to submission. Swap spans submission to swap, next spans
+swap to the following sync start and interval measures presentation spacing.
+Scheduling can overlap a pending swap, so these durations are not additive.
+
+| Run | Frames | Deltas | Compliance (%) | GUI | Wait | Sync | Render | Swap | Next | Interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 1048 | 926/90/31 | 88.44/92.17 | 0.008/0.018 | 3.681/7.925 | 0.026/0.047 | 0.097/0.184 | 0.249/0.350 | 3.804/8.070 | 4.167/8.335 |
+| A1 | 600 | 0/599/0 | 0.00/54.42 | 0.013/0.019 | 4.011/4.327 | 0.025/0.042 | 0.087/0.129 | 3.951/4.275 | 4.240/4.566 | 8.333/8.335 |
+| A2 | 600 | 0/599/0 | 0.00/53.76 | 0.013/0.020 | 4.020/4.312 | 0.024/0.040 | 0.084/0.129 | 3.948/4.274 | 4.232/4.554 | 8.333/8.335 |
+| A3 | 600 | 0/599/0 | 0.00/52.92 | 0.014/0.020 | 4.007/4.290 | 0.024/0.038 | 0.085/0.130 | 3.942/4.262 | 4.249/4.506 | 8.333/8.335 |
+| A4 | 600 | 0/599/0 | 0.00/55.76 | 0.013/0.019 | 4.012/4.283 | 0.024/0.037 | 0.088/0.127 | 3.958/4.218 | 4.220/4.490 | 8.333/8.335 |
+| B0 | 1142 | 1093/38/10 | 95.79/97.11 | 0.004/0.009 | 3.942/5.467 | 0.004/0.006 | 0.027/0.089 | 0.180/0.265 | 3.974/5.537 | 4.167/4.169 |
+| B1 | 1137 | 1084/41/11 | 95.42/97.27 | 0.005/0.010 | 3.906/5.666 | 0.004/0.007 | 0.030/0.103 | 0.206/0.280 | 3.948/5.734 | 4.167/4.169 |
+| B2 | 1134 | 1069/62/2 | 94.35/97.00 | 0.006/0.010 | 3.883/6.074 | 0.004/0.006 | 0.030/0.093 | 0.214/0.285 | 3.930/6.097 | 4.167/8.332 |
+| B3 | 1158 | 1117/38/2 | 96.54/97.75 | 0.002/0.010 | 3.923/5.153 | 0.004/0.006 | 0.029/0.091 | 0.209/0.276 | 3.957/5.274 | 4.167/4.169 |
+| B4 | 1147 | 1094/50/2 | 95.46/97.47 | 0.006/0.010 | 3.888/5.322 | 0.004/0.006 | 0.030/0.094 | 0.215/0.276 | 3.926/5.374 | 4.167/4.169 |
+| C0 | 1200 | 1199/0/0 | 100.00/100.00 | 0.007/0.011 | 4.086/4.382 | 0.004/0.006 | 0.029/0.100 | 4.068/4.356 | 0.031/0.186 | 4.167/4.168 |
+| C1 | 1200 | 1199/0/0 | 100.00/100.00 | 0.006/0.010 | 4.098/4.365 | 0.004/0.006 | 0.029/0.084 | 4.075/4.347 | 0.030/0.165 | 4.167/4.169 |
+| C2 | 1200 | 1199/0/0 | 100.00/100.00 | 0.007/0.011 | 4.077/4.383 | 0.004/0.006 | 0.030/0.094 | 4.059/4.346 | 0.035/0.186 | 4.167/4.168 |
+| C3 | 1200 | 1199/0/0 | 100.00/100.00 | 0.006/0.010 | 4.106/4.385 | 0.004/0.006 | 0.029/0.088 | 4.071/4.353 | 0.030/0.184 | 4.167/4.168 |
+| C4 | 1200 | 1199/0/0 | 100.00/100.00 | 0.006/0.010 | 4.102/4.380 | 0.004/0.006 | 0.029/0.090 | 4.066/4.364 | 0.030/0.174 | 4.167/4.168 |
+| D0 | 1200 | 1199/0/0 | 100.00/100.00 | 0.011/0.017 | 4.051/4.363 | 0.027/0.049 | 0.099/0.186 | 3.907/4.215 | 0.037/0.230 | 4.167/4.168 |
+| D1 | 1201 | 1200/0/0 | 100.00/100.00 | 0.011/0.017 | 4.045/4.373 | 0.026/0.046 | 0.096/0.190 | 3.932/4.250 | 0.034/0.207 | 4.167/4.168 |
+| D2 | 1200 | 1199/0/0 | 100.00/100.00 | 0.012/0.017 | 4.038/4.357 | 0.026/0.045 | 0.097/0.186 | 3.901/4.214 | 0.072/0.250 | 4.167/4.168 |
+| D3 | 1200 | 1199/0/0 | 100.00/100.00 | 0.011/0.017 | 4.049/4.350 | 0.024/0.046 | 0.094/0.184 | 3.916/4.228 | 0.055/0.239 | 4.167/4.168 |
+| D4 | 1200 | 1199/0/0 | 100.00/100.00 | 0.013/0.019 | 4.036/4.338 | 0.027/0.045 | 0.100/0.183 | 3.900/4.179 | 0.075/0.259 | 4.167/4.168 |
+
+### Preliminary finding
+
+Investigate the qualification loop first. A1–A4 reproduced the 600-frame
+pattern in nine of ten retained runs below. A0 resembled retained run 3
+with a short swap and intermittent missed refreshes. The rectangle also
+missed refreshes under swap scheduling. Two-step intervals near the exact
+two-period cutoff can fall on either side due to timestamp precision.
+The sequence counts independently confirm the missed refreshes.
+
+With animation, median swap to next sync fell from 3.804–4.249 ms in A
+to 0.034–0.075 ms in D, despite similar reader sync and rendering costs.
+Both animated modes presented every refresh. This points to the timing
+of the next update and shows the reader and presentation path can sustain
+240 Hz here. The pilot cannot isolate the precise Qt or compositor wait
+or establish behavior on other configurations.
+
+Qt 6.8.0 OpenGL and Vulkan and Qt 6.12.0 Vulkan each await separate
+authorization. If confirmed, propose driving qualification motion from
+continuous animation while preserving the workload and thresholds.
+Any correction requires separate approval and fresh M5.1 qualification.
 
 ### Independent sessions — 2026-12-21
 
@@ -22,8 +87,7 @@ Qt 6.8.0 and 6.12.0 with software OpenGL and hardware Vulkan.
 
 All 23 qualification tests and five shared desktop tests passed.
 `task check` passed 99 tests. Storage, whitespace and Ruff lint and format
-checks passed. Native pacing remains unverified. The next step is a
-separately authorized Qt 6.12.0 OpenGL pilot.
+checks passed. These isolated checks preceded the native pilot.
 
 ### Retained native evidence
 
