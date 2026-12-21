@@ -136,6 +136,86 @@ corrective proposal until all four configurations have been evaluated.
 M5.1 remains failed pending separate approval of a correction and
 successful requalification.
 
+### Confirmation B — Qt 6.8.0 Vulkan — 2026-12-21
+
+The owner approved one native Release session with the 100 KiB fixture.
+Focused eDP-1 ran at 2560 × 1600, 125% scale and 240.001 Hz. All 32
+attempts used the NVIDIA GeForce RTX 4080 Laptop GPU and exited cleanly
+in the approved rotation without retries. Replay reproduced the ignored
+`build/m52/confirm-b-01/report.json`. Comparison with `pilot-01` and
+`confirm-a-01` succeeded.
+
+**Only C0, C2 and C3 passed.** Excluding four protocol preflights and
+eight warmups, A and B each passed 0/5, C passed 3/5 and D passed 0/5.
+Every failure missed the 99% two-period requirement. A0–A4 and B3 also
+missed the 95% requirement within 1.1 periods. The pilot definitions
+and p50/p95 units apply, with a fourth delta count for four-refresh gaps.
+
+| Run | Frames | Deltas | Compliance (%) | GUI | Wait | Sync | Render | Swap | Next | Interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 579 | 0/537/39/2 | 0.00/53.63 | 0.010/0.015 | 4.028/5.996 | 0.022/0.034 | 0.087/0.129 | 3.965/6.041 | 4.243/6.186 | 8.333/12.500 |
+| A1 | 575 | 0/523/51/0 | 0.00/48.26 | 0.010/0.015 | 4.011/6.067 | 0.023/0.035 | 0.089/0.126 | 3.981/6.041 | 4.236/6.297 | 8.334/12.500 |
+| A2 | 576 | 0/527/47/1 | 0.00/50.78 | 0.010/0.015 | 4.005/6.026 | 0.023/0.040 | 0.089/0.139 | 3.976/5.997 | 4.233/6.315 | 8.333/12.500 |
+| A3 | 578 | 0/536/38/3 | 0.00/52.69 | 0.010/0.016 | 4.019/5.787 | 0.023/0.036 | 0.088/0.131 | 3.972/5.908 | 4.227/6.044 | 8.333/12.500 |
+| A4 | 579 | 0/537/39/2 | 0.00/52.42 | 0.011/0.017 | 4.028/6.117 | 0.023/0.038 | 0.088/0.132 | 3.963/5.660 | 4.249/6.346 | 8.333/12.500 |
+| B0 | 1162 | 1122/39/0/0 | 96.64/98.71 | 0.004/0.007 | 3.871/5.683 | 0.005/0.007 | 0.038/0.056 | 0.226/0.312 | 3.920/5.711 | 4.167/4.169 |
+| B1 | 1164 | 1127/36/0/0 | 96.90/98.02 | 0.004/0.007 | 3.850/5.388 | 0.005/0.007 | 0.039/0.054 | 0.232/0.309 | 3.888/5.408 | 4.167/4.169 |
+| B2 | 1148 | 1096/49/2/0 | 95.55/97.91 | 0.002/0.006 | 3.896/6.108 | 0.005/0.006 | 0.037/0.052 | 0.208/0.298 | 3.930/6.151 | 4.167/4.169 |
+| B3 | 1135 | 1074/55/5/0 | 94.71/97.35 | 0.002/0.006 | 3.863/6.258 | 0.005/0.007 | 0.040/0.059 | 0.232/0.321 | 3.903/6.316 | 4.167/8.332 |
+| B4 | 1163 | 1128/31/3/0 | 97.07/98.28 | 0.001/0.006 | 3.889/4.939 | 0.005/0.007 | 0.037/0.055 | 0.218/0.312 | 3.922/4.958 | 4.167/4.169 |
+| C0 | 1171 | 1141/29/0/0 | 97.52/99.06 | 0.004/0.006 | 4.108/4.738 | 0.005/0.007 | 0.043/0.064 | 4.040/4.622 | 0.076/0.119 | 4.167/4.169 |
+| C1 | 1156 | 1115/37/3/0 | 96.54/98.10 | 0.004/0.007 | 4.102/5.807 | 0.005/0.007 | 0.043/0.064 | 4.054/5.788 | 0.078/0.121 | 4.167/4.169 |
+| C2 | 1167 | 1133/33/0/0 | 97.17/99.23 | 0.004/0.007 | 4.109/5.699 | 0.005/0.007 | 0.039/0.060 | 4.050/5.647 | 0.075/0.128 | 4.167/4.168 |
+| C3 | 1178 | 1155/22/0/0 | 98.13/99.49 | 0.004/0.007 | 4.089/4.548 | 0.004/0.007 | 0.039/0.059 | 4.041/4.483 | 0.076/0.132 | 4.167/4.168 |
+| C4 | 1169 | 1140/26/2/0 | 97.60/98.72 | 0.004/0.006 | 4.106/4.716 | 0.005/0.008 | 0.043/0.065 | 4.040/4.629 | 0.078/0.125 | 4.167/4.168 |
+| D0 | 1155 | 1115/34/5/0 | 96.62/98.18 | 0.009/0.016 | 4.058/6.014 | 0.025/0.046 | 0.085/0.129 | 3.950/5.920 | 0.073/0.167 | 4.167/4.169 |
+| D1 | 1146 | 1092/52/1/0 | 95.37/97.99 | 0.009/0.015 | 4.078/6.170 | 0.026/0.047 | 0.089/0.129 | 3.957/6.082 | 0.074/0.131 | 4.167/4.169 |
+| D2 | 1175 | 1150/24/0/0 | 97.96/98.98 | 0.009/0.015 | 4.069/4.671 | 0.024/0.046 | 0.083/0.125 | 3.961/4.600 | 0.071/0.137 | 4.167/4.168 |
+| D3 | 1163 | 1126/35/1/0 | 96.90/98.19 | 0.009/0.014 | 4.073/4.618 | 0.025/0.046 | 0.088/0.128 | 3.950/4.507 | 0.071/0.138 | 4.167/4.169 |
+| D4 | 1146 | 1092/52/1/0 | 95.37/97.64 | 0.008/0.015 | 4.080/6.134 | 0.025/0.048 | 0.086/0.123 | 3.965/6.044 | 0.069/0.124 | 4.167/4.169 |
+
+### Preliminary comparison across three native sessions
+
+Across all 60 measurements, there were no discards, missing feedback,
+coalesced ticks or stalls over 100 ms. All reader measurements recorded
+zero resident preparations, paints and uploads.
+
+- A and B failed in all three sessions. Vulkan A presented 575–579 frames,
+  fewer than any OpenGL A run. Each had 38–51 three-refresh gaps and up
+  to three four-refresh gaps. Vulkan B overlapped the OpenGL frame ranges
+  but had only 0–5 three-refresh gaps per run. Even B0 and B1 missed the
+  two-period target despite having no gaps longer than two sequence steps.
+- Animation removed most of the post-swap delay on Vulkan. Median swap
+  to next sync fell from 4.227–4.249 ms in A to 0.069–0.074 ms in D and
+  from 3.888–3.930 ms in B to 0.075–0.078 ms in C. As on OpenGL, both
+  animated modes had 4.167 ms median presentation intervals.
+- Both OpenGL sessions passed every C and D run with one-step deltas only
+  and 1,199–1,201 frames. Vulkan C presented 1,156–1,178 frames and D
+  1,146–1,175. All ten had two-step gaps. Presentation p99 rose from
+  4.168–4.169 ms to 8.333–8.335 ms. Near the two-period cutoff, timestamp
+  precision matters. D2 reached 98.98% with 24 two-step gaps and no
+  longer gaps.
+- Animated GUI, sync and render p95 stayed below 0.020, 0.053 and
+  0.200 ms respectively across all sessions. Vulkan animated request
+  to sync and submission to swap p95 reached 6.170 and 6.082 ms versus
+  4.420 and 4.410 ms on OpenGL. These signals cannot locate the delay
+  in GPU execution or compositor scheduling.
+
+The scheduling effect extends to Vulkan, but eliminating the median
+delay did not reliably restore 240 Hz presentation. Rectangle failures
+show that misses can occur without the reader. The reader's five failures
+leave a possible additional workload effect unresolved. Both OpenGL
+sessions used Intel RPL-S with Mesa 26.3.2, so the API change is confounded
+with GPU and driver changes.
+
+The next comparison is Confirmation C (Qt 6.12.0 Vulkan), subject to
+separate authorization. If variability persists, a narrower experiment
+would alternate C and D on one fixed Qt version, GPU and driver and
+compare missed refreshes against swap and synchronization timing.
+Defer corrective proposals until all four configurations are evaluated.
+M5.1 remains failed pending a separately approved correction and successful
+requalification.
+
 ### Independent sessions — 2026-12-21
 
 The four 32-attempt schedules reproduced the original 128 attempts in
