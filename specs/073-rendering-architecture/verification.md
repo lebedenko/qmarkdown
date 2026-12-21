@@ -66,10 +66,75 @@ of the next update and shows the reader and presentation path can sustain
 240 Hz here. The pilot cannot isolate the precise Qt or compositor wait
 or establish behavior on other configurations.
 
-Qt 6.8.0 OpenGL and Vulkan and Qt 6.12.0 Vulkan each await separate
-authorization. If confirmed, propose driving qualification motion from
-continuous animation while preserving the workload and thresholds.
-Any correction requires separate approval and fresh M5.1 qualification.
+### Confirmation A — Qt 6.8.0 OpenGL — 2026-12-21
+
+The approved single native session completed all 32 attempts in the
+scheduled rotation without retries. The focused eDP-1 display was
+2560 × 1600 at 125% and 240.001 Hz. The 100 KiB workload and thresholds
+were unchanged. Replay of the ignored `build/m52/confirm-a-01/report.json`
+and comparison with `pilot-01` succeeded. Both sessions reported Intel
+Mesa Intel(R) Graphics (RPL-S), OpenGL 4.6 Compatibility Profile,
+Mesa 26.3.2-arch1.2.
+
+After four protocol preflights and eight warmups, A and B each failed
+all five measurements. Only B0 and B1 met the 95% criterion and neither
+met the 99% criterion. C and D each passed all five. As in the pilot,
+there were no discards, missing feedback, coalesced ticks or stalls over
+100 ms, and reader resident preparations, paints and uploads stayed at
+zero. The columns and p50/p95 units match the pilot above.
+
+| Run | Frames | Deltas | Compliance (%) | GUI | Wait | Sync | Render | Swap | Next | Interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 600 | 0/599/0 | 0.00/53.09 | 0.011/0.016 | 4.031/4.331 | 0.025/0.042 | 0.121/0.210 | 3.898/4.249 | 4.239/4.534 | 8.333/8.335 |
+| A1 | 600 | 0/599/0 | 0.00/52.92 | 0.012/0.017 | 3.998/4.268 | 0.026/0.043 | 0.091/0.136 | 3.958/4.240 | 4.226/4.511 | 8.333/8.335 |
+| A2 | 600 | 0/599/0 | 0.00/54.42 | 0.012/0.017 | 4.004/4.291 | 0.024/0.040 | 0.085/0.129 | 3.952/4.303 | 4.216/4.503 | 8.333/8.335 |
+| A3 | 599 | 0/598/0 | 0.00/53.51 | 0.012/0.016 | 4.020/4.302 | 0.026/0.042 | 0.125/0.220 | 3.906/4.207 | 4.233/4.531 | 8.333/8.335 |
+| A4 | 600 | 0/599/0 | 0.00/52.42 | 0.011/0.016 | 3.989/4.281 | 0.024/0.039 | 0.082/0.129 | 3.971/4.270 | 4.217/4.520 | 8.333/8.335 |
+| B0 | 1153 | 1114/30/8 | 96.70/98.09 | 0.003/0.006 | 3.922/4.581 | 0.005/0.008 | 0.030/0.086 | 0.193/0.267 | 3.960/4.632 | 4.167/4.169 |
+| B1 | 1160 | 1125/28/6 | 97.07/97.93 | 0.004/0.006 | 3.920/4.492 | 0.005/0.008 | 0.028/0.089 | 0.182/0.268 | 3.965/4.535 | 4.167/4.168 |
+| B2 | 1103 | 1036/35/31 | 94.01/95.74 | 0.004/0.007 | 3.893/6.519 | 0.005/0.008 | 0.031/0.096 | 0.206/0.287 | 3.939/6.551 | 4.167/8.333 |
+| B3 | 1092 | 1013/48/30 | 92.85/94.32 | 0.004/0.006 | 3.900/8.050 | 0.005/0.008 | 0.032/0.083 | 0.210/0.284 | 3.940/8.139 | 4.167/8.334 |
+| B4 | 1096 | 1013/61/21 | 92.51/95.25 | 0.004/0.006 | 3.925/8.005 | 0.005/0.008 | 0.031/0.079 | 0.199/0.280 | 3.969/8.039 | 4.167/8.333 |
+| C0 | 1199 | 1198/0/0 | 100.00/100.00 | 0.003/0.006 | 4.118/4.399 | 0.005/0.007 | 0.030/0.080 | 4.080/4.364 | 0.026/0.156 | 4.167/4.168 |
+| C1 | 1199 | 1198/0/0 | 100.00/100.00 | 0.004/0.007 | 4.095/4.409 | 0.005/0.007 | 0.030/0.089 | 4.060/4.372 | 0.028/0.180 | 4.167/4.168 |
+| C2 | 1200 | 1199/0/0 | 100.00/100.00 | 0.001/0.005 | 4.130/4.420 | 0.005/0.007 | 0.030/0.097 | 4.088/4.376 | 0.025/0.105 | 4.167/4.168 |
+| C3 | 1200 | 1199/0/0 | 100.00/100.00 | 0.004/0.006 | 4.106/4.395 | 0.005/0.007 | 0.030/0.090 | 4.077/4.360 | 0.026/0.177 | 4.167/4.168 |
+| C4 | 1200 | 1199/0/0 | 100.00/100.00 | 0.004/0.007 | 4.089/4.417 | 0.005/0.007 | 0.030/0.097 | 4.067/4.410 | 0.027/0.170 | 4.167/4.168 |
+| D0 | 1200 | 1199/0/0 | 100.00/100.00 | 0.011/0.016 | 4.036/4.383 | 0.028/0.052 | 0.097/0.197 | 3.904/4.236 | 0.051/0.240 | 4.167/4.168 |
+| D1 | 1200 | 1199/0/0 | 100.00/100.00 | 0.010/0.015 | 4.049/4.355 | 0.025/0.047 | 0.095/0.178 | 3.926/4.225 | 0.040/0.221 | 4.167/4.168 |
+| D2 | 1200 | 1199/0/0 | 100.00/100.00 | 0.010/0.015 | 4.053/4.359 | 0.025/0.044 | 0.096/0.173 | 3.922/4.216 | 0.057/0.226 | 4.167/4.168 |
+| D3 | 1200 | 1199/0/0 | 100.00/100.00 | 0.009/0.015 | 4.059/4.333 | 0.026/0.045 | 0.097/0.176 | 3.924/4.202 | 0.037/0.216 | 4.167/4.168 |
+| D4 | 1200 | 1199/0/0 | 100.00/100.00 | 0.009/0.015 | 4.059/4.353 | 0.025/0.044 | 0.098/0.173 | 3.919/4.219 | 0.045/0.249 | 4.167/4.168 |
+
+### Preliminary comparison across OpenGL sessions
+
+All 20 verdicts matched the corresponding Qt 6.12.0 runs.
+
+- A presented every second refresh in all five runs (599–600 frames).
+  This reproduced pilot A1–A4. The pilot A0 short median swap (0.249 ms,
+  1,048 frames) did not recur. The two-period compliance varied despite
+  uniform sequence steps, consistent with the cutoff sensitivity above.
+- B varied more on Qt 6.8.0 (1,092–1,160 frames versus 1,134–1,158).
+  B2–B4 had 21–31 three-step intervals each versus 6–8 in B0–B1.
+  Median swap to next sync stayed near 3.95 ms on both versions, but
+  p95 reached 8.139 ms versus 6.097 ms in the pilot.
+- C and D presented every refresh (1,199–1,200 frames versus 1,200–1,201).
+  Median swap to next sync fell to 0.025–0.028 ms in C and 0.037–0.057 ms
+  in D, compared with 0.030–0.035 and 0.034–0.075 ms in the pilot.
+  Both versions had 4.167 ms median animated presentation intervals.
+- Across both versions, GUI p95 stayed at or below 0.020 ms. In D,
+  median request to sync was 4.036–4.059 ms, sync 0.024–0.028 ms,
+  rendering 0.094–0.100 ms and swap 3.900–3.932 ms. The large change
+  from A was the delay after swap (4.216–4.239 ms median in Qt 6.8.0 A).
+
+The same scheduling effect in both workloads and Qt versions strengthens
+the evidence for a qualification scheduling problem. One OpenGL session
+per version on one desktop cannot locate the wait within Qt or the
+compositor, explain run variability or predict Vulkan behavior.
+Both Vulkan confirmations require separate authorization. Defer any
+corrective proposal until all four configurations have been evaluated.
+M5.1 remains failed pending separate approval of a correction and
+successful requalification.
 
 ### Independent sessions — 2026-12-21
 
