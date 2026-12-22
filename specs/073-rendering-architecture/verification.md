@@ -1,5 +1,30 @@
 # Actual verification
 
+## M5.27 Native presentation timing capability preflight — 2026-12-22
+
+### Stage 1 — Approved offline preparation
+
+Built both private C++20 executables for [M5.27](m5.27.md). The prepared
+manifest SHA-256 is
+`07f084d8d708c9e92795c1c2b9a0257693ff68a7adb9ca394f27c98866298055`.
+All 15 focused tests, 237 qualification tests and five desktop tests passed.
+Ruff lint and formatting passed across 82 Python files. Documentation,
+storage, whitespace and `task check` (99 tests) passed.
+
+Separate Python processes replayed the same synthetic 32-read capture
+under ignored build/m527/synthetic. The one and two reports matched byte
+for byte with SHA-256
+`8d9195e9fc1714efd56865180e032fe667d7160d28410c6b2a8f63f3e3fe2e05`.
+Total retained M5.27 storage is 1.8 MiB. The synthetic evidence supports
+no native capability or accuracy conclusion. C remains the reference.
+M5.1 remains failed.
+
+### Stage 2 — Pending separate authorization
+
+No native access, viewer or workload occurred. The native capture
+destination remains unreserved. Availability of inherited non-master
+descriptors remains unresolved.
+
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 
 **Request a bounded read-only capability preflight.** The [offline

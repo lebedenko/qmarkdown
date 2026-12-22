@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.27 Native presentation timing capability preflight — 2026-12-22
+
+The owner approved [Stage 1](m5.27.md) only, covering private tooling, offline tests and documentation. Build and pin both helpers, exercise synthetic identity, timing, failure and evidence cases, compare two replays and run the local checks. Reserve native acquisition and its two replays for separate approval.
+
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 
 The owner approved [M5.26](m5.26.md) for offline inspection, private Python analysis, replay, tests and documentation only. Audit local provenance, reproduce all processes and preflights, test sensitivity and synthetic pairing, compare two outputs and record checks and one recommendation. Leave uncommitted.

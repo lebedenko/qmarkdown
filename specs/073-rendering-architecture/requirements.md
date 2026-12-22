@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.27 Native presentation timing capability preflight — 2026-12-22
+
+The owner approved [Stage 1](m5.27.md) only, covering private tooling, offline tests and documentation. Determine whether the active eDP-1 controller exposes extra numerical timing information and whether it matches the Vulkan renderer. Preserve M5.26 uncertainty targets, C as reference and the failed M5.1 result.
+
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 
 The owner approved [M5.26](m5.26.md) for offline inspection, private Python analysis, replay, tests and documentation only. Determine whether software timing can resolve the two deadline classes with complete frame identity. Keep C as reference and M5.1 failed.

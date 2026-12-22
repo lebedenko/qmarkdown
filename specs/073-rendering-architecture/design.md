@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.27 Native presentation timing capability preflight — 2026-12-22
+
+The owner approved [Stage 1](m5.27.md) only, covering private tooling, offline tests and documentation. Use a standalone C++20 libdrm/Vulkan observer with a Python supervisor and deterministic replay. Require existing non-master descriptors, unique reference mapping and a monotonic clock before sampling. Keep partial evidence separate from interpretation.
+
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 
 The owner approved [M5.26](m5.26.md) for offline inspection, private Python analysis, replay, tests and documentation only. Pin the prior replay, reuse joint extrema, and distinguish shared conversions from independent timing with calibrated sequence joins. Native work requires separate approval.
