@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.23 Controlled scheduling — 2026-12-22
+
+The owner approved [M5.23](m5.23.md) for private instrumentation, analysis, tests, documentation, historical replay and one isolated 32-process experiment with read-only parent snapshots. Use the pinned M5.22 workload with a private layer in both arms. Freeze assignment, temporal accounting and process-level comparisons before capture.
+
 ## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
 
 The owner approved [M5.22](m5.22.md) for private tooling, tests, historical analysis, documentation and one isolated 32-process capture with read-only parent snapshots. Reuse M5.20 supervision and M5.21 reconstruction. Freeze matching, observer checks and process-level decision rules before capture.

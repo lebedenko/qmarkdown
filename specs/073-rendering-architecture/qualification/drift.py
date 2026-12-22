@@ -261,6 +261,9 @@ def run(
             path = folder / f"{i:02}-{condition}.jsonl"
             before = path.with_suffix(".pre.json")
             after = path.with_suffix(".post.json")
+            observe = observer and (
+                condition == "B" or getattr(observer, "both", False)
+            )
             if capture:
                 os.environ["M515_MODE"] = mode
                 save(before, snapshot())
@@ -269,11 +272,7 @@ def run(
             check(pre["uuid"] == uuid and pre["start"] > previous, "identity or order")
             if capture:
                 try:
-                    with (
-                        observer.observe(path, uuid)
-                        if observer and condition == "B"
-                        else nullcontext()
-                    ):
+                    with observer.observe(path, uuid) if observe else nullcontext():
                         reader.launch(
                             path,
                             gpu.VERSION,
@@ -293,11 +292,13 @@ def run(
             row = validate(path, mode, pre, post)
             if observer:
                 row["condition"] = condition
-                if condition == "B":
-                    telemetry = path.with_suffix(
-                        getattr(observer, "suffix", ".samples.json")
-                    )
-                    hashes[str(telemetry.relative_to(root))] = o.digest(telemetry)
+                if observe:
+                    for suffix in (
+                        getattr(observer, "suffix", ".samples.json"),
+                        *getattr(observer, "additional", ()),
+                    ):
+                        telemetry = path.with_suffix(suffix)
+                        hashes[str(telemetry.relative_to(root))] = o.digest(telemetry)
             if inspect:
                 inspect(row, path)
             launches.append(str(path.relative_to(root)))

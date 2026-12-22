@@ -1,5 +1,131 @@
 # Actual verification
 
+## M5.23 Controlled scheduling — 2026-12-22
+
+**Interrupted and inconclusive. Keep C as reference and M5.1 failed.**
+The [approved protocol](m5.23.md) stopped at launch 21 after 20 successful
+inspections. All 21 viewer processes finished with 42 parent snapshots
+and a 120.000210149 s session interval. No replacements or retries.
+The supervisor indexed an absent M5.22 comparison on the fifth launch
+of session two, a sham with 64 measured continuations and zero onsets.
+The interrupted manifest records `KeyError('measurement/onset/10000')`
+and 132 checksums. Its SHA-256 is
+`a19ec6c3bcd80a345c522df19cbcbae0a25583fdf36a97e9fea1a6235481eec7`.
+The corrected offline comparison retains the empty stratum. Full capture
+and balanced replay remain closed.
+
+### Descriptive prefix only
+
+All 21 saved processes passed offline validation including warmup
+ordinal 256, assignments, Vulkan associations, publication, calibration
+and cadence. Only ten A and nine B contributed (8/8 in session one,
+2/1 in session two versus six each required, 14 each overall).
+Launch 17 had only eight controls and launch 21 no ordinary exposure.
+No formal effect or carryover decision is possible.
+
+Assignments cover all presentations from ordinal 256, control/selected.
+The next columns give absolute onset fractions by assignment, selected
+minus control in points, then the same difference excluding earlier
+second deliveries. Last columns give selected elapsed return to release
+and the difference of median return-to-swap durations in ns. A received
+no intentional hold. Dashes indicate undefined probabilities.
+
+| Launch | Assignments | Control | Selected | Δ pp | Temporal | Hold p50 | Hold p95 | Swap Δ |
+|---|---|---|---|---|---|---|---|---|
+| 1 A | 99/102 | 24/50 | 7/32 | -26.12 | -28.65 | 45 | 101 | -32 |
+| 2 B | 96/112 | 5/22 | 13/14 | +70.13 | +70.13 | 232500 | 234005 | 232551 |
+| 3 B | 101/102 | 7/15 | 13/13 | +53.33 | +57.14 | 232529 | 234299 | 232598 |
+| 4 A | 103/99 | 11/26 | 13/37 | -7.17 | -1.45 | 44 | 120 | 3 |
+| 5 B | 98/103 | 6/19 | 14/14 | +68.42 | +68.42 | 232564 | 234644 | 232742 |
+| 6 A | 94/104 | 9/34 | 18/47 | +11.83 | +11.31 | 43 | 110 | 56 |
+| 7 A | 99/101 | 10/50 | 13/49 | +6.53 | +5.07 | 45 | 120 | 12 |
+| 8 B | 94/110 | 5/18 | 20/20 | +72.22 | +72.22 | 232423 | 235235 | 232596 |
+| 9 B | 98/105 | 8/19 | 18/20 | +47.89 | +50.58 | 232479 | 232988 | 232504 |
+| 10 A | 104/93 | 12/47 | 7/36 | -6.09 | -6.77 | 51 | 196 | -72 |
+| 11 A | 100/100 | 10/46 | 16/47 | +12.30 | +12.61 | 47 | 109 | -59 |
+| 12 B | 101/100 | 8/17 | 12/14 | +38.66 | +37.56 | 232511 | 233000 | 232549 |
+| 13 A | 107/93 | 11/53 | 10/32 | +10.50 | +10.50 | 49 | 120 | -96 |
+| 14 B | 88/108 | 3/11 | 15/16 | +66.48 | +66.06 | 232537 | 236428 | 232741 |
+| 15 B | 110/89 | 5/17 | 15/17 | +58.82 | +57.25 | 232447 | 235047 | 232491 |
+| 16 A | 114/89 | 12/35 | 7/20 | +0.71 | +5.77 | 40 | 53 | -38 |
+| 17 B | 111/95 | 6/8 | 16/16 | +25.00 | +25.00 | 232393 | 233061 | 232500 |
+| 18 A | 105/100 | 14/27 | 7/21 | -18.52 | -15.83 | 42 | 145 | -24 |
+| 19 A | 106/98 | 12/29 | 13/22 | +17.71 | +20.11 | 47 | 91 | -55 |
+| 20 B | 95/106 | 2/12 | 15/19 | +62.28 | +62.28 | 232472 | 233073 | 232168 |
+| 21 A | 70/84 | 0/0 | 0/0 | — | — | 147 | 247 | -449 |
+
+All nine contributing B differences were positive, median +62.28 points
+(+58.82 and +62.28 by session, +66.48 AB and +53.33 BA). Single omissions
+left +58.82 to +62.28. Temporal median was +62.28 (+57.25 and +62.28).
+Six of ten A differences were positive, median +0.71 (+10.50 AB and
+−6.09 BA). Paired differences among nine eligible pairs had median +56.59
+(+56.59 and +44.57 by session, +55.98 to +56.59 after omissions).
+The second session contributes just one eligible pair.
+
+Across all available primary gaps, B selected had 151/163 onsets versus
+55/158 controls. Twelve selected gaps remained ordinary. Of selected
+second deliveries, six preceded return, 31 fell during hold and 114
+followed release. Controls had two before and 53 after. A had 12 and
+17 earlier deliveries selected and control respectively. No ties occurred.
+All earlier deliveries accompanied onset. In B selected gaps median
+advance and second delivery offsets from release were +487386 and
++11229 ns versus +242877 and +207592 for controls with available timing.
+
+### Manipulation and timing
+
+No requested holds in A or B controls. All ten B selected distributions
+met the duration limits individually. Median swap separation among
+contributors was 232551 and 232168 ns by session. The required 14
+processes could not be demonstrated. Pooled nearest ranks in integer ns
+describe calls only. Calibration uncertainty ranged from 15682 to 18105 ns.
+Adjusted gaps account for 677 ns of hold beyond sampled swap in aggregate.
+
+| Arm and interval | Median | p95 | p99 | Max |
+|---|---|---|---|---|
+| A control elapsed (1101) | 47 | 181 | 2852 | 4469 |
+| A selected elapsed (1063) | 46 | 181 | 2668 | 4454 |
+| B control elapsed (992) | 42 | 132 | 2986 | 4606 |
+| B selected elapsed (1030) | 232497 | 233844 | 321804 | 403906 |
+| B selected overshoot | 52497 | 53844 | 141804 | 223906 |
+| B control downstream | 4940986 | 5371449 | 6949753 | 10517412 |
+| B selected downstream | 4946138 | 5396364 | 6030837 | 10864550 |
+| B control wrapper | 4941205 | 5371582 | 6949876 | 10517568 |
+| B selected wrapper | 5178722 | 5629628 | 6264158 | 11099287 |
+| B selected return to swap | 233345 | 235852 | 324338 | 405449 |
+| B selected release to swap | 829 | 2182 | 6898 | 9996 |
+
+Across ten complete launch pairs B lost 9–31 frames and gained
+14.68–40.31 extras per 100 gaps in every pair. Across all launches
+GPU incidence was 5/11 A and 3/10 B, quarter incidence 3/11 and 0/10.
+Continuation medians among contributors were −3.59 A and +50.19 B.
+The next two gap medians were +2.61 and +6.50 A versus −1.68 and
+−8.16 B. With previous control, B median was +57.14 across ten defined
+comparisons. B warmup, first half, final quarter and last 100 ms medians
+were +60, +60, +60 and +50 across 8, 10, 10 and 6 defined comparisons.
+No left-tail contrasts or adequately populated lead strata were available.
+Separately, fresh sham M5.22 matching found 224/238 onsets with ten
+positive medians (median 103490 ns) versus historical 354/419 and
+178004 ns across 16. These comparisons cannot replace the missing launches.
+
+**Recommendation. Prioritize native uninterrupted deadline investigation**
+under the insufficient-evidence rule. The isolated artificial delay cannot
+establish the cause of natural Vulkan latency or support production changes.
+Historical reader 0 and 2 and publication 01 C4 and 02 C7 stayed mixed.
+Uninterrupted native two-period misses persist (reader C 129, publication
+C 125 and 149, D 96 and 162).
+
+### Local verification
+
+Preflight reproduced the 130-process history, M5.19 stopped prefix,
+M5.18–M5.21 pins and exact M5.22 summary with 354/419 matches.
+Two independent final prefix replays matched byte for byte across
+21 compressed timelines and summary.json (SHA-256
+`e61b0e06efe477355e552e76e2e9a01452f021b89eaf17474b3bb1e887a13279`).
+Ignored build/m523 retains 116 MiB including 21 MiB of isolated evidence
+and both initial and refined replay pairs. Eight focused, 193 qualification
+and five desktop tests passed, along with both private C++ mocks and
+Ruff lint and format across qualification and desktop.
+
 ## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
 
 **Recurrence passed. Keep C as reference and M5.1 failed.** The

@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.23 Controlled scheduling — 2026-12-22
+
+The owner approved [M5.23](m5.23.md) for private instrumentation, analysis, tests, documentation, historical replay and one isolated 32-process experiment with read-only parent snapshots. Build the layer and mock only. Verify history and synthetic cases, validate every process, compare two offline outputs byte for byte and record exceptions and one recommendation.
+
 ## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
 
 The owner approved [M5.22](m5.22.md) for private tooling, tests, historical analysis, documentation and one isolated 32-process capture with read-only parent snapshots. Verify historical replay and synthetic cases, validate every launch, compare two replays and document exceptions and one recommendation.

@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.23 Controlled scheduling — 2026-12-22
+
+The owner approved [M5.23](m5.23.md) for private instrumentation, analysis, tests, documentation, historical replay and one isolated 32-process experiment with read-only parent snapshots. Test whether an artificial 180000 ns post-presentation delay changes immediate onset under isolated conditions. Keep C as reference and M5.1 failed.
+
 ## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
 
 The owner approved [M5.22](m5.22.md) for private tooling, tests, historical analysis, documentation and one isolated 32-process capture with read-only parent snapshots. Test independent recurrence of a pre-delivery presentation difference while retaining C and failed M5.1.
