@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.21 extra-render onset and recovery — 2026-12-22
+
+The owner approved [M5.21](m5.21.md) for private offline analysis, tests and documentation only. Test transitions, ordering, publication, timing and integrity. Validate all cohorts, reproduce historical totals, account for every intervening render and compare two outputs byte for byte. Record local checks and one recommendation in [verification](verification.md).
+
 ## M5.20 balanced Vulkan timing — 2026-12-22
 
 The owner approved [M5.20](m5.20.md) for private verification and one isolated 32-process run with read-only parent snapshots. Test synthetic pairs and historical replay, preflight again before capture, replay twice and record local checks and findings in [verification](verification.md).

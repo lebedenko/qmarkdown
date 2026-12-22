@@ -1,5 +1,142 @@
 # Actual verification
 
+## M5.21 extra-render onset and recovery — 2026-12-22
+
+**Keep C as reference. M5.1 remains failed.** All 130 unique processes
+passed [offline replay](m5.21.md), including exact M5.18 and M5.20 report
+bytes and all 50 historical native cadence classifications and runs.
+No new measurements or M5.19 prefix entered the comparison.
+
+### Transition counts
+
+Each onset starts a run after an ordinary gap. Extras include initially
+extra gaps and continuations. W, M and T count warmup, measured and tail
+onsets. Every isolated process had both onset and recovery.
+
+| Cohort | Processes | W | M | T | Continuations | Recoveries | Extras |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| M5.15 F | 8 | 51 | 233 | 0 | 210 | 287 | 500 |
+| M5.16 F | 8 | 48 | 204 | 1 | 292 | 252 | 549 |
+| M5.17 F across observers | 32 | 184 | 835 | 7 | 1157 | 1024 | 2204 |
+| M5.20 control | 16 | 58 | 253 | 0 | 204 | 312 | 520 |
+| M5.20 instrumented | 16 | 63 | 254 | 1 | 352 | 321 | 678 |
+| Reader C | 10 | 1 | 1 | 0 | 1039 | 0 | 1041 |
+| Publication 01 C | 10 | 0 | 1 | 0 | 272 | 0 | 273 |
+| Publication 02 C | 10 | 1 | 0 | 0 | 834 | 0 | 835 |
+| Publication 01 D | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Publication 02 D | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Of 6,600 intervening renders, 5,559 advanced exact composition, zero
+repeated and 1,041 reader renders lacked exact evidence. Publication
+was the sole candidate in the 5,559 trace associations. This cannot
+establish which update Qt serviced.
+
+### What distinguished the gaps
+
+In isolated runs the first publication after delivery was eligible at
+all 2,192 onsets and 5,653 stable gaps. Both showed pending work at the
+setter. After an extra render the additional barrier interrupted coverage.
+The first publication failed continuity and motion request checks in all
+2,215 continuations and 2,196 recoveries. Neither group entered the setter
+pending. Early invalidation, explicit update, assignment and a publication
+pending rise occurred in both groups. These signals identify the preceding
+cadence but do not explain why it changes.
+
+A pending rise before submission covered 619/1,563 historical onsets and
+581/2,107 stable gaps. M5.20 A gave 153/311 and 562/1,917, B gave 145/318
+and 515/1,629. It also covered 221/556 M5.20 continuations and 191/633
+recoveries. Median matched measured onset increases in percentage points
+were +25.29 and +16.62 in A, +25.61 and +8.28 in B by session. All four
+stayed positive under single omissions. M5.15 session two and M5.16
+session three instead gave −1.12 and −1.85 points. M5.17 A gave +8.23
+and +13.13, sampled B +5.00 and +7.98.
+
+Second delivery before next advance separated all isolated extra gaps
+from ordinary ones. Only 70/629 M5.20 onsets had it before swap. Recovery
+lost the second delivery despite the same publication eligibility failure
+as continuation. Delivery is a marker of the change. The cause remains
+unresolved.
+
+### Timing before and after onset
+
+M5.20 B matched process median differences in integer ns follow. Positive
+counts are per session. Continuation compares to recovery. Only five first
+session processes contributed that comparison during measurement.
+
+| Measured linked presentation | Session 1 | Positive | Session 2 | Positive |
+| --- | ---: | ---: | ---: | ---: |
+| Prior armed, onset | 19832 | 8/8 | 11310 | 6/8 |
+| Left armed, onset | 53868 | 8/8 | 59779 | 8/8 |
+| Right armed, onset | 275 | 5/8 | 22668 | 8/8 |
+| Left armed, continuation | 75395 | 4/5 | 64737 | 7/8 |
+
+Left presentation remained longer in every measured process after
+clipping at second delivery. Full-call omission medians spanned
+53,868–86,421 and 59,779–94,555 ns. Clipped residual presentation
+increased 53,568 and 61,035 ns under either calibration endpoint shift.
+Corresponding left submit, acquire, fence wait, command completion and
+nominal residual outside calls changed by +94/+85, +3/+1, +12/−8,
++12/+26 and +296/+46 ns. GPU execution changed by 0/−64 ns.
+
+Of 254 measured onsets, presentation returned before second delivery in
+220. A longer than ordinary median call completed before it in 181.
+Using only elapsed call time by delivery, 214 exceeded that median,
+leaving 40 exceptions and 659/1,326 stable counterexamples. The repaint
+had already raised pending before presentation entry in 145 onsets and
+during the call in 109. Launches 22 and 26 had shorter prior calls.
+Warmup left medians increased in 6/8 and 7/7 matched processes, while
+the prior median fell 11,313 ns in session one. Timing can accompany a
+scheduling change without triggering the original request.
+
+Baseline pricing reproduced the [M5.20 breakdown](#cadence-and-recommendation).
+Count led seven of nine slower B processes. Launch 32 saved 1,570,538 ns
+per gap on count while duration added 168,277 ns. Launches 2 and 17 were
+led by remaining CPU work.
+
+### Native transfer and decision
+
+All four mixed C processes retained the second delivery through the end.
+All four onset deliveries occurred after submission and before swap.
+The table counts stable pre-submission pending rises in the same process,
+phase and eligibility stratum. Reader eligibility is unknown.
+
+| Session and run | Tick | Phase | Rise lead ns | Delivery after submission ns | Stable counterexamples | Extra run |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Reader 0 | 5 | warmup | 49586 | 48177 | 0/3 | 830 |
+| Reader 2 | 1243 | measurement | 124194 | 166396 | 0/764 | 211 |
+| Publication 01 C4 | 1109 | measurement | 77105 | 123660 | 1/313 | 273 |
+| Publication 02 C7 | 9 | warmup | 99418 | 113637 | 3/7 | 835 |
+
+Across phases there were 32 stable exceptions in reader C and 33 and 27
+in publication C. Preserve [M5.10](m5.10.md)'s 343 ordinary exceptions
+across its wider cohort and its competing alignment requests. A 50 µs
+lead still excludes reader tick 5. Both publication onsets were eligible.
+D deferred in 9,042 and 9,055 stable gaps, with replacement in 913 and
+899. No D onset or native recovery was available for matching. Two
+publication C recurrences cannot establish prevention by D.
+
+Uninterrupted runs missed 129 two-period deadlines in reader C (8 runs),
+125 and 149 in publication C (9 runs each), and 96 and 162 in D (10 each).
+Native Vulkan host spans are unavailable. The isolated timing association
+cannot explain these misses or establish native presentation behavior.
+
+**One recommendation.** Design a separately approved Vulkan recurrence
+experiment. The measured pre-delivery presentation difference held in
+both sessions and all 16 processes. Test its recurrence independently of
+publication lead. This finding does not establish driver causality or
+justify a scheduling intervention.
+
+### Local verification
+
+Two independent replays compared byte for byte across all 130 compressed
+timelines and summary.json. Both summary files had SHA-256
+`cdafaa088635cb2b4eea2c8b7ad0191480ed48204b440d6c453ff029f1479b1e`.
+Ignored build/m521 used 234 MiB including run1 and run2 (about 74 MiB
+each) and two development passes (a and first, excluded from results).
+Historical evidence was unchanged. Seven focused tests, 180 qualification
+tests, five desktop tests, Ruff lint and format for both directories,
+documentation, storage, whitespace and `task check` (99 tests) passed.
+
 ## M5.20 balanced Vulkan timing — 2026-12-22
 
 **32/32 complete. Attribution remains inconclusive. Keep C and failed M5.1.**

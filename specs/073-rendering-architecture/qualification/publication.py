@@ -51,7 +51,9 @@ ACTIONS = {
 }
 
 
-def reconstruct(raw, policy, *, checkpoint=False, native=False, compositions=None):
+def reconstruct(
+    raw, policy, *, checkpoint=False, native=False, compositions=None, failures=None
+):
     """Merge GUI events with sync barriers before projecting onto reader-v1."""
     extra = raw["publication"]
     trace = raw["updateTrace"]
@@ -186,6 +188,17 @@ def reconstruct(raw, policy, *, checkpoint=False, native=False, compositions=Non
                 and paint == composed == v - 1
             )
             check(eligible == expected, "eligibility")
+            if failures is not None:
+                reasons = {
+                    "flags": flags & 31 != 31,
+                    "refresh": not ms,
+                    "continuity": not continuous,
+                    "motionRequest": motion != v,
+                    "barrier": epoch != covered + 1,
+                    "paint": paint != v - 1,
+                    "composition": composed != v - 1,
+                }
+                failures[i] = [k for k, failed in reasons.items() if failed]
             stamps[pub] = (ns, v, flags)
             if eligible:
                 eligible_ids.add(pub)

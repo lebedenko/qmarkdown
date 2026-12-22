@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.21 extra-render onset and recovery — 2026-12-22
+
+The owner approved [M5.21](m5.21.md) for private offline analysis, tests and documentation only. Determine when extra renders begin, persist and recover in 130 retained processes. Separate native and isolated evidence, report counterexamples and keep C and failed M5.1.
+
 ## M5.20 balanced Vulkan timing — 2026-12-22
 
 The owner approved [M5.20](m5.20.md) for private verification and one isolated 32-process run with read-only parent snapshots. Locate residual growth and quantify extra-render costs after checking observer interference. Keep C and failed M5.1.
