@@ -1,5 +1,13 @@
 # Evaluation design
 
+## M5.20 balanced Vulkan timing — 2026-12-22
+
+The owner approved [M5.20](m5.20.md) for private verification and one isolated 32-process run with read-only parent snapshots. Reuse pinned binaries and corrected signed intersections. Isolate the fresh cohort and validate exact residuals and cadence before advancing.
+
+## M5.19 isolated Vulkan call timing — 2026-12-22
+
+The owner approved [M5.19](m5.19.md) for private tooling and one 32-process isolated experiment. Use a child-only explicit layer and correlate existing F queries with command recordings and swapchain images. Partition signed intervals on the render thread and test process-level dominance under calibration shifts and omissions.
+
 ## M5.18 GPU end to frame swap — 2026-12-22
 
 The owner approved [M5.18](m5.18.md) for private diagnostics and offline analysis only. Reconcile signed calibrated render intervals and later-tick spacing in integer nanoseconds. Compare process means and nearest ranks by experiment and sampling condition. Test residual dominance under calibration error and every single omission.

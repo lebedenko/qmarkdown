@@ -294,7 +294,9 @@ def run(
             if observer:
                 row["condition"] = condition
                 if condition == "B":
-                    telemetry = path.with_suffix(".samples.json")
+                    telemetry = path.with_suffix(
+                        getattr(observer, "suffix", ".samples.json")
+                    )
                     hashes[str(telemetry.relative_to(root))] = o.digest(telemetry)
             if inspect:
                 inspect(row, path)

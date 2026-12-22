@@ -1,5 +1,192 @@
 # Actual verification
 
+## M5.20 balanced Vulkan timing — 2026-12-22
+
+**32/32 complete. Attribution remains inconclusive. Keep C and failed M5.1.**
+The [approved schedule](m5.20.md) ran once with 16 matched pairs, a
+120.000070 s idle and 64 parent snapshots. Both arms used calibrated F.
+No historical launches entered the comparison. No retries or replacements.
+
+### Observer interference
+
+Median paired B minus A changes follow. Timing rows use µs. Session and
+order columns are medians within each subset.
+
+| Measure | Overall | Session 1 | Session 2 | AB | BA |
+| --- | --- | --- | --- | --- | --- |
+| Frames (%) | -3.506 | -0.345 | -8.197 | -2.942 | -4.034 |
+| Extras per 100 gaps | +5.651 | +3.443 | +13.680 | +5.651 | +6.334 |
+| GPU execution | +0.064 | +0.064 | +0.048 | +0.048 | +0.064 |
+| Swap | +8.670 | +8.670 | +14.168 | +8.670 | +20.567 |
+| Residual | +0.299 | +0.299 | +10.229 | +7.699 | -6.338 |
+| CPU render | +1.413 | +1.727 | +1.254 | +1.115 | +2.650 |
+| Publication | -126.897 | -198.009 | +57.904 | -177.075 | +57.904 |
+| Startup composition | -932.888 | +255.422 | -3479.308 | -705.601 | -2315.627 |
+| Startup swap | -949.442 | +242.677 | -3440.564 | -706.295 | -2269.760 |
+| Forward | -73.487 | -1820.416 | +4704.333 | +4704.333 | -2148.465 |
+| Reverse | +5923.064 | -1863.095 | +7315.641 | +4649.782 | +8252.145 |
+| Motion | +3753.142 | -7661.989 | +6986.569 | +5780.632 | -570.090 |
+
+Frames fell in 10 pairs and extras rose in 11. All omissions retained
+the median directions, but neither reached 14 pairs or five units in
+both sessions. Pair 5 lost 35.3% of frames and added 61.6 extras per
+100 gaps. Pair 8 gained 20.6% and removed 26.1. The two metrics both
+rose in pair 6 and frames tied in pair 7. Neither detector had a
+discordant pair or an incidence flag. These checks do not establish
+equivalence, particularly given the larger second-session changes.
+
+### Process evidence and recurrence
+
+Only launches 31 A and 32 B had sustained GPU increases, at 971.48
+and 948.88 ms. Neither had a complete following 100 ms window for GPU
+onset or its submission. All other detected onset windows were complete.
+Neither arm had a quarter slowdown. Swap and residual onsets coincided
+by process in 9 B and 18 A, neither with a GPU increase.
+
+Counts below cover measurement. Changes compare first half to final
+100 ms. Residual and clipped presentation changes are µs per render,
+spacing and extra-count cost are µs per armed gap. The last column lists
+positive return offsets in ns. A has no intercepted calls.
+
+| Launch | Armed | Unarmed | Δ residual | Δ present | Δ spacing | Extra-count cost | Positive offsets |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 A | 154 | 8 | +8.37 | — | +33.83 | -250.62 | — |
+| 2 B | 145 | 18 | +10.03 | +10.20 | +655.34 | +104.48 | none |
+| 3 B | 156 | 6 | -37.73 | -37.86 | -293.72 | -188.95 | none |
+| 4 A | 141 | 24 | -225.84 | — | -849.50 | -978.92 | — |
+| 5 B | 135 | 30 | -351.89 | -351.33 | -2076.32 | -2224.80 | none |
+| 6 A | 144 | 18 | -60.41 | — | -536.95 | -636.97 | — |
+| 7 A | 145 | 15 | +170.16 | — | +1027.50 | +814.04 | — |
+| 8 B | 144 | 22 | +126.27 | +126.04 | +958.57 | +697.76 | none |
+| 9 B | 97 | 72 | +129.44 | +128.41 | +2643.27 | +2229.27 | none |
+| 10 A | 150 | 19 | -58.35 | — | -433.19 | -667.54 | — |
+| 11 A | 146 | 16 | -56.70 | — | +493.29 | +237.90 | — |
+| 12 B | 147 | 20 | +80.64 | +80.41 | +1221.50 | +1043.56 | none |
+| 13 A | 149 | 16 | -34.86 | — | -424.46 | -533.54 | — |
+| 14 B | 149 | 13 | +82.03 | +82.03 | -255.79 | -200.91 | none |
+| 15 B | 152 | 11 | +26.70 | +26.65 | +549.07 | +477.29 | none |
+| 16 A | 126 | 42 | -18.38 | — | -20.43 | +54.26 | — |
+| 17 B | 147 | 17 | -36.61 | -36.13 | +99.61 | -17.80 | none |
+| 18 A | 140 | 23 | -6.46 | — | +320.57 | +459.85 | — |
+| 19 A | 143 | 19 | +11.27 | — | -45.23 | +288.05 | — |
+| 20 B | 147 | 16 | -111.52 | -111.52 | -415.04 | -523.03 | 110 |
+| 21 A | 154 | 6 | -11.70 | — | -623.96 | -260.39 | — |
+| 22 B | 146 | 16 | +55.44 | +55.57 | +964.19 | +971.70 | 67 |
+| 23 B | 111 | 66 | +156.22 | +155.43 | +2518.40 | +2506.33 | none |
+| 24 A | 125 | 47 | -179.64 | — | -2523.49 | -2722.79 | — |
+| 25 A | 132 | 37 | +123.20 | — | +2352.25 | +2672.16 | — |
+| 26 B | 115 | 55 | -30.22 | -30.24 | +688.18 | +717.83 | 49, 17, 4 |
+| 27 B | 108 | 67 | +1.52 | +1.04 | -259.18 | -1461.05 | none |
+| 28 A | 110 | 64 | -79.91 | — | -561.47 | -564.11 | — |
+| 29 B | 125 | 47 | -35.24 | -35.75 | -1734.41 | -1770.87 | none |
+| 30 A | 147 | 16 | +49.01 | — | -420.50 | -158.66 | — |
+| 31 A | 114 | 56 | +113.61 | — | +1169.68 | +1138.33 | — |
+| 32 B | 101 | 72 | +205.92 | +206.02 | -1871.95 | -1570.54 | none |
+
+B recorded 7,282 presentation calls. All 2,673 measured B renders
+linked unambiguously and all 2,125 armed gaps reconciled exactly.
+Signed offsets ranged from −24,810 to +110 ns with median −913 ns.
+Five returns crossed swap. There were no negative measured B residuals
+or other-thread residual intersections.
+
+In 32 B, mean GPU execution rose 10.5 µs. Full presentation rose
+219.38 µs and its clipped portion rose 206.02 µs against 205.92 µs
+residual growth. Outside time fell 0.10 µs. Armed and unarmed residuals
+rose 146.46 and 289.66 µs, with presentation contributing 146.58 and
+289.77 µs. Presentation alone cleared 75% for all three groups across
+all nine calibration combinations. One B process in one session cannot
+meet the three-process, two-session criterion. Neither detector supports
+a dominance conclusion. Host timing cannot distinguish driver causes.
+
+### Cadence and recommendation
+
+Nine B processes had longer mean spacing. In seven, additional renders
+priced at baseline were the largest positive contribution. In 2 and 17,
+remaining CPU intervals contributed more. In 23 both count and duration
+added cost (+2,506 and +124 µs per gap). Conversely, 32 had 31.1 fewer
+extras per 100 gaps. Count saved 1,571 µs per gap despite 168 µs higher
+intervening duration cost and 98 µs more previous swap time. Remaining
+CPU intervals fell 568 µs. Thus the only B GPU increase accompanied
+improved cadence.
+
+**Recommendation.** Keep presentation blocking as a hypothesis and
+defer render-loop changes until recurrence supports attribution. No
+extension of this experiment is authorized.
+
+### Local verification
+
+Preflight reproduced M5.18 byte for byte (48 calibrated, nine increases,
+seven quarter slowdowns) and the unchanged M5.19 prefix (three processes,
+919 linked renders, 340 measured, 244 gaps, +3 and +37 ns). Pinned mock,
+control environment, synthetic balanced analysis and live validation
+passed. Two full checksum-verified replays matched byte for byte.
+Ignored build/m520/ retains 38 MiB alongside 4.2 MiB in build/m519/.
+Passed 173 qualification tests, five desktop tests, Ruff lint and format,
+documentation, storage, whitespace and `task check`.
+
+- Manifest SHA-256 `dd4c555c073afa7338a9b5eab051fa74dc93f6888d4e45afc9d41b180c6c85cb`
+- Analysis SHA-256 `c552624daab14e1e61b27f4bde09c636fe8f6dd60667a1826e5e250e21ddbb10`
+
+## M5.19 isolated Vulkan call timing — 2026-12-22
+
+**Interrupted at 3 of 32. Retain C. M5.1 remains failed.** The single
+approved [M5.19](m5.19.md) capture launched A, B, B in session one.
+The first B passed live validation with 5,082 records and 461 linked
+renders. The second B stopped the supervisor. No replacements, retries,
+second session, native launches, continuous polling or product changes.
+
+The initial validator incorrectly required presentation to return by the
+reconstructed Qt swap boundary. On launch 3, zero-based render serials
+392 and 439 returned 3 and 37 ns later. The viewer reads CLOCK_MONOTONIC
+immediately before starting its elapsed timer. That separate sampling
+can introduce a small offset. The exact offset is unknown. Offline replay
+preserves both boundaries and clips the intersection. Query pairs, submit
+and present links and their order checked out for all 919 instrumented
+renders. All 340 measured instrumented renders and 244 armed gaps
+reconciled exactly, including calibration shifts for the residual.
+No trace overflow or other-thread residual overlap was observed.
+
+### Descriptive evidence only
+
+Changes compare first half with final 100 ms in µs per render. The final
+column measures the portion of presentation within the residual. Error
+is maximum selected calibration deviation plus absolute drift in ns.
+
+| Launch | Armed | Unarmed | Error | Spacing onset ms | Residual change | Presentation overlap change |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 A | 112 | 63 | 16492 | 766.75 | +55.78 | unavailable |
+| 2 B | 121 | 50 | 16513 | 588.73 | −141.53 | −141.52 |
+| 3 B | 123 | 46 | 16819 | 578.41 | −61.53 | −61.33 |
+
+All three spacing onsets had complete adjacent windows. None had a
+sustained GPU increase, quarter slowdown, swap or residual onset.
+Mean full presentation durations were 5.011 and 5.020 ms in B.
+Armed and unarmed residuals fell by 135.62 and 162.77 µs in launch 2
+and 26.30 and 182.19 µs in launch 3. Extras per 100 gaps fell from
+44.07 to 30.77 in launch 2 and rose from 29.23 to 33.33 in launch 3.
+In the latter, extra-render presentation cost increased 150.39 µs per
+gap while mean spacing decreased 42.05 µs. Spacing alone remains
+nonspecific. One completed pair cannot establish interference, and
+these decreases cannot establish attribution for the historical increases.
+
+Recommend a separately approved balanced run with the corrected
+intersection check. Keep the original thresholds and require complete
+paired evidence before attribution. No further run is authorized here.
+
+### Local verification
+
+Reproduced the M5.18 analysis byte for byte, including 48 calibrated
+processes, nine sustained increases and seven quarter slowdowns. Built
+the disposable layer and passed mock dispatch, concurrent capacity and
+overflow tests. Two partial replays were byte-identical. Retained about
+4.2 MiB under ignored `build/m519/`. Interrupted manifest SHA-256
+`4aa3e85c2ac28239b4a17061d6a9dbd68e2c9e73dac2ff4af2b79b5c0c8596c1`.
+Partial analysis SHA-256
+`7061cc23fe757c3cc36e945be8ec6a0ce0f1cc040430975dd793141645939165`.
+Passed 169 qualification and five desktop tests, Ruff lint and format,
+documentation, storage, whitespace and `task check`. Full experiment
+acceptance remains unmet.
+
 ## M5.18 GPU end to frame swap — 2026-12-22
 
 **Retain C. M5.1 remains failed.** [M5.18](m5.18.md) locates most

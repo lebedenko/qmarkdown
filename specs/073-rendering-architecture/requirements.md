@@ -1,5 +1,13 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.20 balanced Vulkan timing — 2026-12-22
+
+The owner approved [M5.20](m5.20.md) for private verification and one isolated 32-process run with read-only parent snapshots. Locate residual growth and quantify extra-render costs after checking observer interference. Keep C and failed M5.1.
+
+## M5.19 isolated Vulkan call timing — 2026-12-22
+
+The owner approved [M5.19](m5.19.md) for private tooling and one 32-process isolated experiment. Identify where the calibrated residual and extra-render spacing accumulate while checking observer interference. Retain C and failed M5.1.
+
 ## M5.18 GPU end to frame swap — 2026-12-22
 
 The owner approved [M5.18](m5.18.md) for private diagnostics and offline analysis only. Locate the increased swap latency and account for cadence loss in all 48 calibrated F processes. Preserve C, failed M5.1 and all existing detectors and qualification criteria.

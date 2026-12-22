@@ -1,5 +1,13 @@
 # Mapped tasks
 
+## M5.20 balanced Vulkan timing — 2026-12-22
+
+The owner approved [M5.20](m5.20.md) for private verification and one isolated 32-process run with read-only parent snapshots. Test synthetic pairs and historical replay, preflight again before capture, replay twice and record local checks and findings in [verification](verification.md).
+
+## M5.19 isolated Vulkan call timing — 2026-12-22
+
+The owner approved [M5.19](m5.19.md) for private tooling and one 32-process isolated experiment. Build and mock-test dispatch, reproduce M5.18, then gate each scheduled launch on evidence validation. Replay twice, run local checks and record findings in [verification](verification.md).
+
 ## M5.18 GPU end to frame swap — 2026-12-22
 
 The owner approved [M5.18](m5.18.md) for private diagnostics and offline analysis only. Validate retained inputs, test timing identities, boundaries, onsets and sensitivity, reproduce nine GPU increases and seven quarter slowdowns, replay twice and record local checks and one recommendation in [verification](verification.md).
