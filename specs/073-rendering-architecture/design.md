@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.26 Independent presentation timing feasibility — 2026-12-22
+
+The owner approved [M5.26](m5.26.md) for offline inspection, private Python analysis, replay, tests and documentation only. Pin the prior replay, reuse joint extrema, and distinguish shared conversions from independent timing with calibrated sequence joins. Native work requires separate approval.
+
 ## M5.25 Native presentation timing and measurement precision — 2026-12-22
 
 The owner approved [M5.25](m5.25.md) for private offline replay, analysis, tests and documentation only. Use exact process-local clock fits, shared timestamp corrections and protocol request lifetimes. Apply the frozen decision rules separately to measured runs and preflights.

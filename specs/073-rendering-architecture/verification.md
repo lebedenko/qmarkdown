@@ -1,5 +1,127 @@
 # Actual verification
 
+## M5.26 Independent presentation timing feasibility — 2026-12-22
+
+**Request a bounded read-only capability preflight.** The [offline
+investigation](m5.26.md) is inconclusive about native accuracy. No integrity
+defect emerged. Neither independence nor retained extra precision has
+been demonstrated. C remains the reference and M5.1 remains failed.
+No live queries, native execution, builds or qualification changes occurred.
+
+### Local provenance audit
+
+Installed package identities from pacman describe the inspection host.
+They do not prove historical runtime selection.
+
+- **Demonstrated.** The M5.12 configuration identifies the NVIDIA RTX
+  4080 Laptop Vulkan renderer and eDP-1. The output proxy is connection
+  local. Neither establishes the display controller. The Qt 6.12.0 viewer
+  checks monotonic time. [Observer callbacks](desktop/observer.h) retain
+  integer seconds plus ns, both sequence words and sync_output. Wayland
+  1.26.0-1 and wayland-protocols 1.50-1 stable presentation-time XML
+  permit flip-based approximations. As [M5.25](#m525-native-presentation-timing-and-measurement-precision--2026-12-22)
+  found, the first demonstrated grid in actual traced evidence is already
+  in presented on the wire. All measured motion stamps lie on 1 µs ticks.
+  Neither the conversion site nor the pre-conversion values are observed.
+- **Demonstrated interfaces, plausible propagation.** Hyprland 0.57.2-5
+  src/protocols/PresentationTime.hpp accepts monitor, timespec, refresh,
+  64-bit sequence, flags and commit ID at onPresented. sendQueued takes
+  timing and sequence. Aquamarine 0.16.0-2 output/Output.hpp SPresentEvent
+  carries a timespec pointer, unsigned sequence, refresh, flags and commit
+  ID. backend/DRM.hpp handlePageFlip accepts flip ID, unsigned sequence,
+  seconds, **microseconds** and CRTC ID. Expansion by 1,000 would preserve
+  the observed grid. Local declarations leave actual forwarding, fallback,
+  sequence extension and commit selection unresolved.
+- **Demonstrated representation boundary.** libdrm 2.4.134-1 drm.h and
+  xf86drm.h expose monotonic flip seconds/tv_usec, 32-bit sequence and
+  CRTC ID via page_flip_handler2. This ABI cannot transmit sub-µs detail.
+  GET_SEQUENCE returns 64-bit sequence and signed sequence_ns for first
+  pixel out. Queued sequence events have time_ns. Linux and headers
+  7.3.9.arch1-1 include/drm/drm_vblank.h pairs count with ktime_t time
+  and provides both event payloads in drm_pending_vblank_event.
+  drm_crtc.h targets first active scanline with a driver error estimate.
+  **Plausible** shared vblank measurement, with precision loss at flip
+  encoding if finer time exists. The local header tree lacks drm_vblank.c.
+  Common sampling, conversion rule, clock accuracy and extra bits in use
+  remain **unresolved**.
+- **Demonstrated conditional driver code.** In /usr/src/nvidia-620.85.02
+  (nvidia-utils 620.85.02-1), src/nvidia-modeset/src/nvkms-rm.c
+  GetVblankTimestamp reads GPU raster-generator semaphore ns, subtracts
+  gpuCpuTimeDiff and adds triggerToActiveOffsetNs. nvkms-evo.c refreshes
+  the sampled offset. Missing state can yield zero. Under kernel-open/
+  nvidia-drm, nvidia-drm-crtc.c caches the callback value and returns
+  ns_to_ktime or declines for core fallback. nvidia-drm-modeset.c can
+  emit boot milliseconds before the first enabled interrupt, otherwise
+  delegates to drm_crtc_send_vblank_event. The vblank parameter defaults
+  false in nvidia-drm-os-interface.c. Active settings, controller,
+  calibration error and historical branch are **unresolved**. The startup
+  fallback alone would not explain the finer observed grid.
+
+### Candidate feasibility
+
+Levels follow the approved definitions. All currently available software
+evidence is diagnostic (4). Higher levels below are conditional. No measured
+end-to-end accuracy bound exists for any candidate.
+
+| Observation and potential level | Time and relationship | Identity, access and cost | Failure and inference limit |
+|---|---|---|---|
+| CRTC sequence, possible 3 | First pixel estimate, ns field, verify monotonic epoch and shared origin | User primary node read access, connector to CRTC, counter anchors to feedback, repeated ioctl wakeups | Poll gaps, synthetic vblank or coarse source. Matched finer residues could locate quantization, cannot independently prove scanout |
+| Page flip, 4 | Monotonic µs, plausible direct ancestor | Compositor DRM client owns events. Would need authorized in-process logging of CRTC, sequence and commit IDs, buffered callback overhead | Separate reader cannot assume access to another client's events. Wrap and fallback confound comparisons. Tests conversion only |
+| Vulkan, 4 pending provenance | vulkan_core.h 1:1.4.370.0-1 declares GOOGLE_display_timing actual times and EXT_present_timing first pixel out/visible stages. KHR_calibrated_timestamps relates device ticks and host domains with maximum deviation | Require device, surface and stage support, present IDs linked to commits, output and refresh anchors, domain conversion and calibration calls. Query after measurement where possible | ns fields or device tick period give no panel accuracy. WSI may reuse feedback, omit records or add polling cost. Calibration alone has no display event |
+| Kernel display events, 4 | Trace clock arrival and possible driver vblank payload, nominal ns, possibly same count/time | Would require trace access, verified clock, CRTC and atomic commit linkage back to application, per-event buffer writes | Interrupt delay, drops and perturbation. Scheduling diagnostics only unless a distinct bounded scanout latch establishes level 2 |
+| Optical, possible 1 | Sensor clock, separately measured photons. Require ≤25 ns sampling interval and calibrated total ≤148 ns for both classes | Physical access, fast photodiode, common reference pulses before/after, coded frame marker and refresh reference at known panel row. External recording plus marker rendering cost | Bound detector bandwidth, threshold jitter, row scan delay, panel response and drift. PWM, repeated content or missing codes can defeat identity. Visibility at the sensor alone cannot date controller scanout |
+
+### Historical replay and sensitivity
+
+Verified M5.25 SHA-256
+`0dfe38556a8ee1803ca90290152f6c42c97da2ea141405c261f1204caef146d2`,
+50 processes, six separate preflights and 56,839 intervals including
+53,775 uninterrupted. Joint extrema reproduce the 41 dependent, three
+robust pass and two robust fail verdicts. Mixed C processes 01, 03, 19
+and 45 fail throughout and stay separate.
+
+| Symmetric radius in ns | Uninterrupted pass / fail / unresolved | Ambiguous twoPass / twoMiss | Mixed ambiguous twoPass / twoMiss |
+|---|---|---|---|
+| 0, 25, 50, 100, 125, 149 | 18 / 28 / 0 | 0 / 0 | 0 / 0 |
+| 150, 200, 250, 350 | 3 / 28 / 15 | 487 / 0 | 599 / 0 |
+| 351, 500 | 3 / 2 / 41 | 487 / 431 | 599 / 514 |
+
+Other categories have zero ambiguity. At 149 ns the −298 ns gap can
+reach equality, which passes. Retain the conservative 148 ns target.
+At 351 ns a +702 ns miss can pass. From ±500 ns the minimum reductions
+are 351 and 150 ns respectively. IDs follow M5.25.
+
+| First change | Process IDs |
+|---|---|
+| Pass to fail at 150 | 02 06 13 14 15 16 17 18 20 21 23 28 32 38 44 |
+| Fail to pass at 351 | 05 07 08 09 11 22 24 25 26 27 29 30 31 33 34 35 37 39 41 42 43 46 47 48 49 50 |
+| None through 500 | Pass 04 12 40, fail 10 36 and the four mixed IDs |
+
+Counts needing ≤149 / ≤350 ns respectively are reader-01 2/4,
+publication-01 10/8, publication-02 3/14, C 8/14, D 7/12,
+first 7/14 and second 8/12. Summary groups also retain every launch index.
+A common offset cancels. Scaling gaps by ±1 or ±12 ppm leaves all 661
+uninterrupted misses unchanged. At 2T, 12 ppm costs about 100 ns per
+gap. Add independent bounded synchronization error to each endpoint
+radius, so 100 ns plus 50 ns already exposes the first class. New central
+timestamps could change either verdict direction.
+
+Synthetic checks recovered tagged and untagged matches through wrap,
+two intervening refreshes, delayed reversed delivery, truncation,
+rounding and truncation followed by a 501 ns shift and rounding. The
+independent case used +1 ppm, 7,324 ns true offset versus 7,321 estimated
+and ±3 ns jitter. All recovered times covered truth. Missing frame 13
+remained unmatched and a repeated sequence was rejected.
+
+Two fresh runs (final-one and final-two under ignored build/m526)
+matched byte for byte across 53 files each. Summary SHA-256 was
+`2e789f5480e4b64cb4ecde315206aae98aa9b9ffc2566abe55bfce0e14dc9cc3`.
+Each occupies 316 KiB. Including preliminary one and two, 1.3 MiB
+is retained alongside 23 MiB of unchanged M5.25 outputs. Nine focused
+tests, 222 qualification tests and five desktop tests passed. Ruff
+lint and format passed across 79 files. Documentation, storage,
+whitespace and `task check` (99 tests) passed.
+
 ## M5.25 Native presentation timing and measurement precision — 2026-12-22
 
 **Design a native presentation precision and independent timing pilot.**

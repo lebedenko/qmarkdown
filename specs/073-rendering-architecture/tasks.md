@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.26 Independent presentation timing feasibility — 2026-12-22
+
+The owner approved [M5.26](m5.26.md) for offline inspection, private Python analysis, replay, tests and documentation only. Audit local provenance, reproduce all processes and preflights, test sensitivity and synthetic pairing, compare two outputs and record checks and one recommendation. Leave uncommitted.
+
 ## M5.25 Native presentation timing and measurement precision — 2026-12-22
 
 The owner approved [M5.25](m5.25.md) for private offline replay, analysis, tests and documentation only. Reproduce M5.13 and M5.24, reconcile six preflights, test clock fits, witnesses and decision boundaries, compare two replays and record one recommendation. Leave changes uncommitted.
