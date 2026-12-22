@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
+
+The owner approved [M5.22](m5.22.md) for private tooling, tests, historical analysis, documentation and one isolated 32-process capture with read-only parent snapshots. Verify historical replay and synthetic cases, validate every launch, compare two replays and document exceptions and one recommendation.
+
 ## M5.21 extra-render onset and recovery — 2026-12-22
 
 The owner approved [M5.21](m5.21.md) for private offline analysis, tests and documentation only. Test transitions, ordering, publication, timing and integrity. Validate all cohorts, reproduce historical totals, account for every intervening render and compare two outputs byte for byte. Record local checks and one recommendation in [verification](verification.md).

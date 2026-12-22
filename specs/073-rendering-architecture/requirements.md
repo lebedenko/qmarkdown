@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
+
+The owner approved [M5.22](m5.22.md) for private tooling, tests, historical analysis, documentation and one isolated 32-process capture with read-only parent snapshots. Test independent recurrence of a pre-delivery presentation difference while retaining C and failed M5.1.
+
 ## M5.21 extra-render onset and recovery — 2026-12-22
 
 The owner approved [M5.21](m5.21.md) for private offline analysis, tests and documentation only. Determine when extra renders begin, persist and recover in 130 retained processes. Separate native and isolated evidence, report counterexamples and keep C and failed M5.1.

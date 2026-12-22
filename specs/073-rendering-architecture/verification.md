@@ -1,5 +1,137 @@
 # Actual verification
 
+## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
+
+**Recurrence passed. Keep C as reference and M5.1 failed.** The
+[frozen experiment](m5.22.md) completed 32 fresh launches, 16 pairs,
+64 parent snapshots and a 120.000171829 s idle. No retries or replacements.
+Preflight replayed 130 historical processes, including exact M5.18,
+M5.20 and M5.21 results, and validated the separate M5.19 stopped prefix.
+Historical B matched 239/254 measured onsets with 16 positive medians
+(13217 to 181831 ns). All results below use only the fresh cohort unless
+explicitly identified as historical.
+
+### Observer checks
+
+Neither paired metric met M5.20 materiality. B minus A frames fell
+1.711% (sessions −0.362%, −1.711%) and extras rose 2.535 per 100 gaps
+(+2.043, +2.535). Each direction held in 10/16 pairs. Omission medians
+ranged from −1.770 to −1.653% and +2.375 to +2.695. Pair 2 gained
+13.21% frames and lost 16.60 extras per 100 gaps. Pair 3 lost 10.83%
+and gained 21.88. GPU incidence was 4 A and 5 B (discordant pairs 2, 3,
+15), quarter incidence 2 A and 3 B (2, 3, 10, 14, 15). Neither difference
+reached three. This leaves possible smaller observer effects.
+
+### Measured presentation before second delivery
+
+All eight B processes per session qualified and all 16 medians were
+positive. 354/419 onsets matched 221 distinct stable controls. The
+combined median was 178004 ns, with 148255 and 197596 ns by session,
+169742 and 178004 ns by AB and BA order. Every omission left 178004
+or 180783 ns. Symmetric clipping changed no primary pair.
+
+Rows give global launch, order, matched/total, distinct controls,
+nonpositive pairs, nearest-rank paired differences in ns, symmetric
+median and M5.21 unmatched full-call difference of medians.
+
+| Launch | Order | Coverage | Controls | ≤0 | Median | p95 | p99 | Max | Symmetric | Unmatched |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | AB | 30/30 | 20 | 0 | 136029 | 435293 | 666406 | 666406 | 136029 | 147039 |
+| 3 | BA | 21/27 | 15 | 0 | 178004 | 395344 | 399589 | 399589 | 178004 | 192300 |
+| 5 | BA | 17/20 | 9 | 2 | 133144 | 331077 | 331077 | 331077 | 133144 | 158047 |
+| 8 | AB | 20/27 | 12 | 0 | 169742 | 714458 | 1505957 | 1505957 | 169742 | 186328 |
+| 9 | BA | 28/28 | 16 | 1 | 180783 | 494734 | 1200532 | 1200532 | 180783 | 214768 |
+| 12 | AB | 26/26 | 18 | 1 | 148255 | 382647 | 441515 | 441515 | 148255 | 167074 |
+| 14 | AB | 12/25 | 5 | 1 | 104138 | 389376 | 389376 | 389376 | 104138 | 165534 |
+| 15 | BA | 24/30 | 16 | 2 | 149621 | 463333 | 834668 | 834668 | 149621 | 171982 |
+| 17 | BA | 23/24 | 12 | 2 | 188730 | 471673 | 5183014 | 5183014 | 188730 | 167486 |
+| 20 | AB | 16/21 | 10 | 4 | 183373 | 509918 | 509918 | 509918 | 183373 | 168782 |
+| 22 | AB | 23/25 | 17 | 0 | 197596 | 854388 | 1360015 | 1360015 | 197596 | 231746 |
+| 23 | BA | 25/28 | 15 | 0 | 139064 | 376875 | 388397 | 388397 | 139064 | 136377 |
+| 26 | AB | 24/29 | 14 | 0 | 197626 | 638722 | 694350 | 694350 | 197626 | 200033 |
+| 27 | BA | 23/31 | 12 | 2 | 235693 | 406245 | 425446 | 425446 | 235693 | 247194 |
+| 29 | BA | 19/22 | 17 | 2 | 256936 | 429851 | 429851 | 429851 | 256936 | 253586 |
+| 32 | AB | 23/26 | 13 | 1 | 219880 | 497609 | 1487353 | 1487353 | 219880 | 207520 |
+
+Of the 354 linked onset calls, 283 returned before second delivery
+and 71 were still active. No ties. All 18 negative differences came
+from completed calls. Launch 29 gap 38 versus gap 35 gave −157812 ns.
+The pooled distribution describes timing only. Reused controls and
+repeated gaps do not supply independent votes.
+
+| Pooled duration in ns | Median | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: |
+| Full onset | 5050484 | 5308918 | 6261888 | 9928073 |
+| Clipped onset | 5048616 | 5293065 | 6261888 | 9928073 |
+| Stable | 4862819 | 4976464 | 5004679 | 5016538 |
+| Paired difference | 183370 | 448172 | 1360015 | 5183014 |
+
+### Sensitivity and alternatives
+
+Each row summarizes process medians in ns. Only the primary row imposes
+the five-match and three-control minimum. Numeric suffixes give lead
+tolerance in ns. Local uses at most ten gaps. Lead minimizes lead
+difference first. First, quarter and final100 select case times.
+
+| Comparison | Matches | Controls | Positive | Session 1 | Session 2 | Median | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| measurement/continuation/10000 | 438 | 220 | 16/16 | 190754 | 227828 | 192679 | 486885 | 486885 | 486885 |
+| measurement/onset/10000 | 354 | 221 | 16/16 | 148255 | 197596 | 178004 | 256936 | 256936 | 256936 |
+| measurement/onset/25000 | 410 | 255 | 16/16 | 144829 | 197596 | 170844 | 254252 | 254252 | 254252 |
+| measurement/onset/50000 | 418 | 258 | 16/16 | 146548 | 173497 | 168428 | 256936 | 256936 | 256936 |
+| measurement/onset/final100 | 30 | 26 | 11/11 | 200727 | 146577 | 197596 | 334241 | 334241 | 334241 |
+| measurement/onset/first | 191 | 133 | 16/16 | 165473 | 184099 | 178004 | 256936 | 256936 | 256936 |
+| measurement/onset/lead | 354 | 208 | 16/16 | 147542 | 184099 | 175811 | 254204 | 254204 | 254204 |
+| measurement/onset/local | 196 | 154 | 16/16 | 144829 | 162747 | 158591 | 305867 | 305867 | 305867 |
+| measurement/onset/quarter | 74 | 58 | 15/15 | 134066 | 146577 | 145756 | 299503 | 299503 | 299503 |
+| warmup/continuation/10000 | 42 | 33 | 14/14 | 114025 | 109726 | 114025 | 333286 | 333286 | 333286 |
+| warmup/onset/10000 | 60 | 47 | 14/15 | 158762 | 215958 | 161870 | 289086 | 289086 | 289086 |
+
+Continuation exceeded recovery in process medians but 11 of 438 matched
+pairs went against the direction (498 candidates). Warmup matched 60/99
+onsets with a contrary median at launch 23. Two tail onsets and three
+tail continuations had no matches. The association persists near onset
+and during continuation without identifying the trigger for recovery.
+
+The unmatched measured presentation difference was positive in all
+16 processes (median 171982 ns). Pre-submission pending rises were
+more frequent at onset in 14, with exceptions at launches 8 and 20.
+After matching, median process differences in publication lead and
+rise relative to presentation entry were +396 and −1553 ns. Prior and
+following armed presentation differences were +7436 and −28747 ns,
+positive in only nine and six processes. Corresponding current submit,
+acquire, fence wait, command completion, GPU execution and nominal
+outside-call work changed by +21, +3, −5, +5, −32 and +529 ns.
+Both calibration extremes retained +178539 ns median residual presentation
+difference (all positive, process uncertainty 11811–13479 ns across arms).
+M5.18 baseline pricing gave median final-quarter B count and duration
+contributions of −175196 and −8980 ns per gap, rounded individually.
+
+### Applicability and decision
+
+The four historical mixed C processes (reader 0 and 2, publication 01 C4
+and 02 C7) persisted through the end without recovery. Uninterrupted
+reader C missed 129 two-period deadlines, publication C 125 and 149,
+and D 96 and 162. No native Vulkan timing is available. Isolated host
+durations cannot establish driver causality or explain native misses.
+
+**Recommendation.** Design a narrowly controlled render-loop scheduling
+experiment that varies presentation timing while holding publication
+policy fixed. The pre-delivery difference survived matching and both
+session checks. The counterexamples rule out treating a longer call
+as necessary for every onset.
+
+### Local verification
+
+Two independent replays matched byte for byte across 32 compressed
+timelines and summary.json (SHA-256
+`f40f21e49063821aabadf5fa8cf52f0d4fc6173c031707355654f2cd142d3776`).
+Ignored build/m522 retains 71 MiB including 24 MiB of isolated evidence.
+After pinning the fresh manifest, two temporary replays reproduced all
+output hashes. Passed 16 focused tests, 185 qualification tests, five
+desktop tests, Ruff lint and format across both directories, documentation,
+storage, whitespace and `task check` (99 tests).
+
 ## M5.21 extra-render onset and recovery — 2026-12-22
 
 **Keep C as reference. M5.1 remains failed.** All 130 unique processes

@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.22 Vulkan presentation timing and extra-render recurrence — 2026-12-22
+
+The owner approved [M5.22](m5.22.md) for private tooling, tests, historical analysis, documentation and one isolated 32-process capture with read-only parent snapshots. Reuse M5.20 supervision and M5.21 reconstruction. Freeze matching, observer checks and process-level decision rules before capture.
+
 ## M5.21 extra-render onset and recovery — 2026-12-22
 
 The owner approved [M5.21](m5.21.md) for private offline analysis, tests and documentation only. Replay pinned cohorts, share indexed transition windows and compare matched process summaries by session, phase, observer and eligibility. Separate pre-delivery evidence from outcomes and preserve signed calibrated timings.
