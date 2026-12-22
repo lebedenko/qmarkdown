@@ -1,5 +1,100 @@
 # Actual verification
 
+## M5.18 GPU end to frame swap — 2026-12-22
+
+**Retain C. M5.1 remains failed.** [M5.18](m5.18.md) locates most
+additional swap time after the GPU ending marker. Additional unarmed
+renders amplify the cadence loss. Prepare a separately approved isolated
+Vulkan experiment timing submission, presentation, acquisition and
+synchronization, retaining armed and unarmed labels. The unresolved
+interval alone cannot identify a call, establish causation or support
+native compositor or physical display conclusions.
+
+### Process comparisons
+
+Replayed pinned history through M5.17 and verified retained checksums.
+Counts below cover measured renders and later-tick gaps. Changes are
+medians of process mean changes in µs from first half to last 100 ms.
+Residual columns use armed renders, grouped by sustained GPU detection.
+
+| Source | Processes | Renders | Gaps | GPU / quarter flags | Residual with GPU flag | Residual without |
+| --- | --- | --- | --- | --- | --- | --- |
+| M5.15 | 8 | 1365 | 956 | 1 / 1 | +424 | +5 |
+| M5.16 | 8 | 1361 | 913 | 1 / 1 | +394 | −36 |
+| M5.17 A | 16 | 2745 | 1830 | 3 / 3 | +472 | −21 |
+| M5.17 B | 16 | 2740 | 1877 | 4 / 2 | +350 | +11 |
+| Combined | 48 | 8211 | 5576 | 9 / 7 | +424 | −1 |
+
+All 5576 armed and 2635 unarmed render identities and 5576 gaps
+reconciled exactly. No negative lead or residual occurred. Armed
+residual changes ranged from +264 to +634 µs versus −242 to +96 µs
+in the other 39. The table gives signed mean changes in µs for the
+nine GPU cases. Swap and its three components use all renders.
+Spacing sums the preceding armed swap, extra render count effect,
+intervening duration effect and remaining time. Rounding is independent.
+
+| Position | Swap | Lead | Execution | Residual | Spacing | Previous | Count | Duration | Remaining |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 15/31 | 446 | 7 | 21 | 418 | 3035 | 470 | 2646 | 400 | −481 |
+| 16/31 | 391 | 6 | 21 | 363 | 2917 | 394 | 2775 | 323 | −575 |
+| 17A/6 | 426 | 6 | 21 | 399 | 3777 | 454 | 2994 | 410 | −81 |
+| 17A/7 | 481 | 6 | 21 | 455 | 3211 | 497 | 2851 | 416 | −553 |
+| 17A/24 | 650 | 9 | 21 | 620 | 3613 | 645 | 2930 | 593 | −555 |
+| 17B/5 | 454 | 6 | 20 | 427 | 3847 | 500 | 3188 | 381 | −221 |
+| 17B/8 | 410 | 4 | 21 | 385 | 2748 | 429 | 2968 | 360 | −1009 |
+| 17B/22 | 381 | 6 | 18 | 357 | 2560 | 282 | 2470 | 355 | −546 |
+| 17B/23 | 303 | 6 | 21 | 276 | 2793 | 311 | 2540 | 312 | −370 |
+
+Extras increased by about 50–63 per 100 gaps. At baseline cost this
+accounts for 79–108% of the net spacing increase, with shorter remaining
+time offsetting some growth. Both swap duration and render count matter.
+The seven quarter cases show 80–104% from count.
+
+Residual shares of increased mean swap time were 91.2–95.5% overall,
+91.0–95.6% armed and 92.1–95.4% unarmed. For quarter slowdowns the
+corresponding final-quarter shares were 92.2–95.0%, 92.4–95.4% and
+92.8–94.7%. All three series passed in 9/9 and 7/7 at both uncertainty
+extremes (process error 11.060–13.352 µs, applied twice). Lowest
+conservative shares across series were 81.8% and 83.3%. Every omission
+left 8/8 or 6/6 supporting processes. The groups overlap.
+
+### Onsets and contrary evidence
+
+Times in ms from measurement start. Swap and residual detected identical
+submissions. The final columns give all-render mean residual changes
+in µs between complete adjacent 100 ms windows centered as a pair on
+each indicated onset.
+
+| Position | GPU start | Swap and residual | Spacing | At GPU | At swap | At spacing |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15/31 | 743.37 | 729.72 | 736.20 | 371 | 349 | 368 |
+| 16/31 | 664.82 | 647.59 | 647.59 | 335 | 292 | 292 |
+| 17A/6 | 812.37 | 795.57 | 501.90 | 430 | 362 | −13 |
+| 17A/7 | 691.01 | 660.94 | 552.22 | 427 | 313 | −18 |
+| 17A/24 | 712.20 | 683.22 | 505.41 | 369 | 332 | 54 |
+| 17B/5 | 899.07 | 843.91 | 529.90 | 339 | 255 | −28 |
+| 17B/8 | 661.39 | 644.00 | 627.13 | 404 | 341 | 290 |
+| 17B/22 | 914.48 | 881.10 | 650.86 | incomplete | 286 | 39 |
+| 17B/23 | 778.18 | 761.99 | 706.90 | 386 | 386 | 300 |
+
+B5 and B22 lacked quarter flags. B22 lacked full post-onset coverage
+for both GPU timestamps. Its telemetry transition overlapped the GPU
+onset and followed the residual onset. Both sampled quarter cases had
+P5 brackets after both onsets. Group starts preceded GPU detection by
+14–55 ms and cannot establish temporal cause. Spacing also triggered
+in 28/39 processes without GPU, swap or residual flags (6/7, 4/7,
+10/13 and 8/12 respectively). Spacing alone remains nonspecific.
+
+### Offline verification
+
+Two replays were byte-identical. Detailed events, distributions, signed
+changes, telemetry brackets and omission counts remain under ignored
+`build/m518/` (6.7 MiB). Analysis SHA-256
+`7943bbb8c24446cc37c957be266f5e57724d178d36e5b9fc2d086908041fe49e`.
+Passed 159 qualification and five desktop tests, Ruff lint and format
+checks, documentation, storage, whitespace and `task check`. No new
+launches, polling, builds or native runs.
+
 ## M5.17 GPU state and late slowdowns — 2026-12-22
 
 **Retain C. M5.1 remains failed.** [M5.17](m5.17.md) is inconclusive.

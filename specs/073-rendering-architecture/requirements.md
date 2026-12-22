@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.18 GPU end to frame swap — 2026-12-22
+
+The owner approved [M5.18](m5.18.md) for private diagnostics and offline analysis only. Locate the increased swap latency and account for cadence loss in all 48 calibrated F processes. Preserve C, failed M5.1 and all existing detectors and qualification criteria.
+
 ## M5.17 GPU state and late slowdowns — 2026-12-22
 
 The owner approved [M5.17](m5.17.md) for private diagnostics, read-only sampling and 32 isolated launches. Correlate clock and state observations with late slowdowns and test sampling interference. Keep C as the reference and M5.1 failed. Require three covered B slowdowns for recurrence and assess sampling effects first.

@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.18 GPU end to frame swap — 2026-12-22
+
+The owner approved [M5.18](m5.18.md) for private diagnostics and offline analysis only. Reconcile signed calibrated render intervals and later-tick spacing in integer nanoseconds. Compare process means and nearest ranks by experiment and sampling condition. Test residual dominance under calibration error and every single omission.
+
 ## M5.17 GPU state and late slowdowns — 2026-12-22
 
 The owner approved [M5.17](m5.17.md) for private diagnostics, read-only sampling and 32 isolated launches. Use supervised external NVML sampling, calibrated event timelines and balanced F-only pairs. Reuse the M5.15 viewer and M5.11 module. Keep full GPU timestamps in both conditions. Attribute gaps to their later tick and retain transition intervals on CLOCK_MONOTONIC.

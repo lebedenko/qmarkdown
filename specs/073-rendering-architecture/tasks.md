@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.18 GPU end to frame swap — 2026-12-22
+
+The owner approved [M5.18](m5.18.md) for private diagnostics and offline analysis only. Validate retained inputs, test timing identities, boundaries, onsets and sensitivity, reproduce nine GPU increases and seven quarter slowdowns, replay twice and record local checks and one recommendation in [verification](verification.md).
+
 ## M5.17 GPU state and late slowdowns — 2026-12-22
 
 The owner approved [M5.17](m5.17.md) for private diagnostics, read-only sampling and 32 isolated launches. Verify 64 historical processes, test the observer and detectors, capture once, replay twice and record the decision. Require all nine historical quarter flags and both F onsets before launch. Test failure handling, phase attribution and paired effects. Preserve all evidence locally and report [verification](verification.md).
