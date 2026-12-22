@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.24 Native presentation deadlines — 2026-12-22
+
+The owner approved the M5.23 checkpoint and [M5.24](m5.24.md) for private offline analysis, tests and documentation only. Reproduce the pinned M5.13 report, reconstruct landmark history and compare matched process medians under the approved coverage, direction and sensitivity rules.
+
 ## M5.23 Controlled scheduling — 2026-12-22
 
 The owner approved [M5.23](m5.23.md) for private instrumentation, analysis, tests, documentation, historical replay and one isolated 32-process experiment with read-only parent snapshots. Use the pinned M5.22 workload with a private layer in both arms. Freeze assignment, temporal accounting and process-level comparisons before capture.

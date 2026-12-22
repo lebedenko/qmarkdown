@@ -1,5 +1,114 @@
 # Actual verification
 
+## M5.24 Native presentation deadlines — 2026-12-22
+
+**Investigate native presentation timing and measurement precision together.**
+The [approved analysis](m5.24.md) found material deadline sensitivity and
+no reproducible pre-swap distinction for refresh loss. Keep C as reference.
+M5.1 remains failed. Timing precision cannot explain lost refreshes.
+
+Checkpoint `44ca03ae833e2f1d6d433312c5c18439b1091f81` preceded all edits
+with a clean tree. Offline replay reproduced M5.13 SHA-256
+`814b715234a4c51d6fb740e67badb4548ad20f3aec7807d2ec5497c6f0006c1b`,
+all 50 pacing verdicts and 56,839 intervals. The 46 uninterrupted processes
+provided 53,775 intervals, 1,356 skips and 1,383 lost refreshes. The first
+increase of at least half a period occurred after swap in 1,316 skips.
+
+### Deadline sensitivity
+
+The raw grid was 1,000 ns throughout. With T = 4,166,649 ns, 8,333,000
+passes and 8,334,000 fails. Pooled signed excess over 2T in ns follows.
+
+| Class | Count | Median | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One | 52419 | -4166298 | -4165298 | -4164298 | -4158298 |
+| Two pass | 695 | -298 | -298 | -298 | -298 |
+| Two fail | 634 | 702 | 1702 | 2702 | 2702 |
+| Three plus | 27 | 4167702 | 4168702 | 4168702 | 4168702 |
+
+431/634 two-refresh failures (68.0%) were within 1,000 ns. Adding 1,000 ns
+flipped 26/46 processes (56.5%). Reader C stage 9 and second publication C
+stage 2 still failed. Group columns show passes in reader C, publication-01
+C/D and publication-02 C/D order. Zero is the unchanged official boundary.
+
+| Offset ns | Intervals changed | Verdicts changed | Passes | R C | P1 C | P1 D | P2 C | P2 D |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| -2000 | 673 | 17 | 1 | 0 | 0 | 0 | 1 | 0 |
+| -1000 | 487 | 15 | 3 | 1 | 0 | 1 | 1 | 0 |
+| -500 | 487 | 15 | 3 | 1 | 0 | 1 | 1 | 0 |
+| 0 | 0 | 0 | 18 | 3 | 4 | 7 | 3 | 1 |
+| 500 | 0 | 0 | 18 | 3 | 4 | 7 | 3 | 1 |
+| 1000 | 431 | 26 | 44 | 7 | 9 | 10 | 8 | 10 |
+| 2000 | 619 | 27 | 45 | 8 | 9 | 10 | 8 | 10 |
+
+### Matched results
+
+Loss matched 1,349/1,356 cases to 1,323 distinct controls. All 46 processes
+contributed. Boundary matched 330/634 to 250 distinct controls. Only
+4/5/3/8/8 processes contributed across groups, below required coverage in
+three groups. The local boundary comparison had zero contributors. There
+were 92 unknown advance phases. Values are medians of process medians in
+ns, with positive/negative process counts among contributors.
+
+| Metric | Loss | +/− | Boundary | +/− |
+| --- | ---: | ---: | ---: | ---: |
+| Swap headroom | 11461.25 | 25/21 | 331 | 14/14 |
+| Submission headroom | 8289.5 | 25/21 | -18723.5 | 12/16 |
+| Advance to sync | -33531.5 | 19/27 | -7364 | 12/16 |
+| Sync | 750 | 33/13 | -360 | 12/16 |
+| Rendering | 2793.75 | 33/13 | -3189.75 | 9/19 |
+| Submission spacing | -3074 | 23/23 | 37127 | 16/12 |
+| Submission to swap | 6193.5 | 29/17 | 6098 | 18/10 |
+| Remaining outcome | 4070700 | 46/0 | 2331 | 15/13 |
+
+Loss swap headroom changed sign between 8 and 32 bins (+68,151.25 and
+−23,393.5 ns). The unrestricted-second and local estimates were +15,725.5
+and +8,531.25 ns. First and second launch estimates were +14,043 and
++10,611 ns, while C and D differed in sign (−40,949.5 and +35,967.25 ns).
+No tested pre-swap metric reached either 85% agreement or 100,000 ns.
+The post-swap association cannot distinguish GPU completion, compositor
+latch or display scheduling. None was observed.
+
+### Recurrence and recovery
+
+There were 666 isolated and 690 clustered skips. Subsequent skip counts
+at lags 1–12 were 1, 1, 30, 137, 23, 1, 18, 99, 107, 14, 8 and 32.
+Lag four (137/1,349) exceeded every other rate in only 16 processes.
+Per-second skips were 27/10,968, 292/10,741, 332/10,700, 356/10,677 and
+349/10,689. The last four seconds together contained 1,329/42,807.
+
+At offsets −1, 0, +1 and +2, medians across process nearest-rank medians
+for swap headroom were 3.191, 3.105, −0.838 and 3.110 ms. Submission
+spacing was 4.169, 4.247, 8.149 and 4.321 ms while presentation gaps were
+4.167, 8.333, 4.167 and 4.167 ms. Presentation spacing typically recovered
+as submissions slowed. These overlapping observations cannot establish cause.
+
+### Process outcomes
+
+IDs match compressed timelines. Within each group, entries follow stage
+0–9. Each entry gives ID, misses and official pacing result (P/F).
+Mixed trajectories carry an asterisk and are excluded from group totals.
+
+- reader-01/C `01/277F* 02/2P 03/94F* 04/5P 05/26F 06/10P 07/25F 08/15F 09/24F 10/22F`
+- publication-01/C `11/19F 14/10P 15/11P 18/6P 19/144F* 22/22F 23/8P 26/13F 27/12F 30/24F`
+- publication-01/D `12/6P 13/5P 16/7P 17/9P 20/10P 21/10P 24/12F 25/15F 28/8P 29/14F`
+- publication-02/C `32/11P 33/20F 36/29F 37/20F 40/5P 41/18F 44/11P 45/266F* 48/22F 49/13F`
+- publication-02/D `31/20F 34/27F 35/20F 38/7P 39/12F 42/21F 43/15F 46/15F 47/13F 50/12F`
+
+Mixed IDs 01, 03, 19 and 45 had their first substantial increase at
+submission in 591/591, 208/213, 274/282 and 596/598 skips respectively.
+This different timing pattern would distort the uninterrupted comparison.
+
+### Local verification
+
+Both independent runs (`replay`, `repeat`) matched byte for byte across all
+51 files. Summary SHA-256 was
+`eb0b3d1b3451c43b373c42aab2c18fb65ea0ed6075c8b07dd28e355f2e3f8afb`.
+Ignored M5.24 outputs occupy 71 MiB, native session directories 68/88/90 MiB
+and untouched M5.23 evidence 116 MiB. Nine focused tests, 202 qualification
+tests, five desktop tests and Ruff lint and format across both suites passed.
+Documentation, storage, whitespace and `task check` passed.
+
 ## M5.23 Controlled scheduling — 2026-12-22
 
 **Interrupted and inconclusive. Keep C as reference and M5.1 failed.**

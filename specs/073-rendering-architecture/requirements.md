@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.24 Native presentation deadlines — 2026-12-22
+
+The owner approved the M5.23 checkpoint and [M5.24](m5.24.md) for private offline analysis, tests and documentation only. Separate refresh loss from deadline sensitivity using all 50 retained native processes. Keep C as reference and M5.1 failed.
+
 ## M5.23 Controlled scheduling — 2026-12-22
 
 The owner approved [M5.23](m5.23.md) for private instrumentation, analysis, tests, documentation, historical replay and one isolated 32-process experiment with read-only parent snapshots. Test whether an artificial 180000 ns post-presentation delay changes immediate onset under isolated conditions. Keep C as reference and M5.1 failed.

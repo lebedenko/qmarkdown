@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.24 Native presentation deadlines — 2026-12-22
+
+The owner approved the M5.23 checkpoint and [M5.24](m5.24.md) for private offline analysis, tests and documentation only. Verify the checkpoint, test reconstruction and decision boundaries, compare two independent offline outputs and document coverage, exceptions and one recommendation. Leave this milestone uncommitted.
+
 ## M5.23 Controlled scheduling — 2026-12-22
 
 The owner approved [M5.23](m5.23.md) for private instrumentation, analysis, tests, documentation, historical replay and one isolated 32-process experiment with read-only parent snapshots. Build the layer and mock only. Verify history and synthetic cases, validate every process, compare two offline outputs byte for byte and record exceptions and one recommendation.
