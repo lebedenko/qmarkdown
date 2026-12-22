@@ -1,5 +1,194 @@
 # Actual verification
 
+## M5.25 Native presentation timing and measurement precision — 2026-12-22
+
+**Design a native presentation precision and independent timing pilot.**
+The [approved offline analysis](m5.25.md) found that 41/46 uninterrupted
+processes could change verdict under either hypothetical microsecond model.
+All five groups contributed. Keep C as reference. M5.1 remains failed.
+The uncertainty changes deadline interpretation while preserving every
+sequence skip.
+
+### Evidence and clock audit
+
+The M5.13 and M5.24 summary SHA-256 values reproduced exactly as
+`814b715234a4c51d6fb740e67badb4548ad20f3aec7807d2ec5497c6f0006c1b`
+and `eb0b3d1b3451c43b373c42aab2c18fb65ea0ed6075c8b07dd28e355f2e3f8afb`.
+The 50 measured processes yielded 56,839 intervals. The 46 uninterrupted
+runs accounted for 53,775 intervals, 1,356 skips and 1,383 lost refreshes.
+The other four were mixed C. Traces remained separate. No isolated runs
+entered this analysis.
+
+The viewer checks CLOCK_MONOTONIC and samples its origin with clock_gettime.
+The [observer](desktop/observer.h) combines high and low seconds, adds
+integer ns after scaling seconds, combines both sequence words and retains
+the final synchronized output. The [correlator](qualification/presentation.py)
+translates those ns onto the startup clock. Every measured frame round-tripped
+exactly. All 56,889 motion responses had output proxy 26 within their
+respective connections, period 4,166,649 ns and flags 7 (vsync, hardware
+clock and hardware completion). No missing, discarded, duplicate or reversed
+motion feedback was found. Both timestamp and interval grids were 1,000 ns
+with zero timestamp residue. The grid is visible already in traced Wayland
+presented events. Hardware indications establish neither effective precision
+nor where the grid originated. Untraced runs have no independent wire record.
+
+Every uninterrupted affine and endpoint estimate was longer than recorded T.
+The five group medians and all single omissions retained the positive direction.
+Median absolute affine deviation was **50.699 ns** (range 48.862–52.484,
+about 12.17 ppm at the median), well below 500 ns. Endpoint deviations had
+median 50.750 ns and range 47.414–54.086. Retain recorded T. Median process
+p95 absolute phase error was 57,471 ns recorded, 1,654 ns endpoint and
+1,316 ns affine. The fitted periods are descriptive only.
+
+Of 634 failing two-refresh gaps, 431 had residual +702 ns, 188 had +1,702
+and 15 had +2,702. Of 695 passing gaps, 487 were at −298 ns. The dominant
+failure therefore sits one grid step from the dominant pass, within ordinary
+one-refresh variation (16,372 at −649 and 9,154 at +1,351 ns).
+In matched seconds 18,698/41,316 overlapping sums crossed 2T (45.3%),
+against 634/1,329 actual doubles (47.7%). The median within-process
+difference was +2.30 percentage points, positive in 24/46. Crossing is
+common even without losing a refresh. Overlapping sums share endpoints.
+
+### Joint uncertainty
+
+Exact replay reproduced both compliance fractions and 18 passes, 28 failures
+among uninterrupted processes. All allowed corrections preserve ordering,
+clock bounds, the 1.1T classification and stall gates. Reconstructed minimum
+and maximum witnesses under nearest and truncation both gave 230–1,148
+misses against 661 recorded. Of these, 431 could pass and 487 additional
+passes could fail. Both models have identical correction width, so translating
+every correction by 500 ns preserves all differences. M5.24 offsets +1,000
+and −1,000 ns happened to yield the same totals and changed 26 and 15
+verdicts respectively. Those independent shifts need not be attainable in
+general. Mixed processes had 781 misses, 514 potential recoveries and 599
+potential new misses individually, yet only 418–1,362 jointly. No probability
+or actual correction is inferred.
+
+IDs follow M5.24. Period columns show signed deviations in ns. The last
+column gives the minimum symmetric radius in ns, with zero for an official
+pass and a dash for unreachable through 500 ns. Both microsecond models
+give the reported bounds and verdict. Robust passes were 04, 12 and 40.
+Robust failures were 10 and 36 plus all mixed runs marked M.
+
+| ID | Session/policy | Endpoint | Affine | Misses | Joint range | Verdict | Radius |
+|---|---|---:|---:|---:|---:|---|---:|
+| 01 M | reader-01/C | +52.17 | +52.50 | 277 | 152–479 | fail | — |
+| 02 | reader-01/C | +52.42 | +52.43 | 2 | 1–12 | dependent | 0 |
+| 03 M | reader-01/C | +51.58 | +52.31 | 94 | 57–175 | fail | — |
+| 04 | reader-01/C | +53.25 | +52.48 | 5 | 3–11 | pass | 0 |
+| 05 | reader-01/C | +51.58 | +52.37 | 26 | 8–39 | dependent | 351 |
+| 06 | reader-01/C | +53.25 | +52.32 | 10 | 5–17 | dependent | 0 |
+| 07 | reader-01/C | +54.09 | +52.42 | 25 | 10–41 | dependent | 351 |
+| 08 | reader-01/C | +54.09 | +52.44 | 15 | 5–22 | dependent | 351 |
+| 09 | reader-01/C | +51.58 | +52.44 | 24 | 8–39 | dependent | 351 |
+| 10 | reader-01/C | +53.25 | +52.48 | 22 | 12–41 | fail | — |
+| 11 | publication-01/C | +49.92 | +48.99 | 19 | 3–30 | dependent | 351 |
+| 12 | publication-01/D | +47.41 | +48.87 | 6 | 2–11 | pass | 0 |
+| 13 | publication-01/D | +48.25 | +48.86 | 5 | 1–17 | dependent | 0 |
+| 14 | publication-01/C | +49.92 | +48.95 | 10 | 3–14 | dependent | 0 |
+| 15 | publication-01/C | +49.08 | +49.01 | 11 | 4–20 | dependent | 0 |
+| 16 | publication-01/D | +47.41 | +48.93 | 7 | 1–15 | dependent | 0 |
+| 17 | publication-01/D | +48.25 | +48.88 | 9 | 2–13 | dependent | 0 |
+| 18 | publication-01/C | +48.25 | +49.01 | 6 | 3–20 | dependent | 0 |
+| 19 M | publication-01/C | +49.33 | +49.17 | 144 | 65–229 | fail | — |
+| 20 | publication-01/D | +49.08 | +49.14 | 10 | 6–19 | dependent | 0 |
+| 21 | publication-01/D | +49.08 | +49.20 | 10 | 4–19 | dependent | 0 |
+| 22 | publication-01/C | +49.92 | +49.11 | 22 | 8–34 | dependent | 351 |
+| 23 | publication-01/C | +50.75 | +49.25 | 8 | 2–20 | dependent | 0 |
+| 24 | publication-01/D | +49.92 | +49.19 | 12 | 4–21 | dependent | 351 |
+| 25 | publication-01/D | +50.17 | +49.39 | 15 | 5–25 | dependent | 351 |
+| 26 | publication-01/C | +49.08 | +49.26 | 13 | 7–22 | dependent | 351 |
+| 27 | publication-01/C | +49.08 | +49.39 | 12 | 5–14 | dependent | 351 |
+| 28 | publication-01/D | +49.92 | +49.38 | 8 | 3–21 | dependent | 0 |
+| 29 | publication-01/D | +51.00 | +49.34 | 14 | 5–28 | dependent | 351 |
+| 30 | publication-01/C | +49.92 | +49.22 | 24 | 7–47 | dependent | 351 |
+| 31 | publication-02/D | +50.75 | +50.70 | 20 | 5–28 | dependent | 351 |
+| 32 | publication-02/C | +50.75 | +50.70 | 11 | 3–21 | dependent | 0 |
+| 33 | publication-02/C | +49.08 | +50.61 | 20 | 5–26 | dependent | 351 |
+| 34 | publication-02/D | +49.92 | +50.69 | 27 | 6–45 | dependent | 351 |
+| 35 | publication-02/D | +50.75 | +50.51 | 20 | 7–32 | dependent | 351 |
+| 36 | publication-02/C | +51.58 | +50.89 | 29 | 15–54 | fail | — |
+| 37 | publication-02/C | +51.58 | +50.96 | 20 | 7–27 | dependent | 351 |
+| 38 | publication-02/D | +49.33 | +50.91 | 7 | 2–15 | dependent | 0 |
+| 39 | publication-02/D | +51.58 | +50.82 | 12 | 2–21 | dependent | 351 |
+| 40 | publication-02/C | +50.75 | +50.87 | 5 | 3–8 | pass | 0 |
+| 41 | publication-02/C | +53.25 | +50.79 | 18 | 7–30 | dependent | 351 |
+| 42 | publication-02/D | +51.83 | +51.08 | 21 | 9–32 | dependent | 351 |
+| 43 | publication-02/D | +51.58 | +50.92 | 15 | 5–21 | dependent | 351 |
+| 44 | publication-02/C | +52.42 | +51.09 | 11 | 5–21 | dependent | 0 |
+| 45 M | publication-02/C | +51.33 | +50.84 | 266 | 144–479 | fail | — |
+| 46 | publication-02/D | +51.58 | +51.05 | 15 | 5–23 | dependent | 351 |
+| 47 | publication-02/D | +50.75 | +51.10 | 13 | 2–28 | dependent | 351 |
+| 48 | publication-02/C | +50.75 | +50.93 | 22 | 8–39 | dependent | 351 |
+| 49 | publication-02/C | +51.58 | +51.08 | 13 | 3–21 | dependent | 351 |
+| 50 | publication-02/D | +50.75 | +51.03 | 12 | 4–24 | dependent | 351 |
+
+### Protocol preflights
+
+All 5,896 primary requests including startup reconciled in order. All
+5,894 available same-commit comparisons agreed on time, sequence, output,
+period and flags. Reader every and publication-01 every each lacked the last
+secondary response at shutdown. The primary request, target and commit
+were still identified. Across six traces, 14 unread secondary startup
+responses and 12 pending secondary requests were retained separately.
+No timer association was missing for a measured interval.
+
+Measured columns count ordinary intervals and skips relative to the prior
+measured frame. Surface counts include startup and intervening buffers and
+use the preceding surface presentation. The last column counts commits
+without an attachment.
+
+| Trace | Cadence | Agreements/primary | Ordinary | Skips | Late skips | Surface skips/timed | No attachment |
+|---|---|---:|---:|---:|---:|---:|---:|
+| reader-01 control | persistently alternating | 601/601 | 0 | 599 | 599 | 3/1929 | 1936 |
+| reader-01 every | uninterrupted | 1160/1161 | 1118 | 41 | 0 | 44/1887 | 1894 |
+| publication-01 every | mixed | 600/601 | 0 | 599 | 599 | 5/1930 | 1937 |
+| publication-01 coalesced | uninterrupted | 1162/1162 | 1122 | 38 | 0 | 40/1890 | 1897 |
+| publication-02 coalesced | uninterrupted | 1201/1201 | 1199 | 0 | 0 | 4/1929 | 1936 |
+| publication-02 every | uninterrupted | 1170/1170 | 1137 | 31 | 0 | 33/1899 | 1906 |
+
+Newly established stderr SHA-256 identities in table order follow.
+
+- `159db46aa0a2ad0185e2c9ed27c9b150ed2dd79899bd2144a45381334eea72a9`
+- `41f8ef3eaca7cf3ada6ba5ae15aa419727f76396c640b4b941ef7ce856952cff`
+- `32e994cf04d96b7ec7577b375fb6ced11af8b0439d5c7cb0ac7ec8a4af672df6`
+- `8f52aba43d1895554ae7db488beeb5c71bfed6d70b997b65c4080cde0e1e2daf`
+- `e3b24d0fe1bd9023738e6a2d0a258dcdfd2d067d21d485d31e95700a5f6c209a`
+- `7f8715344858763b817d51b9cb48240f1a28a48c634ba09fe11d0d2cfe533146`
+
+Three uninterrupted traces across three sessions met coverage. All 110
+skips and all 4,576 ordinary intervals in the four uninterrupted traces
+had early targets. The first reader every skip targeted 500,351 ns before
+the next boundary and presented 4,667,702 ns after target. Publication-01
+coalesced included one early target with two residual losses. No ordinary
+interval reached the next refresh with an apparently late target. Neither
+margin interpretation changes these results. Commit timing fails the 75%
+rule. In the alternating and mixed traces every measured pair contained an
+intervening buffer. Their targets excluded one measured boundary with zero
+residual loss. Relative to successive surface presentations all surface
+skips had early targets. Constraints reveal intended scheduling only.
+Latch time, GPU completion and untraced scheduling remain unknown.
+
+### Proposed pilot and local acceptance
+
+Seek an independently timestamped scanout or physical display transition
+with demonstrated sub-microsecond resolution and a unique frame identifier.
+Calibrate offset, rate and uncertainty against CLOCK_MONOTONIC before and
+after each run. An observer sharing the original timestamp source cannot
+settle precision. Interleave instrumented and uninstrumented C runs, buffer
+records in memory and compare cadence, CPU cost and losses. Stop if source
+independence or access fails, frame identity is ambiguous, clock error
+obscures the 702 ns distinction, or observation shifts cadence. Optical
+latency and display processing could mask scanout. No pilot was executed.
+
+Both final replays matched byte for byte across 57 files. Summary SHA-256
+was `0dfe38556a8ee1803ca90290152f6c42c97da2ea141405c261f1204caef146d2`.
+Ignored outputs occupy 7.7 MiB each plus 7.6 MiB for the preliminary
+replay. Original session directories occupy 68/88/90 MiB. Eleven focused,
+213 qualification and five desktop tests passed. Ruff lint and format
+passed across both suites. Documentation, storage, whitespace and
+`task check` (99 tests) passed.
+
 ## M5.24 Native presentation deadlines — 2026-12-22
 
 **Investigate native presentation timing and measurement precision together.**

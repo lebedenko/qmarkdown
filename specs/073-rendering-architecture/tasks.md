@@ -1,5 +1,9 @@
 # Mapped tasks
 
+## M5.25 Native presentation timing and measurement precision — 2026-12-22
+
+The owner approved [M5.25](m5.25.md) for private offline replay, analysis, tests and documentation only. Reproduce M5.13 and M5.24, reconcile six preflights, test clock fits, witnesses and decision boundaries, compare two replays and record one recommendation. Leave changes uncommitted.
+
 ## M5.24 Native presentation deadlines — 2026-12-22
 
 The owner approved the M5.23 checkpoint and [M5.24](m5.24.md) for private offline analysis, tests and documentation only. Verify the checkpoint, test reconstruction and decision boundaries, compare two independent offline outputs and document coverage, exceptions and one recommendation. Leave this milestone uncommitted.

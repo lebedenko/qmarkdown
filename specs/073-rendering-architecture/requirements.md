@@ -1,5 +1,9 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.25 Native presentation timing and measurement precision — 2026-12-22
+
+The owner approved [M5.25](m5.25.md) for private offline replay, analysis, tests and documentation only. Quantify timestamp uncertainty and investigate retained commit targets. Keep C as reference and M5.1 failed.
+
 ## M5.24 Native presentation deadlines — 2026-12-22
 
 The owner approved the M5.23 checkpoint and [M5.24](m5.24.md) for private offline analysis, tests and documentation only. Separate refresh loss from deadline sensitivity using all 50 retained native processes. Keep C as reference and M5.1 failed.

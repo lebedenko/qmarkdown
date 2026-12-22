@@ -1,5 +1,9 @@
 # Evaluation design
 
+## M5.25 Native presentation timing and measurement precision — 2026-12-22
+
+The owner approved [M5.25](m5.25.md) for private offline replay, analysis, tests and documentation only. Use exact process-local clock fits, shared timestamp corrections and protocol request lifetimes. Apply the frozen decision rules separately to measured runs and preflights.
+
 ## M5.24 Native presentation deadlines — 2026-12-22
 
 The owner approved the M5.23 checkpoint and [M5.24](m5.24.md) for private offline analysis, tests and documentation only. Reproduce the pinned M5.13 report, reconstruct landmark history and compare matched process medians under the approved coverage, direction and sensitivity rules.
