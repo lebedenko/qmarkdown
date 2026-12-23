@@ -1,5 +1,16 @@
 # Mapped tasks
 
+## M5.40 Process-isolated runtime validation — 2026-12-23
+
+Owner approved the [M5.40 handoff](m5.39.md) on 2026-12-23.
+
+- [x] R1 — Verify selftest, assembly, dry-run, resources and unused directories.
+- [x] R2–R4 — Capture reference, replay twice, compare and inspect legacy success.
+- [x] R2–R4 — After reference passes, repeat for compatibility fallback.
+- [x] R2–R4 — After fallback passes, repeat for tracked sync.
+- [x] R2–R4 — After sync passes, repeat for accepted queue submission.
+- [x] R4 — Revalidate M5.36, check documentation and record [results](verification.md).
+
 ## M5.39 Process-isolated coverage preparation — 2026-12-23
 
 Owner approved the offline requirements, design and tasks on 2026-12-23.

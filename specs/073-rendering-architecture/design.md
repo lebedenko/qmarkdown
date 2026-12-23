@@ -1,5 +1,18 @@
 # Evaluation design
 
+## M5.40 Process-isolated runtime validation — 2026-12-23
+
+Owner approved the [M5.40 handoff](m5.39.md) on 2026-12-23.
+
+Use the unchanged M5.39 manifest SHA-256
+`57215b949ed27f3374c661f8df02d144723965dced8f20892fbde46aae73d1ee`.
+Run rootless TCG with four vCPUs, 8 GiB, one software virtio GPU and
+no network, host display, shares or passthrough. Enforce 600 seconds
+and 512 KiB combined output per case. Bind each fresh nonce and live
+compositor PID to its executable, mapped libraries and exact profile.
+Apply all M5.37 gates for legacy, compatibility, tracked synchronous
+and accepted queued submission. Retain captures in ignored `build/m539/`.
+
 ## M5.39 Process-isolated coverage preparation — 2026-12-23
 
 Owner approved the offline requirements, design and tasks on 2026-12-23.

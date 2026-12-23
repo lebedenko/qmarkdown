@@ -1,5 +1,18 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.40 Process-isolated runtime validation — 2026-12-23
+
+Owner approved the [M5.40 handoff](m5.39.md) on 2026-12-23.
+
+R1. Verify the approved M5.39 inputs, resources and isolation before
+launch. R2. Allow one supervised disposable boot per eligible case in
+reference, fallback, sync, queue order. R3. Require clean shutdown,
+matching live identities, atomic virtual DRM, llvmpipe, protocol feedback
+and single-run compositor coverage for each case. R4. Require intact
+capture, two identical reports and review of a pass before advancing.
+Stop on any error or non-pass. No retries, host graphics interaction,
+physical testing, timing acquisition, installation or publication.
+
 ## M5.39 Process-isolated coverage preparation — 2026-12-23
 
 Owner approved the offline requirements, design and tasks on 2026-12-23.

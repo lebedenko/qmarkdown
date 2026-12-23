@@ -1,5 +1,72 @@
 # Actual verification
 
+## M5.40 Process-isolated runtime validation — 2026-12-23
+
+**All four cases passed.** The owner approved the [M5.40 handoff](m5.39.md)
+under manifest SHA-256
+`57215b949ed27f3374c661f8df02d144723965dced8f20892fbde46aae73d1ee`.
+Selftest passed 7/7. Prepare and dry-run reproduced the approved image
+and manifest. All four case directories were absent. UID 1000 had 32 CPUs,
+47 GiB available memory and 301 GiB free disk. Each case used one rootless
+TCG guest with four vCPUs, 8 GiB RAM and one virtio GPU. Each completed
+within 600 seconds and 512 KiB combined output. No retries occurred.
+
+| Case | Serial bytes | Compositor PID | Other writer PIDs | Coordinator observations |
+|---|---:|---:|---|---|
+| Reference | 71,866 | 118 | 145, 147, 148, 353, 354 | Legacy line 127 hit 23 times, 141 hit 22, 113 zero |
+| Fallback | 86,471 | 117 | 167, 169, 170, 375, 376 | Compatibility line 191 hit 23 times, 212 hit 22, 70 and 163 zero |
+| Sync | 93,665 | 117 | 146, 148, 149, 354, 355 | Tracked line 196 hit 22 times, 212 hit 21, 163 zero |
+| Queue | 93,852 | 118 | 146, 148, 149, 354, 355 | 20 tracked async calls, 19 accepted IDs and 19 submitted results |
+
+Both strict cases showed tracked submission with no compatibility or
+plain async call. Accepted receipts, completions and batch finishes each
+numbered 21 for sync and 19 for queue. Queue showed no synchronous retry.
+All four guests matched their executable and library identities, virtio_gpu
+atomic modesetting and Mesa llvmpipe. Each completed withdrawal and the
+two-surface sequence. All 16 surviving requests per case received exactly
+one terminal, 12 presented and four discarded. Payload and output checks
+passed with presentations on both surfaces. All guests shut down cleanly.
+
+Every case used a distinct nonce. Each selected path matched the live
+compositor PID and build. Each profile matched its notes, version, stamp
+and checksum and recorded exactly one run. Other writers stayed separate.
+The serial and sidecar checks passed and the two reports per case were
+byte-identical. Each verdict was reviewed before advancing.
+
+| Case | Retained evidence | SHA-256 |
+|---|---|---|
+| reference | Serial | `51f20f74b346d273dd0f8f46d609032f84c3692b4c7c3299fd7502b6cec1aa34` |
+| reference | Sidecar | `5bc447f3b50c16d3430f80763eb1e754daccbaaed239eb2108297539b764eddb` |
+| reference | Decoded profile | `11d0811c1e79bd02861f78ab8d469a5ca26e006c69fd42145b3ee4fe7fed45f2` |
+| reference | Both reports | `262cd2ce3fdd69fe11715b418e88b07cd3a78dd74420d7cf2c20bf0a5c456a55` |
+| fallback | Serial | `edfb69352744be16baebb7a31babe10e44536864f713ee7b7841b5ad5066480e` |
+| fallback | Sidecar | `c608990a204f90fe92052dfce7e28888a7be3534466fa3c73a6e28efa86790c4` |
+| fallback | Decoded profile | `06ad78f4337ab94b1d52f07c2912607acd61a4d3e18b39f0c2ce9a3acc763819` |
+| fallback | Both reports | `fad960e37f89c9f471239b132fd57b4b3dd748ccb4091bb551ffec4c7d5cadcc` |
+| sync | Serial | `2e7997c373b75fe85d3b5fb1ada12389a76893d57148cc5466a2ffa200801595` |
+| sync | Sidecar | `8d17fc339b43d76a2a3256ca1e9ca76a13a93d868b8175147ca05704242c5efc` |
+| sync | Decoded profile | `37b4915de20b7ce7a3157b2707059501de92215e3116a1c7c5198cc831f5cc5f` |
+| sync | Both reports | `c1e5c8e04e37459a940d4a0b33b8cdbe330413197fc5b9fffe79e39dc6bd7a14` |
+| queue | Serial | `54088e44d5938d23d0e9750e2a7346ba10c6beccc0ab65a5fd6685eac12cbf96` |
+| queue | Sidecar | `1d4339acf0c8eb7686448c1fa25c5e1274f32bb8a38b9104fb72422e2f09fed5` |
+| queue | Decoded profile | `87d1665d3d936d6b540882e52564b6d34598a0861008cb166344b954ea5c1d2c` |
+| queue | Both reports | `17d6fbf924811ad72905becaddad9abbdab6db51bc4195e17bccc995079aa8ce` |
+
+Documentation, storage, `git diff --check` and all 99 tests in `task check` passed.
+Post-run selftest passed 7/7. M5.36 build inventories, compatibility,
+sanitizers, both reports and fresh native reconstruction matched. The
+M5.37 image, M5.38 insufficient-evidence verdict and M5.39 image and
+manifest were unchanged. Allocated bytes were 758,734,848 in `build/m539/`,
+758,382,592 in `build/m537/` and 11,064,881,152 in `build/m536/`.
+
+This qualifies the isolated software matrix only. Aggregate counts do
+not establish individual physical flip attribution or timing precision.
+Rendering reference C, the failed M5.1 verdict, M5.26 constraints,
+M5.30 timestamp policy and all other qualification gates remain unchanged.
+No host graphics interaction, physical testing, timing acquisition,
+installation, publication or production change. Further boots require
+new approval.
+
 ## M5.39 Process-isolated coverage preparation — 2026-12-23
 
 **Offline preparation passed.** [Reproduction and M5.40 handoff](m5.39.md)
