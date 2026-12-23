@@ -1,8 +1,35 @@
 # Mapped tasks
 
+## M5.30 Intel timestamp validation — 2026-12-23
+
+The owner approved [M5.30](m5.30.md) offline work only.
+
+- [x] Audit probe, kernel and i915 semantics and reconstruct all 11 reads.
+- [x] Test exact bounds, stop behavior, coverage and evidence rejection.
+- [x] Compare independent replays and verify historical identities.
+- [x] Document the conditional pairing design, [results](verification.md)
+  and one proposed next step. Leave native access disabled.
+
+## M5.29 Native presentation timing capture — 2026-12-23
+
+The owner approved the [M5.29 capture](m5.29.md) and offline review only.
+
+- [x] Verify tool, readiness and historical identities and unused destinations.
+- [x] Run one bounded capture. Preserve the stop on read 11 without retry.
+- [x] Compare two offline reports, recheck identities and document the
+  [inconclusive result](verification.md) and one follow-up.
+
+## M5.29 DRM descriptor transfer and readiness recovery — 2026-12-22
+
+The owner approved [M5.29](m5.29.md) for private tooling, offline verification and one live readiness check without sampling. Timing capture requires separate approval. Reproduce the previous failure offline, test cleanup, ownership, validation and interrupted transfers, then compare independent synthetic replays. Run both Python suites and local repository checks before the ten-second desktop check. Verify historical hashes before and after acceptance and record [actual results](verification.md).
+
+## M5.28 Safe DRM access and presentation timing recovery — 2026-12-22
+
+The owner approved [M5.28](m5.28.md) for private tooling, offline verification and one ten-second readiness check. Timing capture requires separate authorization. Compile private helpers, exercise synthetic DRM observations through a private Wayland server, compare two independent replays, run local checks and record the single readiness result in [verification](verification.md). Preserve M5.27 evidence.
+
 ## M5.27 Native presentation timing capability preflight — 2026-12-22
 
-The owner approved [Stage 1](m5.27.md) only, covering private tooling, offline tests and documentation. Build and pin both helpers, exercise synthetic identity, timing, failure and evidence cases, compare two replays and run the local checks. Reserve native acquisition and its two replays for separate approval.
+The owner approved [Stage 1](m5.27.md) for private tooling, offline tests and documentation, then separately approved Stage 2 for one bounded read-only attempt and two replays. Build and pin both helpers, exercise synthetic identity, timing, failure and evidence cases, compare two replays and run the local checks. Record the [Stage 2 outcome](verification.md) even if acquisition stops early.
 
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 

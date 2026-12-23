@@ -1,8 +1,32 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.30 Intel timestamp validation — 2026-12-23
+
+The owner approved [M5.30](m5.30.md) for offline investigation and
+private tooling only. Explain the future Intel timestamp, replay every
+read under both policies and distinguish blanking compatibility from
+accuracy. Keep C, the failed M5.1 verdict and all historical evidence.
+Any native work requires separate approval.
+
+## M5.29 Native presentation timing capture — 2026-12-23
+
+The owner approved one [M5.29](m5.29.md) native capture, two offline
+replays, evidence verification, analysis and documentation. Require the
+readiness configuration, 32 valid reads and at least two distinct sequences
+to classify precision. Keep C as reference and M5.1 failed. No retries,
+instrumentation, production changes or gate changes are authorized.
+
+## M5.29 DRM descriptor transfer and readiness recovery — 2026-12-22
+
+The owner approved [M5.29](m5.29.md) for private tooling, offline verification and one live readiness check without sampling. Timing capture requires separate approval. Require the complete validated primary descriptor set and the [M5.28 desktop inventory](m5.28.md). A missing release acknowledgement on a healthy connection may warn. Reject incomplete transfers, connection errors and unconfirmed non-master status. Keep C as reference and M5.1 failed.
+
+## M5.28 Safe DRM access and presentation timing recovery — 2026-12-22
+
+The owner approved [M5.28](m5.28.md) for private tooling, offline verification and one ten-second readiness check. Timing capture requires separate authorization. Verify the focused reference desktop, compositor-supplied non-master descriptors, unique active eDP-1, monotonic timestamps and RTX 4080 Laptop Vulkan identity without sampling. Retain C as reference and the failed M5.1 verdict.
+
 ## M5.27 Native presentation timing capability preflight — 2026-12-22
 
-The owner approved [Stage 1](m5.27.md) only, covering private tooling, offline tests and documentation. Determine whether the active eDP-1 controller exposes extra numerical timing information and whether it matches the Vulkan renderer. Preserve M5.26 uncertainty targets, C as reference and the failed M5.1 result.
+The owner approved [Stage 1](m5.27.md) for private tooling, offline tests and documentation, then separately approved Stage 2 for one bounded read-only attempt and two replays. Determine whether the active eDP-1 controller exposes extra numerical timing information and whether it matches the Vulkan renderer. Preserve M5.26 uncertainty targets, C as reference and the failed M5.1 result.
 
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 

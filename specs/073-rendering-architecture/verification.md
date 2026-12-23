@@ -1,5 +1,173 @@
 # Actual verification
 
+## M5.30 Intel timestamp validation — 2026-12-23
+
+**Blanking-compatible, precision inconclusive.** The approved
+[offline audit](m5.30.md) reproduced the original read 11 stop. All
+11 reads passed the new diagnostic checks. The exit lead of 401,498 ns
+leaves 61,462.993 ns nominal margin. Installed binaries and the callback
+contract support this interpretation. The runtime path and accuracy
+remain unresolved. Request separate approval for one Intel timing
+capture. No native work ran. C remains the reference and M5.1 failed.
+
+The focused suite passed 10 tests. Qualification passed 266 after
+rerunning outside the sandbox for private mock Wayland sockets. Desktop
+passed five. Ruff lint and formatting passed across 88 files. Both
+fresh replay destinations produced byte-identical JSON. Documentation,
+storage, whitespace and task check (99 tests) passed. Before and after
+acceptance, all 48 M5.27/M5.28 hashes and M5.29 tools, prepared manifest,
+readiness and capture files and both replay reports matched. Ignored
+build/m530 retains 90,112 allocated bytes including verification logs.
+SHA-256 digests follow.
+
+- Prepared manifest `e476a368127eb903aac023dcdf8ce1b8e2aa04605ef7e89c6d85c9198bcdd27c`
+- Both reports `c0245323664cfd23138157b00be83a646a9bb3e18fd0838eb6862688f4d68330`
+- M5.29 ordered input listing `5badff164c36130c29ce45294cfdb104bcc9c12e1bd8409d6970de59cf8ef86b`
+
+## M5.29 Native presentation timing capture — 2026-12-23
+
+**Precision inconclusive.** The owner authorized one [native capture](m5.29.md),
+two offline replays, verification, analysis and documentation. The capture
+stopped after 2,000,800,042 ns. Read 11 returned a timestamp 401,498 ns
+after the monotonic end bracket. The reservation is consumed. No retry,
+rebuild or repeat readiness check occurred.
+
+Both destinations were unused. The reacquired non-master descriptors for
+globals 69 and 71 matched readiness. Both release acknowledgements were
+missing after the shared 100 ms grace period. The courier exited successfully
+with two warnings. The full configuration matched before sampling, including
+focused Hyprland eDP-1 at 2560 × 1600, scale 1.25 and 240.00101 Hz, Intel
+i915 card1 CRTC 152, monotonic timestamps and nominal period 4,166,648.937 ns.
+The separate NVIDIA GeForce RTX 4080 Laptop GPU on card0 advertised
+VK_EXT_present_timing revision 3. Presentation timing capability remains
+unverified.
+
+### Partial observations
+
+- Sequence support observed. All 11 calls returned active with rc and errno
+  zero. Ten passed validation. Timestamps increased strictly across 11 distinct
+  sequences from 30800876157 to 30800876169 with zero repeats. Eight advances
+  were +1 and two were +2 (reads 7 and 11), skipping two refreshes in total.
+  Normalized periods ranged from 4,164,876 to 4,167,649 ns.
+- At absolute 5 ms intervals, starts were 65,930–548,264 ns late and calls
+  took 1,893–37,024 ns. Age brackets for the first ten spanned −11,267 to
+  3,767,292 ns. Read 1 straddled zero. Read 11 failed with an age bracket
+  of [−411,365, −401,498] ns.
+- Timestamp and interval GCDs were both 1 ns. Residues modulo 1,000 ns
+  in read order were 503, 379, 28, 1, 582, 298, 671, 124, 161, 591 and 852.
+  Floor projection removed those residues. Nearest-microsecond projection
+  rounded five up and six down, with absolute errors of 1–497 ns. Neither
+  projection reproduced the series.
+
+The analyzer requires all 32 reads and at least two distinct sequences.
+The age failure leaves coverage incomplete without establishing an integrity
+defect. Numerical detail alone establishes neither physical accuracy,
+independence, conversion provenance nor exact Wayland frame association.
+Per-timestamp uncertainty targets remain 100 ns preferred, 148 ns for both
+dominant classes and 350 ns for the +702 ns class alone. A future pilot
+requires zero missing and zero ambiguous associations.
+
+**Single follow-up.** Design a targeted check of how the i915 sequence
+timestamp relates to the monotonic read bracket to explain the future
+timestamp. Any new instrumentation or native attempt needs separate
+approval. C remains the reference and M5.1 remains failed.
+
+### Evidence verification
+
+All 48 historical hashes, 12 source identities, six executables, prepared
+manifest and readiness evidence matched before and after capture. Both
+offline replays verified the readiness-to-capture chain and produced
+byte-identical reports. The unchanged inputs and matching synthetic reports
+allow reuse of the offline acceptance below. Documentation, storage and
+whitespace checks passed. Ignored `build/m529/` retains
+4,292,608 allocated bytes. SHA-256 digests follow.
+
+- Capture observations `b4c9592d222cdd927c042a539627c05e02a4b0ca3e8e36f183fef914fe6104b8`
+- Capture manifest `abf652bfe25d72b76fe2fcd0332d5e510400a2457cf9e51d413f985c8e38db03`
+- Both replay reports `ebf47168fd325c068e41a2be50c8b57c37e539bfe5a9d2c484e4699999e57147`
+
+## M5.29 DRM descriptor transfer and readiness recovery — 2026-12-22
+
+**Readiness passed.** The single [M5.29](m5.29.md) attempt took
+1,955,223,685 ns. Hyprland reported focused eDP-1 at 2560 × 1600,
+scale 1.25 and 240.00101 Hz. Globals 69 (226:1) and 71 (226:0) passed
+primary identity and non-master validation. Both transferred before
+release. Neither acknowledgement arrived by the shared 100 ms deadline.
+The courier recorded two warnings and exited successfully.
+
+Intel i915 on card1 drives eDP-1 through connector 512, encoder 511
+and active CRTC 152. The progressive 2560 × 1600 mode has a 1,175,045 kHz
+pixel clock and 2720 × 1800 totals, giving a 4,166,648.937 ns period.
+Both DRM drivers reported monotonic timestamps.
+
+The NVIDIA GeForce RTX 4080 Laptop GPU maps to nvidia-drm on card0
+(primary 226:0, render 226:129), separate from the display controller.
+Vulkan advertised VK_EXT_physical_device_drm, VK_EXT_present_timing
+(revision 3), VK_KHR_calibrated_timestamps, VK_EXT_calibrated_timestamps,
+VK_KHR_present_id, VK_KHR_present_id2, VK_KHR_present_wait and
+VK_KHR_present_wait2. VK_GOOGLE_display_timing was absent. Extension
+advertisement alone does not establish presentation timing precision.
+
+Readiness completed with zero sequence reads and no retries. It left
+the capture reservation unused pending separate owner authorization. C remains the reference and M5.1 remains failed.
+
+### Local acceptance
+
+All private helpers compiled. The sandbox lacked usable mock Wayland
+socket credentials. With host credentials, 12 focused tests, 256
+qualification tests and five desktop tests passed. The old client failed
+on the silent server and the new client reached inventory. Independent
+synthetic 32-read replays matched byte for byte. Ruff lint and formatting
+passed for 86 files. Documentation, storage, whitespace and `task check`
+(99 tests) passed. All 48 historical file hashes matched before and
+after acceptance. Ignored build/m529 retains 4.1 MiB. SHA-256 digests follow.
+
+- Prepared manifest `8399a77b863e748056023ae6b46ba5146b4ab3f625ff71d0c7e7dfb262c706da`
+- Synthetic report `e9d4b191445dc1b1a41a1b7b9622cb06d4af842b56a6b091929c58cb6be5c6a1`
+- Native readiness `25dc4171e403b61d63e19fda944bc0341859432d151b954929f949468ea3d19d`
+
+## M5.28 Safe DRM access and presentation timing recovery — 2026-12-22
+
+**Readiness failed before descriptor transfer.** The single approved
+[M5.28](m5.28.md) readiness check took 21,821,493 ns. Hyprland was
+reachable. Unlike the earlier M5.27 attempt, `hyprctl monitors -j` exited
+successfully and confirmed focused eDP-1 at 2560 × 1600, scale 1.25 and
+240.00101 Hz. Wayland advertised two wp_drm_lease_device_v1 globals.
+Global 69 supplied primary 226:1 and global 71 supplied 226:0. Both passed
+device identity and independent non-master checks.
+
+The courier exited 1 with `missing released event`. At least one device
+lacked its release acknowledgement at the post-release synchronization
+point. The evidence does not distinguish a delayed response from an omitted
+one. The courier closed the descriptors before SCM_RIGHTS transfer. The
+probe never started. Controller mapping, monotonic capability, RTX 4080
+Laptop association and advertised Vulkan timing extensions remain unknown.
+Zero sequence reads, no retry and no native capture reservation. C remains
+the reference and M5.1 remains failed.
+
+**Recommendation.** In a separately approved follow-up, decouple transfer
+of validated descriptors from release acknowledgement. Test delayed and
+absent acknowledgements offline. Keep the release requests, bounded event
+drain, local cleanup and disconnection, record acknowledgement per global
+and retain all identity and non-master checks. Require new readiness
+authorization before any further desktop attempt.
+
+### Local acceptance
+
+Compiled all private helpers. Seven focused tests, 244 qualification tests
+and five desktop tests passed. The private mock server required host socket
+credentials unavailable in the sandbox. Ruff lint and formatting passed
+across 84 files. Documentation, storage, whitespace and `task check`
+(99 tests) passed. Separate processes replayed the synthetic 32-read
+capture byte identically. SHA-256 digests follow.
+
+- Prepared manifest `df2df7c5830f3e10d71f36994b723d1943e7e5e5c5cad479b3c355d888274dba`
+- Synthetic report `70a830116be7b0e5002cbecacdede6559b547fa6adacbe52d5d0900cf735e0ee`
+- Native readiness `3fda7d24ffda4517e25916dcbd6d129bf9428e3eb4091d18dee8d66df0379bab`
+
+Ignored build/m528 retains 2.1 MiB. All retained build/m527 file hashes
+matched their pre-work values.
+
 ## M5.27 Native presentation timing capability preflight — 2026-12-22
 
 ### Stage 1 — Approved offline preparation
@@ -19,11 +187,28 @@ Total retained M5.27 storage is 1.8 MiB. The synthetic evidence supports
 no native capability or accuracy conclusion. C remains the reference.
 M5.1 remains failed.
 
-### Stage 2 — Pending separate authorization
+### Stage 2 — Separately approved and attempted once on 2026-12-22
 
-No native access, viewer or workload occurred. The native capture
-destination remains unreserved. Availability of inherited non-master
-descriptors remains unresolved.
+**Inconclusive.** Verified the prepared manifest against the Stage 1 digest
+and checked source and executable hashes before reserving the native capture.
+The initial `hyprctl monitors -j` query exited with status 1. The retained
+error gives no cause. Acquisition stopped after 15,735,961 ns. The focused
+display was unverified. The helper never launched, so there was no DRM or
+Vulkan inventory and zero sequence reads. No viewer, workload or retry ran.
+C remains the reference and M5.1 remains failed.
+
+The partial observations SHA-256 is
+`e92ee5f0fd8ef5c08565c22085bbef954f192f1e8d6f920fbf40e25f6b0b9043`.
+Independent replays one and two matched byte for byte with report SHA-256
+`97bb749c4bd8c45bab5bef8eee8a20bf39e8fab349fdbbe018eef98c047baad2`.
+Ignored build/m527 retains 1.8 MiB total, including 8 KiB for the native
+capture and 8 KiB for both replays together.
+
+**Recommendation.** Design a separately authorized desktop access check
+before another timing attempt. Retain the monitor query diagnostics and
+establish whether the launch context can supply existing non-master DRM
+descriptors. The preparation shell listed none in `M527_DRM_FDS`. The
+native attempt stopped before checking descriptors.
 
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 

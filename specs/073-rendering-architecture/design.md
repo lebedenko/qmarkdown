@@ -1,8 +1,33 @@
 # Evaluation design
 
+## M5.30 Intel timestamp validation — 2026-12-23
+
+The approved [offline design](m5.30.md) binds immutable evidence to the
+original validator and isolates an exact progressive-mode blanking bound
+at call exit. Validate before consuming another observation. Require 32
+valid reads and two distinct sequences for precision classification.
+Keep NVIDIA, commit and display association as a conditional design only.
+
+## M5.29 Native presentation timing capture — 2026-12-23
+
+The approved [M5.29 capture](m5.29.md) reuses the prepared tools and
+checks both compositor descriptors and the full readiness configuration
+before sampling Intel CRTC 152. Validate each response before continuing.
+Preserve a stopped capture for two independent offline replays. Apply the
+existing analyzer precedence to partial coverage even when residues are
+nonzero. Keep NVIDIA extension advertisement separate from Intel timing.
+
+## M5.29 DRM descriptor transfer and readiness recovery — 2026-12-22
+
+The owner approved [M5.29](m5.29.md) for private tooling, offline verification and one live readiness check without sampling. Timing capture requires separate approval. Transfer all validated descriptors before release. Share a single 100 ms grace period after synchronization and gate probe launch on successful courier exit and matching transfer records. Pin independent tools and observations while reusing M5.28 acquisition and evidence checks and the M5.27 probe and analyzer.
+
+## M5.28 Safe DRM access and presentation timing recovery — 2026-12-22
+
+The owner approved [M5.28](m5.28.md) for private tooling, offline verification and one ten-second readiness check. Timing capture requires separate authorization. Receive Wayland drm_fd events and verify primary device numbers and non-master status before private SCM_RIGHTS transfer. Use the unchanged M5.27 probe, independent readiness and capture reservations, pinned inputs and deterministic replay. Revalidate the configuration before sample zero.
+
 ## M5.27 Native presentation timing capability preflight — 2026-12-22
 
-The owner approved [Stage 1](m5.27.md) only, covering private tooling, offline tests and documentation. Use a standalone C++20 libdrm/Vulkan observer with a Python supervisor and deterministic replay. Require existing non-master descriptors, unique reference mapping and a monotonic clock before sampling. Keep partial evidence separate from interpretation.
+The owner approved [Stage 1](m5.27.md) for private tooling, offline tests and documentation, then separately approved Stage 2 for one bounded read-only attempt and two replays. Use a standalone C++20 libdrm/Vulkan observer with a Python supervisor and deterministic replay. Require existing non-master descriptors, unique reference mapping and a monotonic clock before sampling. Keep partial evidence separate from interpretation.
 
 ## M5.26 Independent presentation timing feasibility — 2026-12-22
 
