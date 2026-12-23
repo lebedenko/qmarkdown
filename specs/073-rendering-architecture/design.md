@@ -1,5 +1,14 @@
 # Evaluation design
 
+## M5.33 Offline presentation feedback association — 2026-12-23
+
+The approved [M5.33 design](m5.33.md) compares the existing queue,
+tagging only empty entries, and strict batch and flip ownership on identical
+schedules. Enumerate up to three submissions, including late synchronous
+drawing and async exclusion. Check against independent workload records
+and reuse M5.32 only on synthetic observations. Bind replay to the
+unchanged evidence chain.
+
 ## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
 
 The approved [M5.32 design](m5.32.md) follows the cached Intel pair

@@ -1,5 +1,14 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.33 Offline presentation feedback association — 2026-12-23
+
+The owner approved [M5.33](m5.33.md) for read-only source investigation,
+private offline Python modeling, synthetic verification and documentation.
+Separate source-permitted schedules, injected faults and historical claims.
+Require stable ownership, exact delivery, terminal accounting and an
+independent witness before timestamp comparison. Preserve C, failed M5.1
+and all prior evidence and gates.
+
 ## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
 
 The owner approved [M5.32](m5.32.md) for offline source and evidence

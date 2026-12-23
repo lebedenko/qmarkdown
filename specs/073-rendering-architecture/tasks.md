@@ -1,5 +1,15 @@
 # Mapped tasks
 
+## M5.33 Offline presentation feedback association — 2026-12-23
+
+The owner approved the [M5.33 procedure](m5.33.md).
+
+- [x] Trace surface, renderer, coordinator, scanout and backend ordering.
+- [x] Compare three policies and retain shortest invariant counterexamples.
+- [x] Test ownership, uncertainty, adverse schedules and evidence integrity.
+- [x] Verify both replays, historical pins and local suites and record
+  [results](verification.md) and one recommendation.
+
 ## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
 
 The owner approved the [M5.32 procedure](m5.32.md).

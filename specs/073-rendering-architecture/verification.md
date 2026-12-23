@@ -1,5 +1,48 @@
 # Actual verification
 
+## M5.33 Offline presentation feedback association — 2026-12-23
+
+The [offline comparison](m5.33.md) selected strict ownership. **Design the
+smallest necessary compositor-side identity correction.** No historical
+misdelivery was inferred. C remains the reference and M5.1 remains failed.
+
+The breadth-first search visited 5,898 states and merged 737 equivalent
+arrivals. The 399 route tuples retained 411 terminal schedules including
+late draws. Counts below are schedules with at least one wrong presentation
+in each group. The focused group revisits some bounded paths.
+
+| Group | Schedules | Existing | Minimal | Strict |
+|---|---:|---:|---:|---:|
+| Bounded | 411 | 147 | 12 | 0 |
+| Focused | 24 | 7 | 4 | 0 |
+| Injected | 3 | 2 | 2 | 0 |
+
+Existing behavior left resources pending in 173 bounded cases and allowed
+failed or cancelled feedback onto later flips in 137. Minimal fixed both.
+Both lost legitimate delivery in seven bounded schedules. The shortest
+staging witness was sync/sync#1. Submission 1 consumed request 200 on
+sequence 301 before submission 2 could deliver 302. Minimal also failed
+the repeat, cursor and controller cases. Only injected prepopulation
+exposed retagging. Strict had zero violations across all groups.
+
+M5.32 joined both witnessed synthetic sequences with zero residual.
+Candidate errors were 95 and 99 ns, rising to 105 and 109 ns with feedback
+uncertainty. Wrong commit at identical time, missing identity, zero alone,
+stale generation and both agreeing misassigned observers were rejected
+before conversion. These checks supply no independent physical reference.
+
+All 13 focused tests and selftest passed. Qualification passed 298 tests
+with private mock sockets outside the sandbox after sandbox discovery
+failures. Desktop passed five. Ruff lint and formatting passed across
+98 files. Documentation, storage, whitespace and task check (99 tests)
+passed. Before and after acceptance all three M5.32 pins below matched
+and the unchanged validator reproduced the report through its inherited
+chain. Both M5.33 replays also matched a fresh in-memory replay byte for
+byte. Ignored build/m533 retains 2,699,264 allocated bytes. SHA-256 values follow.
+
+- Manifest `8a1eb772897850768f85929fd447433a043554334befd61f6f05108edb925f3e`
+- Both reports `ae843ec9114bdbc087f542ca32dc79c3a87b9ddeaf472857199e23cfebfc9918`
+
 ## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
 
 The [offline audit](m5.32.md) demonstrated low-word forwarding and
