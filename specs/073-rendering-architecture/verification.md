@@ -1,4 +1,76 @@
 # Actual verification
+## M5.42 Private presentation instrumentation — 2026-12-24
+
+**Offline acceptance passed.** The owner approved private builds and
+offline preparation only. See [reproduction and M5.43 handoff](m5.42.md).
+
+### Reconciliation
+
+The cached GLib 2.90.2-1 package matched SHA-256
+`b395f016a950c9f35a3bc149a2b0828d7c7584ca0d07478fe6fa29eb33a9eba5`.
+The extracted gio, glib, gmodule and gobject libraries matched both
+M5.36 records and the M5.39 image. Initial CMake cache entries still
+named three host linker inputs. Explicit cache paths corrected them.
+Both final Ninja inventories used private headers and libraries. The
+loaded dependency hashes matched the pinned closure for each pair,
+excluding the replaced Aquamarine itself. No host package changed.
+
+Fresh extraction and patching matched both replacement inventories.
+The original builds, native replay, compatibility and sanitizer evidence,
+M5.39 manifest, archive and guest inventory passed revalidation. All four
+M5.40 captures rescored identically. Both M5.41 reports and all 26
+scenarios matched. Historical attribution remains unproven.
+
+### Local checks
+
+- The first socket-dependent run was sandbox blocked. With private
+  sockets available and host displays removed, each baseline consumer
+  passed 853 tests and each modified consumer passed 854 with either
+  library. All four loader, layout and native test combinations passed.
+  The symbol counts remained 10,914 original and 47 added by M5.36.
+- A device-free cancellation regression exposed an unbraced probe that
+  had moved retirement outside its guard. The corrected private patch
+  keeps both statements guarded. The DRM regression, compatibility matrix,
+  ASan, UBSan and isolated commit-thread TSan passed. Both native replays
+  matched all 489 historical schedules.
+- Each sync and queue recorder fixture resolved 12 presentations, four
+  replacements and two withdrawals. Shared callback order was reversed,
+  wire IDs reused and queued completion delivered early. The client and
+  surface edges are modeled. The attempt registry and patched DRM code
+  ran with stub device calls. Fork, overflow, corruption, stale generation,
+  missing, swapped and duplicate records were tested. Two duplicate checks
+  were tightened after the first negative run. Payload mismatch retained
+  ownership. Timestamp accuracy remained unproven.
+- The linked one-run gcov profiles passed header and zero-hit checks.
+  GCC reported the original queue call blocks 52, 54, 55 and 56 at logical
+  line 163, with 54 and 56 selecting tracked and plain submission. Lines
+  33 and 52 still mapped to resolve and receive. Controlled counts
+  exercised the submission and protected transcript gates. No live
+  compositor coverage was acquired.
+- 19 focused tests, all 367 qualification tests, five desktop tests,
+  Ruff lint and formatting, documentation, storage, `git diff --check`
+  and all 99 `task check` tests passed.
+
+### Retained offline artifacts
+
+Two independent staging directories produced identical canonical
+manifests and 531-file guest inventories. Dry-run printed four future
+commands without executing them. Ignored `build/m542/` occupied
+11,756,933,120 allocated bytes including diagnostics and both builds.
+
+| Artifact under build/m542 | Bytes | SHA-256 |
+|---|---:|---|
+| manifest.json (build inputs) | 395 | `cc46da01077a2ed24358f310dbefe4f99d65a827d062c238456b3e4b39d0191d` |
+| replay/one.json and replay/two.json each | 111,971 | `5cd4ded9f3eee3921bffb2eafa22780c2364904f2cc54afab1cfc318cf9cdf3a` |
+| one.json and two.json each | 6,545 | `f6b6132c091296999163d414c0f0e0953fa608e84145b66a17131831b12e58ea` |
+| guest.cpio | 758,197,248 | `90656dd4f9b302c49a633cf5573adb4f5242fc4dcd63fa563027a4e5485b2fac` |
+| guest.json (approval target) | 61,591 | `d0d7993027360c4df8749bbda373612a4983ac065ff1389b1e14daeefc091711` |
+
+No guest boot, host graphics interaction, physical device test, timing
+acquisition, system installation or publication. Preserve reference C,
+the failed M5.1 verdict, M5.26 uncertainty constraints, M5.30 timestamp
+policy and all qualification gates. Recommend M5.43 isolated runtime
+attribution validation only after separate approval of this guest manifest.
 
 ## M5.41 Per-request presentation attribution — 2026-12-23
 

@@ -1,5 +1,20 @@
 # Mapped tasks
 
+## M5.42 Private presentation instrumentation — 2026-12-24
+
+Owner approved the M5.42 plan including replacement builds and offline image
+preparation on 2026-12-24. Runtime validation requires separate approval.
+
+1. R1 Check package, tools, sources, dependency closure and historical replays.
+2. R2 Test recorder publication, fork isolation, overflow and malformed
+   evidence.
+3. R3 Exercise device-free joins, negative cases, 489 native schedules and 26
+   contract scenarios twice.
+4. R4 Check ABI matrix, sanitizers, coverage and two image assemblies. Run local
+   suites and record hashes and handoff.
+
+See the [M5.42 runbook](m5.42.md) and [results](verification.md).
+
 ## M5.41 Per-request presentation attribution — 2026-12-23
 
 Owner approved the M5.41 plan on 2026-12-23 for offline investigation,

@@ -1,5 +1,18 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.42 Private presentation instrumentation — 2026-12-24
+
+Owner approved the M5.42 plan including replacement builds and offline image
+preparation on 2026-12-24. Runtime validation requires separate approval.
+
+- R1 Recover pinned inputs and revalidate inherited evidence.
+- R2 Record independent client, compositor and DRM observations within the M5.41
+  budgets.
+- R3 Verify ownership separately from payload and timing.
+- R4 Reproduce a guest image under all inherited gates.
+
+See the [M5.42 runbook](m5.42.md) and [results](verification.md).
+
 ## M5.41 Per-request presentation attribution — 2026-12-23
 
 Owner approved the M5.41 plan on 2026-12-23 for offline investigation,
