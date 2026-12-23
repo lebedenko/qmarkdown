@@ -1,5 +1,30 @@
 # Evaluation design
 
+## M5.38 Isolated compositor runtime validation — 2026-12-23
+
+Use the [M5.37 supervisor and scorer](m5.37.md) with manifest SHA-256
+`78c09f4fe9399c2eda96a3b9568f993c1174d1fb2387104a4a202744dd72506a`.
+Each rootless TCG guest gets four vCPUs, 8 GiB RAM, one virtio GPU output
+and software rendering. Exclude networking, KVM, hardware acceleration,
+host shares, passthrough and inherited desktop connections. Limit each
+child to 600 seconds and 512 KiB combined output, 40 minutes total.
+
+Require pristine synchronous submission, then compatibility discovery
+and synchronous success with baseline Aquamarine. With both modified
+builds require tracked submission and completion for sync and queue.
+Queue also needs accepted queued work and a successful async result.
+Check withdrawal, paced commits, immediate replacement and recreation.
+Require exactly one terminal per surviving request (16 total), matching
+payloads per commit, correct output and a presentation on each surface.
+
+Bind capture to case, nonce and manifest. Verify guest checksum and
+single-run coverage against the selected build. Distinguish violations
+(failed), unavailable capabilities (blocked) and missing or unreliable
+proof (insufficiently evidenced). Preserve case directories under ignored
+`build/m537/` for offline diagnosis. Aggregate evidence cannot establish
+physical flip attribution or timing precision. Preserve reference C,
+failed M5.1, M5.26 constraints, M5.30 timestamp policy and all gates.
+
 ## M5.37 Isolated compositor runtime preparation — 2026-12-23
 
 The approved [offline harness](m5.37.md) reconstructs M5.36 evidence

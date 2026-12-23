@@ -1,5 +1,19 @@
 # Mapped tasks
 
+## M5.38 Isolated compositor runtime validation — 2026-12-23
+
+The owner approved M5.38 requirements, design and tasks on 2026-12-23
+for one sequential attempt per eligible case under [M5.37](m5.37.md).
+
+- [x] R1 — Run selftest and dry-run, verify identities, limits, resources,
+  isolation arguments and unused case directories.
+- [x] R2–R4 — Capture reference, replay twice, compare bytes and inspect verdict.
+- [ ] R2–R4 — After reference passes, repeat for fallback, checking compatibility.
+- [ ] R2–R4 — After fallback passes, repeat for sync, checking tracked completion.
+- [ ] R2–R4 — After sync passes, repeat for queue, checking async success.
+- [x] R4 — Revalidate M5.36, run local checks and record [results](verification.md),
+  retained evidence, limitations and next steps.
+
 ## M5.37 Isolated compositor runtime preparation — 2026-12-23
 
 The owner approved the [M5.37 plan](m5.37.md) on 2026-12-23.

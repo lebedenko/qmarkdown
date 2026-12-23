@@ -1,5 +1,22 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.38 Isolated compositor runtime validation — 2026-12-23
+
+Owner approval on 2026-12-23 covers up to four disposable local boots
+under the unchanged [M5.37 runbook](m5.37.md), bounded capture and
+offline replay. R1 requires the accepted M5.36 builds, approved manifest
+and guest-only isolation. R2 requires passing reference, fallback, sync
+and queue in order, one boot each. R3 requires verified identities,
+virtual atomic DRM, llvmpipe, native feedback, fresh coordinator coverage
+and clean shutdown for every pass. R4 requires intact serial evidence,
+two identical replays and explicit verdict review before advancing.
+
+Stop on the first non-pass, drift, resource breach or evidence problem.
+Any further boot after stopping, harness or manifest change or compositor
+fix requires renewed approval. No host compositor access, live graphics
+queries, physical testing, timing acquisition, installation, production
+or public API changes, or publication.
+
 ## M5.37 Isolated compositor runtime preparation — 2026-12-23
 
 Owner approval on 2026-12-23 covers [preparation](m5.37.md), offline

@@ -1,5 +1,69 @@
 # Actual verification
 
+## M5.38 Isolated compositor runtime validation — 2026-12-23
+
+**Insufficiently evidenced.** One [supervised boot](m5.37.md) used the
+approved manifest. Both offline replays returned `merged or missing profile`
+and compared byte for byte equal. The matrix stopped without retry.
+
+| Case | Verdict | Observation |
+|---|---|---|
+| Reference | Insufficiently evidenced | Coordinator profile reports six runs, required one |
+| Fallback | Unattempted | Reference did not pass |
+| Sync | Unattempted | Fallback gate unreached |
+| Queue | Unattempted | Sync gate unreached |
+
+Before capture all four directories were absent. UID 1000 had 32 CPUs,
+48 GiB available RAM and 302 GiB free disk. Nine selftests passed and
+dry-run reproduced the M5.37 archive and manifest including 29 pinned
+inputs. All four commands matched the [isolation design](design.md).
+The supervisor completed within the time and output limits.
+
+The 71,794-byte serial capture passed sidecar, nonce and payload checks.
+The guest reported `fresh` and `end ok`. Baseline Hyprland and Aquamarine
+and mapped libraries matched. Logs identified virtio_gpu, atomic
+modesetting and llvmpipe. The native withdrawal and two-surface sequence
+with paced commits and immediate replacements completed. All 16 surviving
+requests received one terminal each, 12 presented and four discarded.
+Shared payloads and output associations passed, with presentations on
+both surfaces. Shutdown succeeded.
+
+The nonce-specific profile path, note digest, version, stamp and object
+checksum matched. Offline `gcov-dump` confirmed `OBJECT_SUMMARY runs=6`
+in the 38,100-byte profile. Reading an unchanged temporary copy with its
+baseline notes gave aggregate counts of 24 at line 127, 23 at 141 and
+zero at 113. These counts cannot qualify the single-run reference path.
+
+The failure is in coverage provenance. No protocol violation or unavailable
+virtual capability was observed. The baseline executor calls
+`__gcov_fork` and `__gcov_execl`. Disassembly shows the latter calls
+`__gcov_dump` before attempting exec, even when the guest lacks the target
+`/bin/sh`. Session startup and shutdown helpers and Xwayland are plausible
+child writers sharing the inherited profile prefix. The capture cannot
+identify individual writers or establish a compositor defect.
+
+Seek renewed approval for a harness revision that isolates profiles by
+process, binds the selected profile to the compositor PID and tests
+child writes offline. Keep the single-run check. A replacement manifest
+and fresh boots require explicit approval. Strict tracking and queue
+eligibility remain untested. No conclusions about individual physical
+flips or timing precision follow.
+
+| Retained evidence | SHA-256 |
+|---|---|
+| Manifest | `78c09f4fe9399c2eda96a3b9568f993c1174d1fb2387104a4a202744dd72506a` |
+| Reference serial | `55fe36c0996ea401b46df678b7c4f275dc2d07ecbeb4991bf1810f1ef52fbfca` |
+| Capture sidecar | `3423c4175fe4cafe3417eaa1f179e3c5fbd109f6e067f116269af6232ddf3f5f` |
+| Decoded coordinator profile | `5345b60e81ad9c50508f8928313447f6f2857e45e25e6ed9f5e64ed6d245e1f9` |
+| Both replay reports | `e97603481a9a9fce72e5518cbcf99111521b9ec1dd17d2374c2ce8248fa899cc` |
+
+Post-run M5.36 validation matched both build inventories, compatibility,
+sanitizers, both reports and fresh native reconstruction. All nine
+M5.37 selftests passed again. Documentation, storage, `git diff --check`
+and all 99 tests in `task check` passed. Ignored `build/m537/` retained 758,382,592
+allocated bytes including 86,016 under `reference/`. The unchanged
+`build/m536/` retained 11,064,881,152 bytes.
+
 ## M5.37 Isolated compositor runtime preparation — 2026-12-23
 
 [Offline preparation and handoff](m5.37.md) passed. Preparation and
