@@ -1,5 +1,12 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.31 Intel native timing capture — 2026-12-23
+
+The owner approved [M5.31](m5.31.md) to determine numerical resolution
+under M5.30 using one bounded native attempt after offline acceptance.
+Require full coverage for classification. Preserve C, failed M5.1,
+M5.26 uncertainty requirements and historical evidence.
+
 ## M5.30 Intel timestamp validation — 2026-12-23
 
 The owner approved [M5.30](m5.30.md) for offline investigation and

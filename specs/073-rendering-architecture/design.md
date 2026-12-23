@@ -1,5 +1,12 @@
 # Evaluation design
 
+## M5.31 Intel native timing capture — 2026-12-23
+
+The approved [M5.31 design](m5.31.md) binds a fresh reservation to
+M5.29 readiness and verified M5.30 inputs. Validate configuration before
+sampling and each result before the next request. Replay partial or
+complete evidence independently under both policies.
+
 ## M5.30 Intel timestamp validation — 2026-12-23
 
 The approved [offline design](m5.30.md) binds immutable evidence to the

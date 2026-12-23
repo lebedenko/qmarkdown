@@ -1,5 +1,65 @@
 # Actual verification
 
+## M5.31 Intel native timing capture — 2026-12-23
+
+**Sub-microsecond numerical information.** The sole [approved
+attempt](m5.31.md) completed 32 active, successful reads in 2,138,588,621 ns
+including discovery. The reservation is spent. C remains the reference
+and M5.1 remains failed.
+
+### Offline acceptance and acquisition
+
+The focused suite passed 8 tests, including continuation through a
+clock-translated M5.29 read 11. The initial sandbox blocked private
+Wayland sockets. The first unrestricted run exposed excessive future
+lead in the synthetic continuation. After correcting its simulated wake
+times, the focused suite and all 274 qualification and 5 desktop tests
+passed outside the sandbox. Ruff lint and format passed across 90 files.
+Documentation, storage, whitespace and task check (99 tests) passed
+before native execution.
+
+The desktop user reacquired non-master descriptors on globals 69 and 71.
+Both release acknowledgements were missing after transfer. The courier
+recorded warnings and exited successfully. The kernel, focused Hyprland
+output with VRR disabled, node and mode inventory, monotonic i915 CRTC
+152 and separate NVIDIA renderer matched the audited configuration.
+No separate readiness run, rebuild or retry occurred.
+
+### Observations
+
+- All 32 sequences were distinct, from 10266463569 to 10266463606.
+  There were 25 single advances and six double advances, skipping six
+  refreshes with no repeats or reversals. No cross-run sequence continuity
+  with M5.29 is assumed. Normalized periods ranged from 4,165,045 to
+  4,168,821 ns. Accumulated residual ranged from −614.368 to 1,818.147 ns.
+- Entry lateness was 61,191–220,144 ns and ioctl brackets lasted
+  1,420–5,110 ns. Of 32 stamps, 26 preceded entry, zero fell inside and
+  six followed exit. Reads 3, 8, 13, 18, 23 and 28 led exit by 408,637,
+  294,310, 275,711, 326,368, 353,193 and 400,666 ns respectively.
+  M5.29 would first stop at read 3. Even that largest lead left
+  54,323.993 ns nominal margin under M5.30. No diagnostic stop occurred.
+- Timestamp and interval GCDs were both 1 ns. All 32 residues modulo
+  1,000 ns were distinct and nonzero (32–981 ns). Neither floor nor
+  nearest-microsecond projection reproduced any timestamp. These results
+  establish no physical accuracy bound, independence, conversion provenance
+  or exact frame association. All M5.26 uncertainty requirements remain open.
+
+**Single next step.** Investigate Intel timestamp provenance and exact
+Wayland sequence association. This work requires separate approval.
+
+### Evidence
+
+Both independent offline replays matched byte for byte. Before capture
+and after replay, verification passed for all 48 M5.27/M5.28 hashes,
+M5.29 tools, readiness, capture and reports, and the M5.30 prepared
+manifest and both reports. Ignored build/m531 retains 159,744 allocated
+bytes. SHA-256 digests follow.
+
+- Prepared manifest `059da75351e84fc27fb71b945e61a518738e066b26bf104896b9bcbbde17f5b6`
+- Capture manifest `6d399f9a89545fad29a9925e6cd3fb0abde64077c25abd66e3452458e855dbe7`
+- Observations `2151d7e10d13162d4a378e73a64ba56a88032d3580a38df1ab22eb4889209e92`
+- Both reports `469dd9241498317d08d25ca66f486a7d7da9050a27190f5a3ad6bda88036b45a`
+
 ## M5.30 Intel timestamp validation — 2026-12-23
 
 **Blanking-compatible, precision inconclusive.** The approved

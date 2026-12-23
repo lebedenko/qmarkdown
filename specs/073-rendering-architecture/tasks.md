@@ -1,5 +1,14 @@
 # Mapped tasks
 
+## M5.31 Intel native timing capture — 2026-12-23
+
+The owner approved the [M5.31 procedure](m5.31.md).
+
+- [x] Verify inputs, private protocol, stop policy and offline acceptance.
+- [x] Reserve once, capture and retain complete or partial evidence.
+- [x] Compare two replays, recheck identities and record one follow-up
+  with [actual results](verification.md).
+
 ## M5.30 Intel timestamp validation — 2026-12-23
 
 The owner approved [M5.30](m5.30.md) offline work only.
