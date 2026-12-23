@@ -1,5 +1,16 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.37 Isolated compositor runtime preparation — 2026-12-23
+
+Owner approval on 2026-12-23 covers [preparation](m5.37.md), offline
+verification and handoff only. R1 preserves both accepted M5.36 trees
+and pins their evidence. R2 prepares four fresh isolated software DRM
+cases with bounded execution and output. R3 requires library and path
+proof, fresh coverage, and exactly one consistent feedback terminal per
+surviving request. R4 requires deterministic replay and explicit blockers.
+Guest boot and runtime validation require separate explicit approval.
+No live graphics access, installation, timing acquisition or publication.
+
 ## M5.36 Local coordinated implementation — 2026-12-23
 
 The owner approved the [M5.36 plan](m5.36.md) for isolated local

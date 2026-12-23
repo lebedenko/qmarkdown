@@ -1,0 +1,86 @@
+#!/bin/bash
+# Guest PID 1 only. Kernel command-line assignments arrive in the environment.
+[[ $$ == 1 && $nonce =~ ^[0-9a-f]{32}$ ]] || exit 1
+export PATH=/usr/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec </dev/null >/dev/null 2>&1
+stty -F /dev/ttyS0 raw 115200
+exec 3>/dev/ttyS0
+exec >/run/result
+finish() {
+    echo "end $1"
+    exec >/dev/null
+    sha256sum /run/result >&3
+    cat /run/result >&3
+    exec 3>&-
+    sleep 1
+    echo o >/proc/sysrq-trigger
+    exit 0
+}
+echo "M537 $nonce $case"
+insmod /virtio_dma_buf.ko && insmod /virtio-gpu.ko || finish modules
+for i in {1..100}; do
+    [[ -c /dev/dri/card0 ]] && break
+    sleep .1
+done
+[[ -c /dev/dri/card0 ]] || finish drm
+export HOME=/home/guest XDG_RUNTIME_DIR=/run/user USER=guest
+export LIBSEAT_BACKEND=seatd SEATD_VTBOUND=0
+export AQ_DRM_DEVICES=/dev/dri/card0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
+export LD_LIBRARY_PATH=/$aq GCOV_PREFIX=/profiles/$nonce GCOV_PREFIX_STRIP=0
+export XKB_CONFIG_ROOT=/usr/share/X11/xkb
+mkdir /run/user /dev/shm
+chmod 1777 /dev/shm /tmp
+chmod 700 /run/user
+chown 1000:1000 /home/guest /run/user /profiles /dev/dri/*
+seatd -u guest >/run/seat.log 2>&1 3>&- &
+for i in {1..100}; do
+    [[ -S /run/seatd.sock ]] && break
+    sleep .1
+done
+[[ -S /run/seatd.sock ]] || finish seat
+user=(setpriv --reuid=1000 --regid=1000 --clear-groups)
+[[ ! -e $GCOV_PREFIX ]] || finish stale
+echo fresh
+config=/sync.lua
+[[ $case == queue ]] && config=/queue.lua
+"${user[@]}" /"$hl"/Hyprland -c "$config" >/run/log 2>&1 3>&- &
+pid=$!
+for i in {1..1200}; do
+    kill -0 "$pid" || break
+    for socket in /run/user/wayland-*; do
+        if [[ -S $socket ]]; then
+            export WAYLAND_DISPLAY=${socket##*/}
+            break 2
+        fi
+    done
+    sleep .1
+done
+logs() {
+    grep -F -e 'drm: Atomic supported' -e 'falling back to legacy' -e 'Renderer: ' -e 'DRM driver information:' /run/log /run/user/hypr/*/hyprland*.log | sort -u | base64 -w0
+    echo
+}
+if [[ -z $WAYLAND_DISPLAY ]]; then
+    printf 'log '
+    logs
+    grep -qF "falling back to legacy" /run/log && finish unsupported
+    finish startup
+fi
+timeout 45 "${user[@]}" /client withdraw >/run/events 3>&- || { [[ $? == 77 ]] && finish protocol; finish withdrawal; }
+timeout 180 "${user[@]}" /client >>/run/events 3>&- || finish client
+# Snapshot the actual executable and loaded file-backed libraries.
+sha256sum "$(readlink /proc/$pid/exe)"
+awk '$6 ~ /^\// && $2 ~ /x/ && $6 ~ /\.so/ {print $6}' /proc/$pid/maps | sort -u | while read -r lib; do sha256sum "$lib"; done
+printf 'log '
+logs
+cat /run/events
+kill -TERM "$pid" && wait "$pid" || finish shutdown
+shopt -s globstar nullglob
+profiles=("$GCOV_PREFIX"/**/OutputCommitCoordinator.cpp.gcda)
+[[ ${#profiles[@]} == 1 ]] || finish coverage
+printf 'profile %s ' "${profiles[0]}"
+base64 -w0 "${profiles[0]}"
+echo
+finish ok

@@ -1,5 +1,15 @@
 # Mapped tasks
 
+## M5.37 Isolated compositor runtime preparation — 2026-12-23
+
+The owner approved the [M5.37 plan](m5.37.md) on 2026-12-23.
+
+- [x] R1 — Verify pins, builds, compatibility and replay before and after assembly.
+- [x] R2 — Assemble and inspect the guest, dependency closure, limits and arguments.
+- [x] R3 — Build the native client and test protocol and coverage rejection offline.
+- [x] R4 — Compare frozen synthetic replays, run local checks and record the handoff.
+- [ ] Separately gated — boot and validate each case only after new approval.
+
 ## M5.36 Local coordinated implementation — 2026-12-23
 
 The owner approved the [M5.36 plan](m5.36.md) on 2026-12-23.

@@ -1,5 +1,46 @@
 # Actual verification
 
+## M5.37 Isolated compositor runtime preparation — 2026-12-23
+
+[Offline preparation and handoff](m5.37.md) passed. Preparation and
+an independent dry run produced the same archive and manifest. Before
+and after each assembly, M5.36 sources, builds, compatibility and
+sanitizer records and both pinned replays matched. The fresh native
+reconstruction reproduced the accepted M5.36 report. Neither accepted
+build was rebuilt or patched.
+
+The C client compiled with warnings treated as errors. Bash syntax and
+both generated Lua configurations passed. The LTS kernel release and
+module vermagic matched. Independent newc inspection matched all 530
+regular file hashes and found all 1,013 DT_NEEDED entries across 222
+userspace ELF files in the guest inventory. This static check cannot
+establish successful runtime driver loading.
+
+Nine focused tests passed, including two byte-identical reports from
+the same synthetic serial fixture with injected path counts. Separate
+zero-hit synthetic summaries exercised gcov with both accepted note
+files. Mutating version, stamp, object checksum or run count caused
+rejection. The timeout and cap fixtures used ordinary child processes.
+The sandbox blocked private Wayland discovery in older tests. Rerunning
+with private sockets available passed 341/341 qualification tests
+including M5.37. Desktop passed 5/5. Ruff lint and format passed for
+119 files. Documentation, storage, whitespace and all 99 tests in
+`task check` passed.
+
+| Local artifact | SHA-256 |
+|---|---|
+| Manifest | `78c09f4fe9399c2eda96a3b9568f993c1174d1fb2387104a4a202744dd72506a` |
+| Guest archive | `b12347e01e9fb686577f0c901cf87008fb05f8d343ca55bd149f6e00b81339de` |
+| Native client | `94998109bc400d8355a060adabfd7a084e85d7beb47b0a82d325ed581d01e79d` |
+| LTS kernel | `7bf21cf40f1c5034801d3d3dc807e200d8f02218e48a16b9d386d894ddba94cf` |
+| Synthetic reports | `b54c0f872483d3a911b2cf14fce258c38e91ebd6fe6d7bd85291bbdf170dfd12` |
+
+Ignored `build/m537/` retained 758,292,480 allocated bytes. No guest
+boot, compositor launch, live graphics query, system installation,
+timing acquisition, production change or publication. All four runtime
+cases await separate owner approval. Virtual DRM, llvmpipe, seat access,
+queue eligibility and guest evidence transport remain unverified.
+
 ## M5.36 Local coordinated implementation — 2026-12-23
 
 The [M5.36 implementation](m5.36.md) passed local device-free

@@ -1,5 +1,16 @@
 # Evaluation design
 
+## M5.37 Isolated compositor runtime preparation — 2026-12-23
+
+The approved [offline harness](m5.37.md) reconstructs M5.36 evidence
+around deterministic initramfs assembly. One image holds both pairs.
+A case selects private loader paths and async configuration in a fresh
+TCG machine. Bind serial evidence to its launch and compare runtime maps,
+DRM and renderer logs, native client events and isolated coordinator
+coverage. Classify incomplete observations separately from violations
+and unavailable capabilities. Aggregate path coverage and observable
+feedback cannot establish individual physical flip ownership.
+
 ## M5.36 Local coordinated implementation — 2026-12-23
 
 The approved [M5.36 implementation](m5.36.md) uses a versioned optional
