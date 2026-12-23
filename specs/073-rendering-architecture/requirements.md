@@ -1,5 +1,24 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.41 Per-request presentation attribution — 2026-12-23
+
+Owner approved the M5.41 plan on 2026-12-23 for offline investigation,
+private tooling, synthetic verification and instrumentation design only.
+M5.42 implementation and guest execution require separate approval.
+
+R1. Verify retained builds, manifest and four historical captures and reports.
+Show why matching public observations cannot prove ownership.
+
+R2. Reconstruct each surviving request through applied content, sampling,
+submission and private DRM ownership to one terminal. Account for negative
+outcomes and withdrawal. Fail closed on incomplete or conflicting evidence.
+
+R3. Separate attribution, payload and time accuracy. Exercise valid and
+adversarial schedules twice with identical canonical reports.
+
+R4. Specify bounded private observation and future approvals. Preserve
+all qualification gates and historical evidence.
+
 ## M5.40 Process-isolated runtime validation — 2026-12-23
 
 Owner approved the [M5.40 handoff](m5.39.md) on 2026-12-23.

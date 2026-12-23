@@ -1,5 +1,17 @@
 # Evaluation design
 
+## M5.41 Per-request presentation attribution — 2026-12-23
+
+Owner approved the M5.41 plan on 2026-12-23 for offline investigation,
+private tooling, synthetic verification and instrumentation design only.
+M5.42 implementation and guest execution require separate approval.
+
+Use the [M5.41 contract](m5.41.md) and a private Python replay. Join
+generation-scoped resources and unique handles through a state machine.
+Derive eligible owners before checking delivery witnesses. Buffer early
+events until acceptance. Keep the synthetic oracle outside the verifier.
+Treat historical aggregate evidence as insufficient for this new question.
+
 ## M5.40 Process-isolated runtime validation — 2026-12-23
 
 Owner approved the [M5.40 handoff](m5.39.md) on 2026-12-23.

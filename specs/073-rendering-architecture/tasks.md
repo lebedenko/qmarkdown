@@ -1,5 +1,18 @@
 # Mapped tasks
 
+## M5.41 Per-request presentation attribution — 2026-12-23
+
+Owner approved the M5.41 plan on 2026-12-23 for offline investigation,
+private tooling, synthetic verification and instrumentation design only.
+M5.42 implementation and guest execution require separate approval.
+
+- [x] R1 — Check pins and reconstruct historical scores offline.
+- [x] R2 — Implement versioned records and ownership replay in `qualification/m541`.
+- [x] R3 — Check collision, retry, queue, lifetime, corruption and payload
+  cases, M5.36 schedules and repeatability.
+- [x] R4 — Audit pinned sources, document [M5.42 handoff](m5.41.md),
+  run local checks and record [results](verification.md).
+
 ## M5.40 Process-isolated runtime validation — 2026-12-23
 
 Owner approved the [M5.40 handoff](m5.39.md) on 2026-12-23.

@@ -1,5 +1,50 @@
 # Actual verification
 
+## M5.41 Per-request presentation attribution — 2026-12-23
+
+**Offline acceptance passed.** The owner approved the [M5.41 contract](m5.41.md)
+for private offline work only. No compositor rebuild, guest boot, host
+graphics interaction, timing acquisition, installation or publication.
+
+The M5.39 manifest, guest archive, both M5.36 source trees, build records,
+built files and retained native replay reports matched the recorded hashes.
+The original live build check stopped on dependency drift. For both builds
+the current host differs for libgio, libglib, libgmodule and libgobject
+(2.0.so.0). Reading those four members from the pinned guest archive
+recovered the exact recorded library hashes. This validates the retained
+inputs only. The live build gate remains blocked.
+
+All four M5.40 serial streams, sidecars, decoded profiles and both reports
+per case matched the pins below. Fresh M5.39 scoring reproduced each pass
+byte for byte. All 48 presented callbacks had zero sequence. Individual
+ownership remains unproven for every historical case.
+
+The 26 synthetic cases include five M5.36 schedules. Matching public
+observations admitted two distinct private owners. Correct delivery passed
+and swapped witnesses failed. Early events, retries, queued results, shared
+requests, background work and negative outcomes matched expectations.
+The payload mutation retained exact attribution and failed payload
+comparison. No timestamp accuracy verdict advanced. Two independent reads
+of the corpus produced identical canonical reports.
+
+| Ignored artifact in build/m541 | Bytes | SHA-256 |
+|---|---:|---|
+| history.json | 525 | `d2c50eafe4169992a4efd65e3c52edf93d1b55fccb550bbe756e0a117c1a0a4d` |
+| corpus.json | 14,539 | `7496de75c50afed3da7f32af05998106caa5dd505acc996cb532106c6d3cc294` |
+| one.json and two.json each | 6,406 | `2fb2364d2b3e10840e7801e10da9b9bf5249779b3d13c1ebbea0577a1297cfa1` |
+
+Eight focused tests passed. The sandbox blocked private socket fixtures.
+With private sockets available and host display variables removed, all
+356 qualification tests passed. Ruff lint and format, documentation,
+storage, `git diff --check` and all 99 tests in `task check` passed.
+Allocated bytes were 81,920 for M5.41 including local logs, 758,734,848
+for M5.39 including M5.40 and 11,064,881,152 for M5.36.
+
+Preserve rendering reference C, the failed M5.1 verdict, M5.26 uncertainty
+constraints, M5.30 timestamp policy and all existing qualification gates.
+Recommend only [M5.42 private instrumentation and offline preparation](m5.41.md)
+under separate approval. Guest validation requires later approval.
+
 ## M5.40 Process-isolated runtime validation — 2026-12-23
 
 **All four cases passed.** The owner approved the [M5.40 handoff](m5.39.md)
