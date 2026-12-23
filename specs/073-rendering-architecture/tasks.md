@@ -1,5 +1,15 @@
 # Mapped tasks
 
+## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
+
+The owner approved the [M5.32 procedure](m5.32.md).
+
+- [x] Audit source and installed paths, including fallback and queue identity.
+- [x] Verify both historical chains and reconstruct protocol associations.
+- [x] Test exact joins, conversion hypotheses, uncertainty and rejection cases.
+- [x] Specify the conditional pilot and record one decision, both replays
+  and local [verification](verification.md).
+
 ## M5.31 Intel native timing capture — 2026-12-23
 
 The owner approved the [M5.31 procedure](m5.31.md).

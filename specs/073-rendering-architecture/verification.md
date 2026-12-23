@@ -1,5 +1,58 @@
 # Actual verification
 
+## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
+
+The [offline audit](m5.32.md) demonstrated low-word forwarding and
+microsecond flooring at DRM flip serialization on the ordinary path.
+Hyprland skips tagging new queue entries. **Correct and verify this
+association defect offline** before considering acquisition. Historical
+misdelivery remains unresolved. C stays the reference and M5.1 remains
+failed. No native runs, builds or qualification changes.
+
+### Separate historical reconstructions
+
+- M5.25 yielded 50 processes, 56,889 microsecond-aligned motion frames
+  and 56,839 intervals. High words were zero. Low words ranged from
+  280,362,988 to 3,702,504,739. Within processes, 53,799 advances were
+  one, 2,966 two and 74 three. No repeats or reversals. Each process
+  retains its separate startup result and request-list hash.
+- Six protocol preflights yielded 5,896 primary requests including six
+  startups. All 5,894 available secondary comparisons agreed. Two final
+  secondary responses remained pending. Across all requests 12 were
+  pending, 14 unread and none discarded. There were 118 nonprimary
+  commits before the first primary, 16,960 between primaries and 38
+  after the last. Count each presented commit once and 11,476 remain,
+  with high zero, lows 280,348,392–1,833,477,127 and positive steps
+  from one through 59 with gaps in that range. Primary motion alone
+  had 4,576 single, 1,307 double and one triple advance. Both populations
+  showed flags 7 and local output proxy 26. Same-commit agreement
+  cannot resolve output submission identity.
+- M5.31 reproduced 32 distinct sequences in 32 observations, all with
+  nonzero ns residues, six after exit and timestamp and interval GCDs
+  of 1 ns. Floor and nearest differed on 16. Rounding first to 100 ns
+  changed nearest on two. Floor then nearest always equalled floor.
+  No Wayland observations belong to this run.
+- On four synthetic floor pairs, direct matched zero, floor and repeated
+  floor-then-nearest four, nearest two and intermediate rounding one.
+  Both nearest exceptions were −1,000 ns. The intervening refresh
+  remained unmatched. All five synthetic sources have separate reports
+  within each replay. No physical accuracy bound follows.
+
+### Acceptance and retained evidence
+
+The 11 focused tests passed. Qualification passed 285 tests with private
+mock sockets outside the sandbox. Desktop passed five. Ruff lint and
+format passed across 92 files. Documentation, storage, whitespace and
+task check (99 tests) passed. The two fresh replays matched byte for byte.
+Historical checks before and after acceptance covered M5.25 raw reports,
+logs and timelines, both final M5.26 summaries, 48 M5.27/M5.28 hashes,
+M5.29 tools and evidence, M5.30 manifest and reports and all five
+[M5.31 pins](qualification/m532.py). Ignored build/m532 retains 8,216,576
+allocated bytes. SHA-256 digests follow.
+
+- Prepared manifest `d191190df19d6c014e8226ff83b03532f5752f07005117068908cdafdcec89ae`
+- Both reports `859ec20719f0e85d729380ab4cf8f737e7b9e7ddda6c4cd09f5337d6bd1fb039`
+
 ## M5.31 Intel native timing capture — 2026-12-23
 
 **Sub-microsecond numerical information.** The sole [approved

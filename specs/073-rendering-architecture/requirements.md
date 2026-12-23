@@ -1,5 +1,13 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
+
+The owner approved [M5.32](m5.32.md) for offline source and evidence
+analysis, private Python tooling, synthetic validation and prospective
+design only. Identify the first microsecond conversion and require exact
+counter and commit evidence before accepting any association. Preserve
+separate capture epochs, C and failed M5.1.
+
 ## M5.31 Intel native timing capture — 2026-12-23
 
 The owner approved [M5.31](m5.31.md) to determine numerical resolution

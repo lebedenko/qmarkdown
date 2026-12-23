@@ -1,5 +1,12 @@
 # Evaluation design
 
+## M5.32 Intel timestamp provenance and sequence association — 2026-12-23
+
+The approved [M5.32 design](m5.32.md) follows the cached Intel pair
+through DRM flips to client feedback. Require independently evidenced
+counter semantics and commit identity before comparing integer conversions.
+Retain M5.26 uncertainty bounds and controls. Design only for native work.
+
 ## M5.31 Intel native timing capture — 2026-12-23
 
 The approved [M5.31 design](m5.31.md) binds a fresh reservation to
