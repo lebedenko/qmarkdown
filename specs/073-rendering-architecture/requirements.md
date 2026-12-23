@@ -1,5 +1,16 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.35 Coordinated presentation ownership contract — 2026-12-23
+
+The owner approved [M5.35](m5.35.md) for read-only investigation,
+private modeling, synthetic verification and technical design. Preserve
+commit scheduling and every legitimate presentation. Account for each
+accepted submission and live request exactly once across retries,
+replacement, reentry and teardown. Prefer an additive interface with
+explicit mixed-version behavior. Preserve M5.34 and earlier evidence,
+C as rendering reference and the failed M5.1 verdict. No upstream
+changes, builds, native acquisition or gate changes.
+
 ## M5.34 Compositor-side presentation ownership design — 2026-12-23
 
 The owner approved [M5.34](m5.34.md) on 2026-12-23 for read-only

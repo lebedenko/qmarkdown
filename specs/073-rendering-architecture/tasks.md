@@ -1,5 +1,18 @@
 # Mapped tasks
 
+## M5.35 Coordinated presentation ownership contract — 2026-12-23
+
+The owner approved the [M5.35 procedure](m5.35.md).
+
+- [x] Audit both pinned revisions and installed headers, including all
+  retry, displacement, resource lifetime and teardown paths.
+- [x] Compare three interfaces against frozen feedback records, bounded
+  races and separate injections. Verify exact delivery and uncertainty.
+- [x] Specify registration, ownership transfer, terminal delivery,
+  ordered upstream changes, adoption matrix and future regressions.
+- [x] Reconstruct historical evidence, compare deterministic reports
+  and record local [verification](verification.md).
+
 ## M5.34 Compositor-side presentation ownership design — 2026-12-23
 
 The owner approved the [M5.34 procedure](m5.34.md).

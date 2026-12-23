@@ -1,5 +1,53 @@
 # Actual verification
 
+## M5.35 Coordinated presentation ownership contract — 2026-12-23
+
+The [contract comparison](m5.35.md) selected B, an optional tracked
+submission with a terminal callback. A fixed the original retained and
+replaced histories but left a no-flip success open and delivered an
+unrelated substituted primary. The substitution is conditional on
+modeset buffer acquisition and driver behavior. C also passed and
+requires more shared interface changes. No upstream changes, builds,
+live queries, acquisition or gate changes. Rendering reference C and
+the failed M5.1 verdict stand.
+
+Inspected both pinned revisions and compared four installed public
+headers per component byte for byte. The 16 version/backend probes
+selected eight historical, six compatibility and two strict paths.
+These are model results. Binary and runtime compatibility remain open.
+
+All 466 frozen schedules reproduced the prior backend design's feedback
+records under B and C. New breadth-first search visited 22 states,
+merged 16 arrivals and retained two terminal representatives. Counts
+below are schedules with any invariant violation.
+
+| Group | Schedules | A notices | B callback | C integrated |
+|---|---:|---:|---:|---:|
+| Inherited bounded, focused, lifecycle and outputs | 461 | 0 | 0 | 0 |
+| Contract cases | 15 | 2 | 0 | 0 |
+| Result, flip and cancellation races | 2 | 0 | 0 | 0 |
+| Inherited injections | 5 | 3 | 0 | 0 |
+| Additional injections | 6 | 0 | 0 | 0 |
+
+B accounted for 934 accepted submissions and 1,294 requests across
+489 schedules with zero violations. Injected cases were scored
+separately and excluded from selection. The unchanged M5.32 synthetic
+join reproduced shared provenance, sequences 301 and 302, zero residuals,
+95/99 ns candidate bounds and 105/109 ns combined bounds. Unproven
+associations blocked conversion. M5.26 and M5.30 remain unchanged.
+
+All 15 focused tests and selftest passed. The sandbox blocked private
+mock Wayland connections. All 326 qualification tests passed outside
+the sandbox. Desktop passed five. Ruff lint and formatting passed for
+108 files. Documentation, storage, whitespace and task check (99 tests)
+passed. Before and after acceptance the three M5.34 pins below matched
+and the inherited chain reconstructed. Both canonical reports matched
+each other and fresh reconstruction. Ignored build/m535 retains
+905,216 allocated bytes.
+
+- Manifest SHA-256 `88e02f5c4e39cf035b801e9599419a166d67e818887d817e147a966e45ab725c`
+- Both reports SHA-256 `118b5838d3aa9fe7974a65fd998fe168f11a6a9fee2208c54fbfa5454a6b379a`
+
 ## M5.34 Compositor-side presentation ownership design — 2026-12-23
 
 The [design comparison](m5.34.md) selected ownership candidate C under

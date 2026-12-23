@@ -1,5 +1,16 @@
 # Evaluation design
 
+## M5.35 Coordinated presentation ownership contract — 2026-12-23
+
+The approved [coordinated design](m5.35.md) compares public-ID
+lifecycle notices, an optional callback per submission and integrated
+identity. Separate backend state from compositor observations and score
+with independent workload records. Bind all 466 inherited schedules,
+additional races, fault injections and migration probes to the pinned
+sources and unchanged M5.32 association checks. The selected callback
+context distinguishes the accepted attempt without changing shared
+event layouts. Runtime and binary compatibility remain unverified.
+
 ## M5.34 Compositor-side presentation ownership design — 2026-12-23
 
 The approved [M5.34 design](m5.34.md) compares isolated queues,
