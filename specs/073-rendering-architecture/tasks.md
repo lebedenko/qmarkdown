@@ -1,5 +1,15 @@
 # Mapped tasks
 
+## M5.39 Process-isolated coverage preparation — 2026-12-23
+
+Owner approved the offline requirements, design and tasks on 2026-12-23.
+
+- [x] R1 — Verify retained inputs and test both prefixes with child writers.
+- [x] R2 — Bind capture and scoring to PID, executable, nonce and path.
+  Check invalid provenance, metadata, run count and the four synthetic cases.
+- [x] R3 — Replay historical evidence, compare independent assemblies,
+  revalidate builds, run local checks and record results and [handoff](m5.39.md).
+
 ## M5.38 Isolated compositor runtime validation — 2026-12-23
 
 The owner approved M5.38 requirements, design and tasks on 2026-12-23

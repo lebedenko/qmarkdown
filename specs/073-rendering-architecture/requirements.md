@@ -1,5 +1,17 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.39 Process-isolated coverage preparation — 2026-12-23
+
+Owner approved the offline requirements, design and tasks on 2026-12-23.
+
+R1. Demonstrate shared and PID-specific GCC coverage with fork, successful
+exec and failed exec offline. Stop if PID expansion fails. R2. Require
+fresh single-run evidence bound to the live compositor and preserve all
+[M5.37 gates](m5.37.md). R3. Preserve historical inputs and verdicts,
+reproduce the replacement image and document the handoff. No guest,
+compositor rebuild, host graphics, physical tests, timing, production
+or public API changes, installation or publication.
+
 ## M5.38 Isolated compositor runtime validation — 2026-12-23
 
 Owner approval on 2026-12-23 covers up to four disposable local boots

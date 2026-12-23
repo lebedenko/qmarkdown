@@ -1,5 +1,51 @@
 # Actual verification
 
+## M5.39 Process-isolated coverage preparation — 2026-12-23
+
+**Offline preparation passed.** [Reproduction and M5.40 handoff](m5.39.md)
+require separate approval before any boot. No compositor rebuild, guest
+execution, host graphics interaction, physical testing, timing acquisition,
+installation, production change or publication occurred.
+
+GCC 16.2.1 (20260810) produced one four-run profile with a shared prefix.
+With `%p`, the normally exiting parent, returning child, successful exec
+and failed exec each produced one run in their respective PID directories.
+This reproduces the merging mechanism. M5.38 does not establish how many
+distinct processes contributed those six runs. The original manifest, image, sidecar, serial,
+decoded profile and both reports matched their recorded hashes. Historical
+replay reproduced the insufficient-evidence verdict for six runs.
+
+Seven focused tests passed. The guest selection fragment rejected missing
+and duplicate profiles and bounded 40 other writers to 32. Real gcov
+accepted a synthetic single-run synchronous reference with the pinned
+baseline notes. Invalid PID, nonce, executable, hash, path, inventory,
+profile multiplicity, version, stamp, checksum, notes and merged summary
+were rejected. All four synthetic cases with injected submission counts
+passed twice with byte-identical replay reports per case.
+
+Prepare and independent dry-run agreed on both hashes. Both revalidated
+M5.36 inventories, compatibility, sanitizers, reports and fresh native
+reconstruction before and after assembly. The manifest pins all 29
+[M5.37 inputs](m5.37.md) plus eight replacement harness and test files.
+Independent newc inspection matched all 530 regular file digests.
+Only guest init changed. Actual guest profile flushing, transport and
+matrix outcomes remain unverified.
+
+| Artifact | SHA-256 |
+|---|---|
+| Canonical manifest | `57215b949ed27f3374c661f8df02d144723965dced8f20892fbde46aae73d1ee` |
+| Guest archive | `14260e4ee97d49ecaa81acd6d35af0ba2fd6f0d648abeb97a56377ef69c6d1e8` |
+| Guest init | `4fdda3cb5871e82dd4392628045b5c045a92348921afc08fb6e1538f9e3ff263` |
+| GCC | `8aac907d6fbf40394b424b5fa4a2ad1aa291dac7d3a0315c5b415c1f5ace1287` |
+| gcov | `1b56b0bb722734b65a1dfc025b8878bd70a0c81e465b07c8cbed6203ccf3d305` |
+
+The sandbox blocked older private socket tests. With private sockets
+available and host display variables removed, all 348 qualification tests
+passed. Bash syntax and Ruff lint and formatting passed for the new harness.
+Documentation, storage, `git diff --check` and all 99 tests in `task check` passed.
+Allocated bytes under ignored build directories were 758,329,344 for
+M5.39, 758,382,592 for M5.37 including M5.38 and 11,064,881,152 for M5.36.
+
 ## M5.38 Isolated compositor runtime validation — 2026-12-23
 
 **Insufficiently evidenced.** One [supervised boot](m5.37.md) used the

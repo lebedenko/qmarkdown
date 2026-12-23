@@ -1,5 +1,17 @@
 # Evaluation design
 
+## M5.39 Process-isolated coverage preparation — 2026-12-23
+
+Owner approved the offline requirements, design and tasks on 2026-12-23.
+
+Verify retained hashes first. Compare GCC prefixes in a local fixture.
+Require an absent nonce root, then use `/profiles/<nonce>/%p`. Bind the
+launched PID to live executable and library hashes and select only its
+exact coordinator path after shutdown. Include bounded other writer IDs
+and provenance inside the hashed payload. Validate before applying the
+unchanged coverage and runtime gates. Isolate replacement artifacts in
+ignored `build/m539/`. M5.40 requires separate manifest approval.
+
 ## M5.38 Isolated compositor runtime validation — 2026-12-23
 
 Use the [M5.37 supervisor and scorer](m5.37.md) with manifest SHA-256
