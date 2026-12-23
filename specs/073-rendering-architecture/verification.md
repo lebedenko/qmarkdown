@@ -1,5 +1,80 @@
 # Actual verification
 
+## M5.36 Local coordinated implementation — 2026-12-23
+
+The [M5.36 implementation](m5.36.md) passed local device-free
+acceptance. Pristine and modified Aquamarine and Hyprland built with
+the same toolchain. Both patches applied cleanly and the reconstructed
+trees matched after generated-file exclusions. No pre-existing compile
+failure. Incremental test discovery reported stale gcov profile
+checksums after source edits. Coverage counts were not used as evidence.
+
+The controlled DRM fixture exercised legacy and atomic commits, explicit
+fence rejection and retry, max_bpc and all-head retries, sibling events,
+state retention and failed rearm, no-flip success, primary substitution,
+immediate tearing, nested submission, reassignment, stale and duplicate
+events, queued ordering, cancellation, failure, shutdown and exhaustion.
+An intermediate shutdown test exposed an outstanding scheduler flag.
+The shared result path now clears it, and resubmission passed. Review
+also caught a missed cursor failure fallback. Both rejection exits now
+require the same applied content to be sampled again.
+
+ASan and UBSan passed for the instrumented library, controlled DRM
+fixture and native replay. TSan passed for isolated CommitThread worker
+and cancellation tests. The sandbox prevented LeakSanitizer thread
+inspection and private Wayland client setup. Final runs outside it
+passed with leak detection enabled. No sanitizer findings in those runs.
+
+| Hyprland consumer | Baseline library | Modified library |
+|---|---:|---:|
+| Baseline GoogleTests | 853/853 | 853/853 |
+| Modified GoogleTests | 854/854 | 854/854 |
+
+Aquamarine attachments, output and commitThread passed in all four
+combinations. The new Wayland fixture checked request creation,
+withdrawal, actual presented and discarded messages, replacement,
+append and unmap. Loader relocation checks passed. The optional
+discovery symbol has no mandatory consumer relocation. All 10,914
+baseline dynamic definitions remain, including a weak optional-value
+helper initially lost while avoiding eager token allocation. The
+modified library adds 47 definitions. SONAME remains
+`libaquamarine.so.15`. Fifteen size/alignment pairs and eight offsets
+matched. Version, size, missing function and unsupported-output probes
+selected compatibility. These checks cover the exercised ABI and
+loader paths. Live drivers and third-party plugins remain unverified.
+
+| Native adapter | Schedules | Accepted and closed | Requests | Presented | Violations |
+|---|---:|---:|---:|---:|---:|
+| Source-supported | 478 | 921 | 1,281 | 579 | 0 |
+| Injected | 11 | 13 | 13 | 12 | 0 |
+| Total | 489 | 934 | 1,294 | 591 | 0 |
+
+All 591 legitimate presentations survived. Another 695 requests were
+discarded and eight destroyed. No duplicate terminals, unrelated
+deliveries or shortest counterexamples. In the M5.34 pair, preserving
+the owner delivered sequence 301 and replacing it discarded request
+100 despite the identical public sequence. The unchanged M5.32 join
+reproduced sequences 301 and 302, shared provenance, zero residuals,
+95/99 ns candidate bounds and 105/109 ns combined bounds.
+
+The six focused tests, 332 qualification tests and five desktop tests
+passed. Ruff lint and formatting passed for 113 files. Documentation,
+storage, repository and upstream whitespace checks passed. `task check`
+passed all 99 tests. The pinned M5.35
+manifest and both reports matched before and after acceptance, including
+fresh reconstruction through the inherited chain. The two M5.36 reports
+were byte-identical. Ignored `build/m536` retained 11,074,088,960
+allocated bytes including the independent builds and sanitizer outputs.
+
+| Local evidence | SHA-256 |
+|---|---|
+| Aquamarine patch | `6d523efd580b7aa34f194ba272f000b5ad1a4574e2eb88308ecd6e361253def8` |
+| Hyprland patch | `4333ae2002e4031938480d15d3d22ceee92308e896abb0d0fe53560e28aeba07` |
+| Prepared manifest | `bc63f6d04db29781982930ed148507aec60692f96071944461b53c56565d2051` |
+| Baseline build | `88efde76f2d45e0c10869751a440e0ec8d4f3c055a5fab719ab611d69c275a8b` |
+| Modified build | `14c307f77d97a4c8df5888421680e72325543449f6a4da14241c06720b2557c9` |
+| Both replay reports | `fbd2c0fa862fa7e03f18ecb64d74bf888553907efabac700ca41996c6ab605f5` |
+
 ## M5.35 Coordinated presentation ownership contract — 2026-12-23
 
 The [contract comparison](m5.35.md) selected B, an optional tracked

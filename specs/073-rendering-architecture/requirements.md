@@ -1,5 +1,19 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.36 Local coordinated implementation — 2026-12-23
+
+The owner approved the [M5.36 plan](m5.36.md) for isolated local
+implementation and device-free verification on 2026-12-23. Apply M5.35
+candidate B to Hyprland 0.57.2 and Aquamarine 0.16.0. Preserve the
+existing commit paths, legacy event payloads and consumer ABI. A
+rejection transfers no ownership. Require exactly one terminal for each
+accepted registration and no unrelated deliveries. Check both library
+versions with each consumer and all 489 frozen schedules.
+
+Keep upstream working trees, installed packages, the session, Qt Markdown
+production code and qualification gates untouched. No live graphics
+access, timing acquisition or publication.
+
 ## M5.35 Coordinated presentation ownership contract — 2026-12-23
 
 The owner approved [M5.35](m5.35.md) for read-only investigation,

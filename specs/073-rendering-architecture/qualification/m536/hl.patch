@@ -1,0 +1,866 @@
+diff --git a/src/output/Monitor.cpp b/src/output/Monitor.cpp
+index 7775fca..e1b77ef 100644
+--- a/src/output/Monitor.cpp
++++ b/src/output/Monitor.cpp
+@@ -114,6 +114,7 @@ CMonitor::~CMonitor() {
+ }
+ 
+ void CMonitor::onConnect(bool noRule) {
++    m_commitCoordinator->connectOutput();
+     Event::bus()->m_events.monitor.preAdded.emit(m_self.lock());
+     CScopeGuard x = {[]() { State::monitorLayoutController()->arrange(); }};
+ 
+@@ -153,7 +154,8 @@ void CMonitor::onConnect(bool noRule) {
+             flags &= ~Aquamarine::IOutput::AQ_OUTPUT_PRESENT_HW_CLOCK;
+         }
+ 
+-        PROTO::presentation->onPresented(m_self.lock(), ts, event.refresh, event.seq, flags, event.commitID, event.presented);
++        if (!m_commitCoordinator->strict())
++            PROTO::presentation->onPresented(m_self.lock(), ts, event.refresh, event.seq, flags, event.commitID, event.presented);
+ 
+         m_commitCoordinator->onPresented(event.commitID, event.presented);
+ 
+@@ -2011,16 +2013,33 @@ bool CMonitor::attemptDirectScanout() {
+ 
+     // #TODO this entire bit needs figuring out, vrr goes down the drain without it
+     if (PBUFFER == m_output->state->state().buffer && *PSAME) {
+-        PSURFACE->presentFeedback(Time::steadyNow(), m_self.lock());
+-        PROTO::presentation->tagQueued(m_self.lock(), 0, m_tearingState.activelyTearing, m_vrrActive);
++        // A repeated buffer cannot present new feedback unless this commit
++        // also submits a sampled primary.
++        const bool primary = m_scanoutNeedsCursorUpdate && (m_output->state->state().committed & Aquamarine::COutputState::AQ_OUTPUT_STATE_BUFFER);
++        PSURFACE->presentFeedback(Time::steadyNow(), m_self.lock(), false, m_commitCoordinator->draw.get(), true);
++        if (!m_commitCoordinator->strict())
++            PROTO::presentation->tagQueued(m_self.lock(), 0, m_tearingState.activelyTearing, m_vrrActive);
+ 
+         if (m_scanoutNeedsCursorUpdate) {
+             if (!m_state.test()) {
++                if (m_commitCoordinator->draw)
++                    m_commitCoordinator->draw->fallback();
+                 LOG(Log::TRACE, "attemptDirectScanout: failed basic test on cursor update");
+                 return false;
+             }
+ 
+-            if (!m_output->commit()) {
++            bool ok;
++            if (primary && m_commitCoordinator->draw) {
++                auto batch = std::move(m_commitCoordinator->draw);
++                batch->capture(PBUFFER);
++                ok = m_commitCoordinator->commitCursorPrimary(batch);
++                if (!ok)
++                    m_commitCoordinator->draw = std::move(batch);
++            } else
++                ok = m_output->commit();
++            if (!ok) {
++                if (m_commitCoordinator->draw)
++                    m_commitCoordinator->draw->fallback();
+                 LOG(Log::TRACE, "attemptDirectScanout: failed to commit cursor update");
+                 m_lastScanout.reset();
+                 return false;
+@@ -2079,8 +2098,10 @@ bool CMonitor::attemptDirectScanout() {
+         return false;
+     }
+ 
+-    PSURFACE->presentFeedback(Time::steadyNow(), m_self.lock());
++    PSURFACE->presentFeedback(Time::steadyNow(), m_self.lock(), false, m_commitCoordinator->draw.get(), true);
+ 
++    if (m_commitCoordinator->draw)
++        m_commitCoordinator->draw->capture(PBUFFER);
+     auto    damageTransaction = m_damage.beginTransaction();
+     CRegion scanoutDamage     = damageTransaction.getBufferDamage(1);
+     // the ring is in transformed space, the fb we hand to KMS is in pixel space
+@@ -2113,10 +2134,15 @@ bool CMonitor::attemptDirectScanout() {
+         .tearing           = m_tearingState.activelyTearing,
+         .vrr               = m_vrrActive,
+         .previousFormat    = previousFormat,
++        .batch             = std::move(m_commitCoordinator->draw),
+     };
+ 
+     const auto result = m_commitCoordinator->submit(std::move(frame));
+     if (result == COutputCommitCoordinator::SUBMIT_FAILED) {
++        if (frame.batch) {
++            frame.batch->fallback();
++            m_commitCoordinator->draw = std::move(frame.batch);
++        }
+         LOG(Log::TRACE, "attemptDirectScanout: failed to scanout surface");
+         m_lastScanout.reset();
+         return false;
+@@ -2601,9 +2627,9 @@ void CMonitorState::ensureBufferPresent() {
+     m_owner->m_output->swapchain->rollback(); // restore the counter, don't advance the swapchain
+ }
+ 
+-bool CMonitorState::commit() {
++bool CMonitorState::commit(const std::function<bool()>& submit) {
+     if (m_owner->m_commitCoordinator->deferStateCommit())
+-        return true;
++        return !submit;
+ 
+     if (!updateSwapchain())
+         return false;
+@@ -2612,8 +2638,7 @@ bool CMonitorState::commit() {
+ 
+     ensureBufferPresent();
+ 
+-    bool ret = m_owner->m_output->commit();
+-    return ret;
++    return submit ? submit() : m_owner->m_output->commit();
+ }
+ 
+ bool CMonitorState::test() {
+diff --git a/src/output/Monitor.hpp b/src/output/Monitor.hpp
+index c37e48c..8ad4928 100644
+--- a/src/output/Monitor.hpp
++++ b/src/output/Monitor.hpp
+@@ -48,7 +48,7 @@ namespace Monitor {
+         CMonitorState(CMonitor* owner);
+         ~CMonitorState() = default;
+ 
+-        bool commit();
++        bool commit(const std::function<bool()>& submit = {});
+         bool test();
+         bool updateSwapchain();
+         void applyModeWithSwapchain(const SP<Aquamarine::SOutputMode>& mode);
+diff --git a/src/output/MonitorFrameScheduler.cpp b/src/output/MonitorFrameScheduler.cpp
+index 7c76e17..77bbdb3 100644
+--- a/src/output/MonitorFrameScheduler.cpp
++++ b/src/output/MonitorFrameScheduler.cpp
+@@ -67,8 +67,8 @@ void CMonitorFrameScheduler::onPresented() {
+ 
+     LOG(Log::TRACE, "CMonitorFrameScheduler: {} -> onPresented, missed, committing pending at the earliest convenience.", PMONITOR->m_name);
+ 
+-    g_pEventLoopManager->doLater([m = PHLMONITORREF{PMONITOR}] {
+-        if (!m || !m->m_output)
++    g_pEventLoopManager->doLater([m = PHLMONITORREF{PMONITOR}, ticket = PMONITOR->m_commitCoordinator->stagedTicket(), scheduler = m_self] {
++        if (!m || !m->m_output || !scheduler || ticket != m->m_commitCoordinator->stagedTicket() || (!ticket && m->m_commitCoordinator->strict()))
+             return;
+ 
+         auto ml = m.lock();
+diff --git a/src/output/OutputCommitCoordinator.cpp b/src/output/OutputCommitCoordinator.cpp
+index 1338270..14081c0 100644
+--- a/src/output/OutputCommitCoordinator.cpp
++++ b/src/output/OutputCommitCoordinator.cpp
+@@ -12,8 +12,65 @@
+ #include <cerrno>
+ #include <cstring>
+ #include <utility>
++#include <dlfcn.h>
+ 
+ using namespace Monitor;
++static CPresentationAttempts attempts;
++
++bool COutputCommitCoordinator::commitCursorPrimary(const std::shared_ptr<CPresentationBatch>& batch) {
++    SFrame frame{.kind = FRAME_DIRECT_SCANOUT, .tearing = m_monitor->m_tearingState.activelyTearing, .vrr = m_monitor->m_vrrActive, .batch = batch};
++    return !tracked(frame, nullptr).error;
++}
++
++void COutputCommitCoordinator::connectOutput() {
++    cancelPending();
++    generation          = std::make_shared<int>();
++    attached            = m_monitor->m_output.get();
++    const auto discover = reinterpret_cast<decltype(&aq_tracking_v1)>(dlsym(RTLD_DEFAULT, "aq_tracking_v1"));
++    table               = negotiate(discover ? discover() : nullptr, attached);
++}
++
++std::shared_ptr<CPresentationBatch> COutputCommitCoordinator::beginDraw() {
++    if (!table || !generation)
++        return {};
++    m_stagedRender.reset();
++    auto batch        = std::make_shared<CPresentationBatch>();
++    batch->generation = generation;
++    return batch;
++}
++
++Aquamarine::IOutput::SCommitSubmission COutputCommitCoordinator::tracked(SFrame& frame, const Aquamarine::IOutput::SCommitOptions* options) {
++    auto batch  = frame.batch;
++    auto output = m_monitor->m_output;
++    if (!batch || !generation || batch->generation.lock() != generation || output.get() != attached || !table)
++        return {.error = ENODEV};
++    if (options && !(table->support(attached) & 2))
++        return {.error = ENOTSUP};
++    batch->tag(frame.tearing, frame.vrr);
++    if (batch->primary.lock() != output->state->state().buffer)
++        batch->finish(false);
++
++    const auto handle = attempts.begin(generation.get(), attached, [batch, monitor = m_monitor->m_self, output = attached](const Tracking::Terminal& terminal) {
++        auto mon = monitor.lock();
++        if (!mon || batch->generation.expired() || mon->m_output.get() != output)
++            return;
++        auto when  = terminal.when;
++        auto flags = terminal.flags;
++        if (when.tv_sec <= 2) {
++            clock_gettime(CLOCK_MONOTONIC, &when);
++            flags &= ~Aquamarine::IOutput::AQ_OUTPUT_PRESENT_HW_CLOCK;
++        }
++        const bool presented = terminal.end == Tracking::End::Presented;
++        batch->finish(presented, when, terminal.refresh, terminal.seq, flags);
++        if (!presented && terminal.publicID)
++            mon->m_commitCoordinator->onPresented(terminal.publicID, false);
++    });
++    if (!handle)
++        return {.error = EOVERFLOW};
++    const auto receipt = table->submit(attached, options, handle, [](uintptr_t key, const Tracking::Terminal* event) noexcept { attempts.receive(key, event); });
++    attempts.resolve(handle, receipt);
++    return {.id = receipt.publicID, .error = receipt.error};
++}
+ 
+ COutputCommitCoordinator::COutputCommitCoordinator(CMonitor* monitor) : m_monitor(monitor) {
+     ;
+@@ -57,6 +114,8 @@ void COutputCommitCoordinator::stageRenderedDamage(const CRegion& damage, bool c
+     m_stagedRender = SStagedRender{
+         .damage         = damage,
+         .copyFBPrepared = copyFBPrepared,
++        .batch          = std::move(draw),
++        .ticket         = std::make_shared<int>(),
+     };
+ }
+ 
+@@ -79,11 +138,13 @@ bool COutputCommitCoordinator::canSubmitAsync(const SFrame& frame) const {
+ 
+ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submit(SFrame&& frame) {
+     if (!m_monitor || !m_monitor->m_output) {
+-        if (m_monitor)
++        if (m_monitor && !table)
+             PROTO::presentation->discardUntagged(m_monitor->m_self.lock());
+         return SUBMIT_FAILED;
+     }
+ 
++    if (frame.batch && !frame.batch->captured)
++        frame.batch->capture(m_monitor->m_output->state->state().buffer);
+     const auto CAPS = m_monitor->m_output->commitCapabilities();
+ 
+     LOG(Log::TRACE, "COutputCommitCoordinator: submit() with caps={}", m_monitor->m_name, sc<uint32_t>(CAPS));
+@@ -99,13 +160,14 @@ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submit(SFrame&
+         options.targetPresentation = m_monitor->m_output->nextVBlank();
+     options.lateCursor = m_monitor->m_output->hasCursorPlane() && (CAPS & Aquamarine::IOutput::AQ_OUTPUT_COMMIT_CAPABILITY_LATE_CURSOR);
+ 
+-    const auto SUBMISSION = m_monitor->m_output->commitAsync(options);
++    const auto SUBMISSION = frame.batch ? tracked(frame, &options) : m_monitor->m_output->commitAsync(options);
+     if (!SUBMISSION.id) {
+         if (SUBMISSION.error == ENOTSUP)
+             return submitSynchronously(std::move(frame));
+ 
+         LOG(Log::TRACE, "Async output commit for {} rejected: {}", m_monitor->m_name, strerror(SUBMISSION.error));
+-        PROTO::presentation->discardUntagged(m_monitor->m_self.lock());
++        if (!table)
++            PROTO::presentation->discardUntagged(m_monitor->m_self.lock());
+         failed(std::move(frame), true);
+         return SUBMIT_FAILED;
+     }
+@@ -116,7 +178,8 @@ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submit(SFrame&
+         frame.damage.reset();
+     }
+     m_pending = std::move(frame);
+-    PROTO::presentation->tagQueued(m_monitor->m_self.lock(), SUBMISSION.id, m_pending->tearing, m_pending->vrr);
++    if (!table)
++        PROTO::presentation->tagQueued(m_monitor->m_self.lock(), SUBMISSION.id, m_pending->tearing, m_pending->vrr);
+ 
+     return SUBMIT_ASYNC;
+ }
+@@ -124,16 +187,24 @@ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submit(SFrame&
+ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submitSynchronously(SFrame&& frame) {
+     LOG(Log::TRACE, "COutputCommitCoordinator: submitting synchronously for {}", m_monitor->m_name);
+ 
+-    PROTO::presentation->tagQueued(m_monitor->m_self.lock(), 0, frame.tearing, frame.vrr);
++    if (!table)
++        PROTO::presentation->tagQueued(m_monitor->m_self.lock(), 0, frame.tearing, frame.vrr);
+ 
+-    bool ok = frame.kind == FRAME_DIRECT_SCANOUT ? m_monitor->m_output->commit() : m_monitor->m_state.commit();
++    auto commit = [&] {
++        if (!frame.batch)
++            return frame.kind == FRAME_DIRECT_SCANOUT ? m_monitor->m_output->commit() : m_monitor->m_state.commit();
++        auto submit = [&] { return !tracked(frame, nullptr).error; };
++        return frame.kind == FRAME_DIRECT_SCANOUT ? submit() : m_monitor->m_state.commit(submit);
++    };
++    bool ok = commit();
+     if (!ok && frame.kind == FRAME_COMPOSED && m_monitor->m_inFence.isValid()) {
+         m_monitor->m_output->state->resetExplicitFences();
+-        ok = m_monitor->m_state.commit();
++        ok = commit();
+     }
+ 
+     if (!ok) {
+-        PROTO::presentation->discardQueued(m_monitor->m_self.lock(), 0);
++        if (!table)
++            PROTO::presentation->discardQueued(m_monitor->m_self.lock(), 0);
+         failed(std::move(frame), true);
+         return SUBMIT_FAILED;
+     }
+@@ -149,7 +220,8 @@ void COutputCommitCoordinator::onCommitResult(const Aquamarine::IOutput::SCommit
+     if (result.status != Aquamarine::IOutput::AQ_OUTPUT_COMMIT_SUBMITTED) {
+         auto frame = std::move(*m_pending);
+         m_pending.reset();
+-        PROTO::presentation->discardQueued(m_monitor->m_self.lock(), result.id);
++        if (!table)
++            PROTO::presentation->discardQueued(m_monitor->m_self.lock(), result.id);
+         LOG(Log::ERR, "Async output commit {} for {} failed: {}", result.id, m_monitor->m_name,
+             result.status == Aquamarine::IOutput::AQ_OUTPUT_COMMIT_CANCELLED ? "cancelled" : strerror(result.error));
+         failed(std::move(frame), false);
+@@ -261,13 +333,18 @@ void COutputCommitCoordinator::flushDeferredStateCommit() {
+ }
+ 
+ void COutputCommitCoordinator::cancelPending() {
++    if (generation)
++        attempts.detach(generation.get());
++    generation.reset();
++    draw.reset();
+     m_stagedRender.reset();
+     m_stateCommitPending = false;
+ 
+     if (!m_pending)
+         return;
+ 
+-    PROTO::presentation->discardQueued(m_monitor->m_self.lock(), m_pending->id);
++    if (!table)
++        PROTO::presentation->discardQueued(m_monitor->m_self.lock(), m_pending->id);
+     auto frame = std::move(*m_pending);
+     m_pending.reset();
+     if (frame.damage)
+diff --git a/src/output/OutputCommitCoordinator.hpp b/src/output/OutputCommitCoordinator.hpp
+index 8c50171..8c2c50a 100644
+--- a/src/output/OutputCommitCoordinator.hpp
++++ b/src/output/OutputCommitCoordinator.hpp
+@@ -6,6 +6,9 @@
+ 
+ #include <aquamarine/output/Output.hpp>
+ #include <optional>
++#include <memory>
++#include "PresentationAttempts.hpp"
++class CPresentationBatch;
+ 
+ namespace Monitor {
+     class CMonitor;
+@@ -34,11 +37,14 @@ namespace Monitor {
+             bool                                     copyFBPrepared    = false;
+             std::optional<uint32_t>                  previousFormat;
+             uint64_t                                 id = 0;
++            std::shared_ptr<CPresentationBatch>      batch;
+         };
+ 
+         struct SStagedRender {
+             CRegion damage;
+             bool    copyFBPrepared = false;
++            std::shared_ptr<CPresentationBatch> batch;
++            std::shared_ptr<int>                ticket;
+         };
+ 
+         explicit COutputCommitCoordinator(CMonitor* monitor);
+@@ -56,8 +62,22 @@ namespace Monitor {
+         void                         onCommitResult(const Aquamarine::IOutput::SCommitResult& result);
+         void                         onPresented(uint64_t id, bool presented);
+         void                         cancelPending();
++        void                         connectOutput();
++        bool                         commitCursorPrimary(const std::shared_ptr<CPresentationBatch>& batch);
++        bool                         strict() const {
++            return table;
++        }
++        std::shared_ptr<CPresentationBatch> beginDraw();
++        std::shared_ptr<CPresentationBatch> draw;
++        std::shared_ptr<int>                stagedTicket() const {
++            return m_stagedRender ? m_stagedRender->ticket : nullptr;
++        }
+ 
+       private:
++        const Tracking::TrackingV1*            table = nullptr;
++        std::shared_ptr<int>                   generation;
++        Aquamarine::IOutput*                   attached = nullptr;
++        Aquamarine::IOutput::SCommitSubmission tracked(SFrame& frame, const Aquamarine::IOutput::SCommitOptions* options);
+         bool                         canSubmitAsync(const SFrame& frame) const;
+         eSubmitResult                submitSynchronously(SFrame&& frame);
+         void                         submitted(SFrame& frame, bool async);
+diff --git a/src/output/PresentationAttempts.hpp b/src/output/PresentationAttempts.hpp
+new file mode 100644
+index 0000000..e37ff98
+--- /dev/null
++++ b/src/output/PresentationAttempts.hpp
+@@ -0,0 +1,71 @@
++#pragma once
++#include <aquamarine/output/Tracking.hpp>
++#include <map>
++#include <optional>
++#include <functional>
++
++namespace Monitor {
++    namespace Tracking = Aquamarine::Tracking;
++    inline const Tracking::TrackingV1* negotiate(const Tracking::TrackingV1* table, Aquamarine::IOutput* output) {
++        return table && table->version == 1 && table->bytes >= sizeof(*table) && table->support && table->submit && (table->support(output) & 1) ? table : nullptr;
++    }
++
++    // Dispatch-thread registry. A callback only carries an integer, never
++    // a pointer into compositor-owned storage. Handles are never recycled.
++    class CPresentationAttempts {
++      public:
++        using Completion = std::function<void(const Tracking::Terminal&)>;
++        uintptr_t begin(const void* generation, const Aquamarine::IOutput* output, Completion complete) {
++            if (serial == UINTPTR_MAX)
++                return 0;
++            attempts.emplace(++serial, Attempt{generation, output, std::move(complete)});
++            return serial;
++        }
++
++        void resolve(uintptr_t key, Tracking::Receipt receipt) {
++            auto it = attempts.find(key);
++            if (it == attempts.end())
++                return;
++            if (receipt.error) {
++                attempts.erase(it);
++                return;
++            }
++            it->second.id = receipt.publicID;
++            if (auto saved = it->second.saved)
++                receive(key, &*saved);
++        }
++
++        void receive(uintptr_t key, const Tracking::Terminal* event) {
++            auto it = attempts.find(key);
++            if (it == attempts.end() || !event || event->output != it->second.output || event->end > Tracking::End::Cancelled ||
++                (event->end == Tracking::End::Presented && !event->hasTime))
++                return;
++            auto& attempt = it->second;
++            if (!attempt.id) {
++                if (!attempt.saved)
++                    attempt.saved = *event;
++                return;
++            }
++            if (*attempt.id != event->publicID)
++                return;
++            auto complete = std::move(attempt.complete);
++            attempts.erase(it);
++            complete(*event);
++        }
++
++        void detach(const void* generation) {
++            std::erase_if(attempts, [generation](const auto& item) { return item.second.generation == generation; });
++        }
++
++      private:
++        struct Attempt {
++            const void*                       generation;
++            const Aquamarine::IOutput*        output;
++            Completion                        complete;
++            std::optional<uint64_t>           id;
++            std::optional<Tracking::Terminal> saved;
++        };
++        uintptr_t                    serial = 0;
++        std::map<uintptr_t, Attempt> attempts;
++    };
++}
+diff --git a/src/protocols/PresentationTime.cpp b/src/protocols/PresentationTime.cpp
+index c5f068e..d1058e1 100644
+--- a/src/protocols/PresentationTime.cpp
++++ b/src/protocols/PresentationTime.cpp
+@@ -48,9 +48,12 @@ bool CPresentationFeedback::good() {
+ }
+ 
+ void CPresentationFeedback::sendQueued(WP<CQueuedPresentationData> data, const timespec& when, uint32_t untilRefreshNs, uint64_t seq, uint32_t reportedFlags) {
++    if (m_done)
++        return;
++    m_done      = true;
+     auto client = m_resource->client();
+ 
+-    if LIKELY (PROTO::outputs.contains(data->m_monitor->m_name) && data->m_wasPresented) {
++    if LIKELY (data->m_wasPresented && data->m_monitor && PROTO::outputs.contains(data->m_monitor->m_name)) {
+         if LIKELY (auto outputResources = PROTO::outputs.at(data->m_monitor->m_name)->outputResourcesFrom(client); !outputResources.empty()) {
+             for (const auto& r : outputResources) {
+                 m_resource->sendSyncOutput(r->getResource()->resource());
+@@ -73,22 +76,21 @@ void CPresentationFeedback::sendQueued(WP<CQueuedPresentationData> data, const t
+         if (sizeof(time_t) > 4)
+             tv_sec = when.tv_sec >> 32;
+ 
+-        uint32_t refreshNs = m_resource->version() == 1 && data->m_vrr && data->m_monitor->m_output->vrrCapable ? 0 : untilRefreshNs;
++        uint32_t refreshNs =
++            m_resource->version() == 1 && data->m_vrr && data->m_monitor && data->m_monitor->m_output && data->m_monitor->m_output->vrrCapable ? 0 : untilRefreshNs;
+ 
+         m_resource->sendPresented(sc<uint32_t>(tv_sec), sc<uint32_t>(when.tv_sec & 0xFFFFFFFF), sc<uint32_t>(when.tv_nsec), refreshNs, sc<uint32_t>(seq >> 32),
+                                   sc<uint32_t>(seq & 0xFFFFFFFF), sc<wpPresentationFeedbackKind>(flags));
+     } else
+         m_resource->sendDiscarded();
+-
+-    m_done = true;
+ }
+ 
+ void CPresentationFeedback::sendDiscarded() {
+     if (m_done)
+         return;
+ 
+-    m_resource->sendDiscarded();
+     m_done = true;
++    m_resource->sendDiscarded();
+ }
+ 
+ CPresentationProtocol::CPresentationProtocol(const wl_interface* iface, const int& ver, const std::string& name) : IWaylandProtocol(iface, ver, name) {
+@@ -162,20 +164,6 @@ void CPresentationProtocol::onPresented(PHLMONITOR pMonitor, const timespec& whe
+         }
+     }
+ 
+-    if (m_feedbacks.size() > 10000) {
+-        LOG(Log::ERR, "FIXME: presentation has a feedback leak, and has grown to {} pending entries!!! Dropping!!!!!", m_feedbacks.size());
+-
+-        // Move the elements from the 9000th position to the end of the vector.
+-        std::vector<UP<CPresentationFeedback>> newFeedbacks;
+-        newFeedbacks.reserve(m_feedbacks.size() - 9000);
+-
+-        for (auto it = m_feedbacks.begin() + 9000; it != m_feedbacks.end(); ++it) {
+-            newFeedbacks.push_back(std::move(*it));
+-        }
+-
+-        m_feedbacks = std::move(newFeedbacks);
+-    }
+-
+     std::erase_if(m_feedbacks, [](const auto& other) { return !other->m_surface || other->m_done; });
+     std::erase_if(m_queue, [pMonitor, commitID](const auto& other) {
+         return !other->m_surface || (other->m_monitor == pMonitor && (!other->m_commitID || *other->m_commitID == commitID)) || !other->m_monitor;
+@@ -249,3 +237,56 @@ void CPresentationProtocol::discardFeedbacksForSurface(WP<CWLSurfaceResource> su
+ bool CPresentationProtocol::hasPendingFeedbacks() const {
+     return !m_feedbacks.empty();
+ }
++
++CPresentationBatch::~CPresentationBatch() {
++    finish(false);
++}
++
++void CPresentationBatch::sample(SP<CWLSurfaceResource> surface, PHLMONITOR monitor, bool direct) {
++    // A rejected scanout may join only the immediate composition that
++    // actually samples this same applied buffer, even after a no-buffer append.
++    for (auto& data : rejected) {
++        if (data && data->m_surface == surface && data->m_content == surface->m_content) {
++            data->setPresentationType(false);
++            members.push_back(std::move(data));
++        }
++    }
++    if (surface->m_current.presentationFeedbacks.empty())
++        return;
++    auto data       = makeUnique<CQueuedPresentationData>(surface, std::exchange(surface->m_current.presentationFeedbacks, {}));
++    data->m_content = surface->m_content;
++    data->attachMonitor(monitor);
++    data->setPresentationType(direct);
++    data->presented();
++    members.push_back(std::move(data));
++}
++
++void CPresentationBatch::fallback() {
++    rejected = std::exchange(members, {});
++}
++
++void CPresentationBatch::tag(bool tearing, bool vrr) {
++    for (auto& data : members)
++        data->setCommitInfo(0, tearing, vrr);
++}
++
++void CPresentationBatch::finish(bool presented, const timespec& when, uint32_t refresh, uint32_t seq, uint32_t flags) {
++    if (!PROTO::presentation)
++        return;
++    for (auto& data : std::exchange(rejected, {}))
++        if (data)
++            PROTO::presentation->discardFeedbacks(data->m_feedbacks);
++    for (auto& data : std::exchange(members, {})) {
++        if (presented && data->m_surface && data->m_monitor)
++            PROTO::presentation->complete(data, when, refresh, seq, flags);
++        else
++            PROTO::presentation->discardFeedbacks(data->m_feedbacks);
++    }
++}
++
++void CPresentationProtocol::complete(UP<CQueuedPresentationData>& data, const timespec& when, uint32_t refresh, uint32_t seq, uint32_t flags) {
++    for (auto& member : data->m_feedbacks)
++        if (member && !member->m_done)
++            member->sendQueued(data, when, refresh, seq, flags);
++    std::erase_if(m_feedbacks, [](const auto& member) { return member->m_done; });
++}
+diff --git a/src/protocols/PresentationTime.hpp b/src/protocols/PresentationTime.hpp
+index ff1d21c..aa3d23b 100644
+--- a/src/protocols/PresentationTime.hpp
++++ b/src/protocols/PresentationTime.hpp
+@@ -1,6 +1,10 @@
+ #pragma once
+ 
+ #include <ctime>
++#include <memory>
++namespace Aquamarine {
++    class IBuffer;
++}
+ #include <optional>
+ #include <vector>
+ #include <cstdint>
+@@ -10,6 +14,7 @@
+ 
+ class CWLSurfaceResource;
+ class CPresentationFeedback;
++class CPresentationBatch;
+ 
+ class CQueuedPresentationData {
+   public:
+@@ -30,10 +35,12 @@ class CQueuedPresentationData {
+     std::optional<uint64_t>                m_commitID;
+     PHLMONITORREF                          m_monitor;
+     WP<CWLSurfaceResource>                 m_surface;
++    std::shared_ptr<int>                   m_content;
+     std::vector<WP<CPresentationFeedback>> m_feedbacks;
+ 
+     friend class CPresentationFeedback;
+     friend class CPresentationProtocol;
++    friend class CPresentationBatch;
+ };
+ 
+ class CPresentationFeedback {
+@@ -53,6 +60,26 @@ class CPresentationFeedback {
+     friend class CPresentationProtocol;
+ };
+ 
++class CPresentationBatch {
++  public:
++    ~CPresentationBatch();
++    void                    sample(SP<CWLSurfaceResource> surface, PHLMONITOR monitor, bool direct);
++    void                    fallback();
++    void                    finish(bool presented, const timespec& when = {}, uint32_t refresh = 0, uint32_t seq = 0, uint32_t flags = 0);
++    void                    tag(bool tearing, bool vrr);
++
++    std::weak_ptr<int>      generation;
++    WP<Aquamarine::IBuffer> primary;
++    bool                    captured = false;
++    void                    capture(const SP<Aquamarine::IBuffer>& buffer) {
++        primary  = buffer;
++        captured = true;
++    }
++
++  private:
++    std::vector<UP<CQueuedPresentationData>> members, rejected;
++};
++
+ class CPresentationProtocol : public IWaylandProtocol {
+   public:
+     CPresentationProtocol(const wl_interface* iface, const int& ver, const std::string& name);
+@@ -61,6 +88,7 @@ class CPresentationProtocol : public IWaylandProtocol {
+ 
+     void onPresented(PHLMONITOR pMonitor, const timespec& when, uint32_t untilRefreshNs, uint64_t seq, uint32_t reportedFlags, uint64_t commitID = 0, bool presented = true);
+     void queueData(UP<CQueuedPresentationData>&& data);
++    void         complete(UP<CQueuedPresentationData>& data, const timespec& when, uint32_t refresh, uint32_t seq, uint32_t flags);
+     void tagQueued(PHLMONITOR monitor, uint64_t commitID, bool tearing, bool vrr);
+     void discardQueued(PHLMONITOR monitor, uint64_t commitID);
+     void discardUntagged(PHLMONITOR monitor);
+diff --git a/src/protocols/core/Compositor.cpp b/src/protocols/core/Compositor.cpp
+index f3fa66e..ea119e7 100644
+--- a/src/protocols/core/Compositor.cpp
++++ b/src/protocols/core/Compositor.cpp
+@@ -9,6 +9,7 @@
+ #include "Subcompositor.hpp"
+ #include "../Viewporter.hpp"
+ #include "../../output/Monitor.hpp"
++#include "../../output/OutputCommitCoordinator.hpp"
+ #include "../PresentationTime.hpp"
+ #include "../DRMSyncobj.hpp"
+ #include "../types/DMABuffer.hpp"
+@@ -666,6 +667,8 @@ void CWLSurfaceResource::commitState(SSurfaceState& state) {
+         return;
+ 
+     auto lastTexture = m_current.texture;
++    if (state.updated.bits.buffer)
++        m_content = std::make_shared<int>();
+     m_current.updateFrom(state);
+ 
+     if (m_current.buffer) {
+@@ -836,15 +839,19 @@ void CWLSurfaceResource::updateCursorShm(CRegion damage) {
+     }
+ }
+ 
+-void CWLSurfaceResource::presentFeedback(const Time::steady_tp& when, PHLMONITOR pMonitor, bool discarded) {
++void CWLSurfaceResource::presentFeedback(const Time::steady_tp& when, PHLMONITOR pMonitor, bool discarded, CPresentationBatch* batch, bool direct) {
+     frame(when);
++    if (batch && !discarded) {
++        batch->sample(m_self.lock(), pMonitor, direct);
++        return;
++    }
+ 
+     // if it's empty then CPresentationProtocol::m_feedbacks doesn't contain any feedback listeners for this surface and frame
+     if (m_current.presentationFeedbacks.empty())
+         return;
+ 
+     // discarded content will never be scanned out, so there is no present event coming.
+-    if (discarded) {
++    if (discarded || (pMonitor && pMonitor->m_commitCoordinator->strict())) {
+         PROTO::presentation->discardFeedbacks(m_current.presentationFeedbacks);
+         return;
+     }
+diff --git a/src/protocols/core/Compositor.hpp b/src/protocols/core/Compositor.hpp
+index 2f71d25..1aba2a4 100644
+--- a/src/protocols/core/Compositor.hpp
++++ b/src/protocols/core/Compositor.hpp
+@@ -104,6 +104,7 @@ class CWLSurfaceResource {
+     } m_events;
+ 
+     SSurfaceState                          m_current;
++    std::shared_ptr<int>                   m_content = std::make_shared<int>();
+     SSurfaceState                          m_pending;
+     CSurfaceStateQueue                     m_stateQueue;
+ 
+@@ -122,7 +123,7 @@ class CWLSurfaceResource {
+     void                                   breadthfirst(std::function<void(SP<CWLSurfaceResource>, const Vector2D&, void*)> fn, void* data);
+     SP<CWLSurfaceResource>                 findFirstPreorder(std::function<bool(SP<CWLSurfaceResource>)> fn);
+     SP<CWLSurfaceResource>                 findWithCM();
+-    void                                   presentFeedback(const Time::steady_tp& when, PHLMONITOR pMonitor, bool discarded = false);
++    void presentFeedback(const Time::steady_tp& when, PHLMONITOR pMonitor, bool discarded = false, class CPresentationBatch* batch = nullptr, bool direct = false);
+     void                                   scheduleState(WP<SSurfaceState> state);
+     void                                   drainSyncFds(WP<SSurfaceState> state, eLockReason reason);
+     void                                   commitState(SSurfaceState& state);
+diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
+index e6ffe0f..6c3f8d1 100644
+--- a/src/render/ElementRenderer.cpp
++++ b/src/render/ElementRenderer.cpp
+@@ -1,4 +1,5 @@
+ #include "ElementRenderer.hpp"
++#include "../output/OutputCommitCoordinator.hpp"
+ #include "SceneResources.hpp"
+ #include "Renderer.hpp"
+ #include "../layout/LayoutManager.hpp"
+@@ -429,7 +430,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+     g_pHyprRenderer->blend(true);
+ 
+     if (!ctx.m_blockSurfaceFeedback)
+-        element->m_data.surface->presentFeedback(element->m_data.when, element->m_data.pMonitor->m_self.lock());
++        element->m_data.surface->presentFeedback(element->m_data.when, element->m_data.pMonitor->m_self.lock(), false, element->m_data.pMonitor->m_commitCoordinator->draw.get());
+ };
+ 
+ void IElementRenderer::preDrawSurface(CRenderContext& ctx, WP<CSurfacePassElement> element, const CRegion& damage) {
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index a748a54..fc41717 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -2318,6 +2318,10 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
+     if (*PDEBUGOVERLAY == 1)
+         Debug::overlay()->frameData(pMonitor);
+ 
++    auto&       coordinator = *pMonitor->m_commitCoordinator;
++    auto        previous    = std::exchange(coordinator.draw, coordinator.beginDraw());
++    CScopeGuard restoreDraw([&] { coordinator.draw = std::move(previous); });
++
+     // tearing and DS first
+     bool       shouldTear              = pMonitor->updateTearing();
+     const bool canAttemptDirectScanout = pMonitor->canAttemptDirectScanoutFast();
+@@ -2474,6 +2478,8 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
+ 
+     finishing               = true;
+     const auto renderResult = endRender();
++    if (coordinator.draw)
++        coordinator.draw->capture(pMonitor->m_output->state->state().buffer);
+ 
+     TRACY_GPU_COLLECT;
+ 
+@@ -2740,7 +2746,7 @@ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
+ bool IHyprRenderer::commitPendingAndDoExplicitSync(PHLMONITOR pMonitor, std::optional<Monitor::CDamageRing::CTransaction> damage, const CRegion& renderedDamage) {
+     handleFullscreenSettings(pMonitor);
+ 
+-    const auto                                staged = renderedDamage.empty() ? pMonitor->m_commitCoordinator->takeStagedRender() : std::nullopt;
++    auto staged = !pMonitor->m_commitCoordinator->draw && renderedDamage.empty() ? pMonitor->m_commitCoordinator->takeStagedRender() : std::nullopt;
+ 
+     Monitor::COutputCommitCoordinator::SFrame frame{
+         .kind              = Monitor::COutputCommitCoordinator::FRAME_COMPOSED,
+@@ -2750,6 +2756,7 @@ bool IHyprRenderer::commitPendingAndDoExplicitSync(PHLMONITOR pMonitor, std::opt
+         .tearing           = pMonitor->m_output->state->state().presentationMode == Aquamarine::AQ_OUTPUT_PRESENTATION_IMMEDIATE,
+         .vrr               = pMonitor->m_vrrActive,
+         .copyFBPrepared    = staged ? staged->copyFBPrepared : pMonitor->needsACopyFB(),
++        .batch             = staged ? std::move(staged->batch) : std::move(pMonitor->m_commitCoordinator->draw),
+     };
+ 
+     const auto result = pMonitor->m_commitCoordinator->submit(std::move(frame));
+diff --git a/tests/protocols/Compositor.cpp b/tests/protocols/Compositor.cpp
+index 5ca9af2..73e60cb 100644
+--- a/tests/protocols/Compositor.cpp
++++ b/tests/protocols/Compositor.cpp
+@@ -170,6 +170,31 @@ class CSurfaceCommitTest : public ::testing::Test {
+         commit(surface);
+     }
+ 
++    void expectFeedback(uint32_t id, uint32_t opcode) {
++        wl_client_flush(m_client);
++        std::array<uint32_t, 128> wire{};
++        const auto                bytes = recv(m_socket.get(), wire.data(), sizeof(wire), MSG_DONTWAIT);
++        ASSERT_GT(bytes, 0);
++        for (size_t i = 0; i + 1 < size_t(bytes) / 4;) {
++            auto words = (wire[i + 1] >> 16) / 4;
++            ASSERT_GE(words, 2U);
++            ASSERT_LE(i + words, size_t(bytes) / 4);
++            if (wire[i] == id) {
++                EXPECT_EQ(wire[i + 1] & 0xffff, opcode);
++                if (opcode == 1) {
++                    ASSERT_EQ(words, 9U);
++                    EXPECT_EQ(wire[i + 3], 9U);
++                    EXPECT_EQ(wire[i + 4], 17U);
++                    EXPECT_EQ(wire[i + 5], 16666666U);
++                    EXPECT_EQ(wire[i + 7], 301U);
++                }
++                return;
++            }
++            i += words;
++        }
++        FAIL() << "missing feedback";
++    }
++
+     wl_client* m_client = nullptr; // Owned by m_display.
+     uint32_t   m_nextID = 2;
+ 
+@@ -488,3 +513,66 @@ TEST_F(CSurfaceCommitTest, InputRectangleDoesNotRearmEmptyPopupCommits) {
+     commit(surf);
+     EXPECT_EQ(commits, 1);
+ }
++
++TEST_F(CSurfaceCommitTest, PresentationMembership) {
++    auto       surf    = surface();
++    auto       buf     = buffer();
++    const auto manager = m_nextID++;
++    PROTO::presentation->bindManager(m_client, nullptr, 2, manager);
++    auto feedback = [&] {
++        const auto id = m_nextID++;
++        request(manager, 1, {surf->id(), id});
++        EXPECT_NE(wl_client_get_object(m_client, id), nullptr);
++        return id;
++    };
++
++    auto first     = feedback();
++    auto withdrawn = feedback();
++    attach(surf, buf);
++    auto identity = surf->m_content;
++    auto appended = feedback();
++    commit(surf);
++    ASSERT_EQ(identity, surf->m_content);
++    ASSERT_EQ(surf->m_current.presentationFeedbacks.size(), 3U);
++    wl_resource_destroy(wl_client_get_object(m_client, withdrawn));
++    auto sampled = makeUnique<CQueuedPresentationData>(surf, std::exchange(surf->m_current.presentationFeedbacks, {}));
++    sampled->presented();
++    auto later = feedback();
++    commit(surf);
++    PROTO::presentation->complete(sampled, {9, 17}, 16666666, 301, Aquamarine::IOutput::AQ_OUTPUT_PRESENT_HW_CLOCK);
++    expectFeedback(first, 1);
++    EXPECT_EQ(wl_client_get_object(m_client, first), nullptr);
++    EXPECT_EQ(wl_client_get_object(m_client, appended), nullptr);
++    EXPECT_NE(wl_client_get_object(m_client, later), nullptr);
++    EXPECT_TRUE(PROTO::presentation->hasPendingFeedbacks());
++    attach(surf, buf);
++    expectFeedback(later, 2);
++    EXPECT_NE(identity, surf->m_content);
++    EXPECT_EQ(wl_client_get_object(m_client, later), nullptr);
++    EXPECT_FALSE(PROTO::presentation->hasPendingFeedbacks());
++    // A cursor test failure can fall through to composition. Reattaching
++    // the same buffer still replaces the sampled surface content.
++    auto replaced = feedback();
++    commit(surf);
++    {
++        CPresentationBatch batch;
++        batch.sample(surf, nullptr, true);
++        batch.fallback();
++        attach(surf, buf);
++        batch.sample(surf, nullptr, false);
++        batch.finish(true, {9, 17}, 16666666, 301);
++    }
++    expectFeedback(replaced, 2);
++    surf->map();
++    auto abandoned = feedback();
++    commit(surf);
++    {
++        CPresentationBatch batch;
++        batch.sample(surf, nullptr, true);
++        batch.fallback();
++        batch.sample(surf, nullptr, false);
++        surf->unmap();
++    }
++    EXPECT_EQ(wl_client_get_object(m_client, abandoned), nullptr);
++    EXPECT_FALSE(PROTO::presentation->hasPendingFeedbacks());
++}

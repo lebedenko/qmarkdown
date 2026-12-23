@@ -1,0 +1,823 @@
+diff --git a/include/aquamarine/backend/DRM.hpp b/include/aquamarine/backend/DRM.hpp
+index 25e27da..c5ee89e 100644
+--- a/include/aquamarine/backend/DRM.hpp
++++ b/include/aquamarine/backend/DRM.hpp
+@@ -14,6 +14,7 @@
+ 
+ namespace Aquamarine {
+     class CDRMBackend;
++    struct STrackedSubmission;
+     class CDRMFB;
+     class CDRMOutput;
+     struct SDRMConnector;
+@@ -266,6 +267,10 @@ namespace Aquamarine {
+         CDRMOutput(const std::string& name_, Hyprutils::Memory::CWeakPointer<CDRMBackend> backend_, Hyprutils::Memory::CSharedPointer<SDRMConnector> connector_);
+ 
+         bool commitState(bool onlyTest = false);
++        friend struct STrackedSubmission;
++        bool              commitSync(uintptr_t registration);
++        bool              commitState(bool onlyTest, uintptr_t registration);
++        SCommitSubmission enqueueCommit(const SCommitOptions&, uintptr_t registration);
+         bool prepareAsyncCommitData(const COutputState::CSnapshot& snapshot, SDRMConnectorCommitData& data, Hyprutils::OS::CFileDescriptor& mgpuFence, bool& mgpuAcquired,
+                                     bool& requiresSync);
+ 
+@@ -359,6 +364,7 @@ namespace Aquamarine {
+         drmModeModeInfo*                               getCurrentMode();
+         IOutput::SParsedEDID                           parseEDID(std::vector<uint8_t> data);
+         bool                                           commitState(SDRMConnectorCommitData& data);
++        bool                                           commitTrackedState(SDRMConnectorCommitData& data, uintptr_t registration);
+         void                                           applyCommit(SDRMConnectorCommitData& data);
+         void                                           onPresent(bool primary = true, bool cursor = true, DRMFBList* retired = nullptr);
+         void                                           recheckCRTCProps();
+@@ -492,6 +498,7 @@ namespace Aquamarine {
+         void                                                               handlePageFlip(uintptr_t flipID, unsigned int seq, unsigned int sec, unsigned int usec, uint32_t crtcID);
+ 
+       private:
++        void processCommitResults(bool stopping);
+         CDRMBackend(Hyprutils::Memory::CSharedPointer<CBackend> backend);
+ 
+         static std::vector<Hyprutils::Memory::CSharedPointer<CDRMBackend>> attempt(Hyprutils::Memory::CSharedPointer<CBackend> backend);
+diff --git a/include/aquamarine/output/Tracking.hpp b/include/aquamarine/output/Tracking.hpp
+new file mode 100644
+index 0000000..faa4ceb
+--- /dev/null
++++ b/include/aquamarine/output/Tracking.hpp
+@@ -0,0 +1,32 @@
++#pragma once
++#include "Output.hpp"
++
++namespace Aquamarine::Tracking {
++    enum class End : uint32_t {
++        Presented,
++        Discarded,
++        Cancelled
++    };
++    struct Receipt {
++        uint64_t publicID;
++        int32_t  error;
++    };
++    struct Terminal {
++        End            end;
++        uint64_t       publicID;
++        timespec       when;
++        uint32_t       seq, flags;
++        int32_t        refresh;
++        bool           hasTime;
++        const IOutput* output; // identity only, never dereference in teardown
++    };
++    // Dispatch-thread only. A nonzero opaque handle is returned once on acceptance,
++    // possibly before submit returns. The terminal pointer is borrowed for this call.
++    using Finish = void (*)(uintptr_t, const Terminal*) noexcept;
++    struct TrackingV1 {
++        uint32_t version, bytes;
++        uint32_t (*support)(IOutput*) noexcept; // sync=1, queued=2
++        Receipt (*submit)(IOutput*, const IOutput::SCommitOptions*, uintptr_t, Finish) noexcept;
++    };
++}
++extern "C" const Aquamarine::Tracking::TrackingV1* aq_tracking_v1() noexcept;
+diff --git a/src/backend/drm/AsyncCommit.hpp b/src/backend/drm/AsyncCommit.hpp
+index 94cf352..174bb46 100644
+--- a/src/backend/drm/AsyncCommit.hpp
++++ b/src/backend/drm/AsyncCommit.hpp
+@@ -33,6 +33,8 @@ namespace Aquamarine {
+         SDRMConnectorCommitData                                            commitData;
+         Hyprutils::Memory::CUniquePointer<CDRMAtomicRequest>               request;
+         Hyprutils::Memory::CSharedPointer<CDRMOutput>                      output;
++        Hyprutils::Memory::CSharedPointer<SDRMCRTC>                        slot;
++        uintptr_t                                                          registration = 0;
+         Hyprutils::Memory::CSharedPointer<SDRMConnector>                   connector;
+         Hyprutils::Memory::CSharedPointer<IBuffer>                         mainBuffer;
+         Hyprutils::Memory::CSharedPointer<IBuffer>                         cursorBuffer;
+diff --git a/src/backend/drm/CommitThread.cpp b/src/backend/drm/CommitThread.cpp
+index aed6a1b..7c36fc1 100644
+--- a/src/backend/drm/CommitThread.cpp
++++ b/src/backend/drm/CommitThread.cpp
+@@ -61,9 +61,9 @@ std::optional<uint64_t> Aquamarine::CDRMCommitThread::enqueue(CUniquePointer<SDR
+         if (m_stopping || m_cancelledOwners.contains(request->ownerID) || m_queue.size() >= MAX_QUEUED_REQUESTS)
+             return std::nullopt;
+ 
++        if (m_lastCommitID == UINT64_MAX || m_lastSequence == UINT64_MAX)
++            return std::nullopt;
+         ++m_lastCommitID;
+-        if (m_lastCommitID == 0)
+-            ++m_lastCommitID;
+ 
+         commitID    = m_lastCommitID;
+         request->id = commitID;
+diff --git a/src/backend/drm/DRM.cpp b/src/backend/drm/DRM.cpp
+index 688ed97..7e6291f 100644
+--- a/src/backend/drm/DRM.cpp
++++ b/src/backend/drm/DRM.cpp
+@@ -1,6 +1,7 @@
+ 
+ #include "aquamarine/output/Output.hpp"
+ #include <algorithm>
++#include "Ownership.hpp"
+ #include <aquamarine/backend/DRM.hpp>
+ #include <aquamarine/backend/drm/Legacy.hpp>
+ #include <aquamarine/backend/drm/Atomic.hpp>
+@@ -47,6 +48,51 @@ using Hyprutils::Utils::CScopeGuard;
+ using namespace Aquamarine;
+ using namespace Hyprutils::Memory;
+ using namespace Hyprutils::Math;
++
++static thread_local Tracking::Registry tracking;
++
++struct Aquamarine::STrackedSubmission {
++    static uint32_t support(IOutput* output) noexcept {
++        auto* drm = dynamic_cast<CDRMOutput*>(output);
++        if (!drm || !drm->backend || !drm->connector)
++            return 0;
++        return (drm->commitCapabilities() & IOutput::AQ_OUTPUT_COMMIT_CAPABILITY_QUEUED) ? 3 : 1;
++    }
++
++    static Tracking::Receipt submit(IOutput* output, const IOutput::SCommitOptions* options, uintptr_t handle, Tracking::Finish finish) noexcept {
++        if (!handle || !finish || !output)
++            return {0, EINVAL};
++        if (!(support(output) & (options ? 2 : 1)))
++            return {0, ENOTSUP};
++
++        auto*                        drm     = static_cast<CDRMOutput*>(output);
++        const auto                   keep    = drm->self.lock();
++        const auto                   backend = drm->backend.lock();
++        Tracking::Registry::Mutation mutation(tracking);
++        if (!keep || !backend || drm->connector->output != keep)
++            return {0, ENODEV};
++        const auto key = tracking.reserve(drm, handle, finish);
++        if (!key)
++            return {0, EOVERFLOW};
++        if (options) {
++            auto result = drm->enqueueCommit(*options, key);
++            if (result.id)
++                return {result.id, 0};
++            tracking.reject(key);
++            return {0, result.error ? result.error : EIO};
++        }
++        if (drm->commitSync(key))
++            return {0, 0};
++        tracking.reject(key);
++        return {0, EIO};
++    }
++};
++
++extern "C" const Tracking::TrackingV1* aq_tracking_v1() noexcept {
++    static const Tracking::TrackingV1 table{1, sizeof(Tracking::TrackingV1), STrackedSubmission::support, STrackedSubmission::submit};
++    return &table;
++}
++
+ #define SP CSharedPointer
+ 
+ static bool shouldSubmitCTM(SP<SDRMConnector> connector, const COutputState::SInternalState& state, bool modeset) {
+@@ -404,54 +450,25 @@ bool Aquamarine::CDRMBackend::initCommitThread() {
+ }
+ 
+ void Aquamarine::CDRMBackend::stopCommitThread() {
++    Tracking::Registry::Mutation mutation(tracking);
+     if (!commitThread)
+         return;
+ 
+     flushAsyncCommitEvents();
+-    auto RESULTS = commitThread->stopAndDrain();
+-    for (auto& result : RESULTS) {
+-        auto* DATA        = dynamic_cast<CDRMAsyncCommitData*>(result.request->data.get());
+-        auto* ATOMIC_IMPL = dynamic_cast<CDRMAtomicImpl*>(impl.get());
+-        if (!DATA || !DATA->request || !ATOMIC_IMPL)
++    processCommitResults(true);
++    commitThread.reset();
++    for (auto& slot : crtcs) {
++        if (!slot->pendingFlip.commitID)
+             continue;
+-
+-        const bool SUBMITTED = result.status == CDRMCommitThread::AQ_DRM_COMMIT_THREAD_SUBMITTED;
+-        if (SUBMITTED)
+-            DATA->mgpuAcquired = false;
+-        ATOMIC_IMPL->finalizeAsync(*DATA->request, DATA->connector, DATA->commitData, SUBMITTED);
+-
+-        if (SUBMITTED && DATA->connector && DATA->output && DATA->connector->output == DATA->output) {
+-            DATA->output->state->internalState.drmFormat = DATA->commitData.outputState.drmFormat;
+-            DATA->connector->applyCommit(DATA->commitData);
+-            for (const auto& fb : DATA->commitData.retiredFBs)
+-                DATA->connector->releaseFBBuffer(fb);
+-        }
+-
+-        if (!SUBMITTED)
+-            DATA->rollbackMgpu();
+-        DATA->releasePins();
+-        if (!SUBMITTED && DATA->output && DATA->snapshot)
+-            DATA->output->state->rearm(*DATA->snapshot);
+-        if (DATA->output && DATA->output->pendingAsyncCommit == result.request->id) {
+-            if (!SUBMITTED)
+-                DATA->output->pendingAsyncCommit = 0;
+-            DATA->output->events.commitResult.emit(IOutput::SCommitResult{
+-                .id           = result.request->id,
+-                .status       = SUBMITTED ? IOutput::AQ_OUTPUT_COMMIT_SUBMITTED :
+-                                            (result.status == CDRMCommitThread::AQ_DRM_COMMIT_THREAD_CANCELLED ? IOutput::AQ_OUTPUT_COMMIT_CANCELLED : IOutput::AQ_OUTPUT_COMMIT_FAILED),
+-                .error        = result.error,
+-                .missedTarget = result.missedTarget,
+-            });
+-        }
++        if (auto owner = slot->pendingFlip.connector.lock())
++            owner->invalidateFrame();
++        else
++            slot->disarmPageFlip();
+     }
+-
+-    commitThread.reset();
+ }
+ 
+ uint64_t Aquamarine::CDRMBackend::nextAsyncOwnerID() {
+-    if (++m_lastAsyncOwnerID == 0)
+-        ++m_lastAsyncOwnerID;
+-    return m_lastAsyncOwnerID;
++    return Tracking::next(m_lastAsyncOwnerID);
+ }
+ 
+ bool Aquamarine::CDRMBackend::pauseCommitQueue(uint64_t queueKey) {
+@@ -474,6 +491,12 @@ void Aquamarine::CDRMBackend::cancelAsyncOutput(CDRMOutput* output, bool renewOw
+     if (!output || !output->asyncOwnerID)
+         return;
+ 
++    Tracking::Registry::Mutation mutation(tracking);
++    // An already submitted state-only predecessor can still present. A
++    // cancellation racing an unresolved worker must win over early replay.
++    auto slot = output->connector->crtc;
++    if (slot && !slot->pendingFlip.resultReady && slot->pendingFlip.commitID == output->pendingAsyncCommit)
++        tracking.retire(tracking.lookup(slot.get(), slot->pendingFlip.id.value_or(uintptr_t{0})));
+     flushAsyncCommitEvents();
+     if (commitThread)
+         commitThread->cancelOwner(output->asyncOwnerID);
+@@ -504,11 +527,16 @@ void Aquamarine::CDRMBackend::flushAsyncCommitEvents() {
+ }
+ 
+ void Aquamarine::CDRMBackend::dispatchCommitResults() {
+-    if (!commitThread || m_pendingAsyncCommitEvents > 0)
++    processCommitResults(false);
++}
++
++void Aquamarine::CDRMBackend::processCommitResults(bool stopping) {
++    Tracking::Registry::Mutation mutation(tracking);
++    if (!commitThread || (!stopping && m_pendingAsyncCommitEvents > 0))
+         return;
+ 
+     auto* atomicImpl = dynamic_cast<CDRMAtomicImpl*>(impl.get());
+-    auto  results    = commitThread->drainResults();
++    auto  results    = stopping ? commitThread->stopAndDrain() : commitThread->drainResults();
+     for (auto& result : results) {
+         auto* data = dynamic_cast<CDRMAsyncCommitData*>(result.request->data.get());
+         if (!data || !data->request || !atomicImpl)
+@@ -517,13 +545,25 @@ void Aquamarine::CDRMBackend::dispatchCommitResults() {
+         const bool SUBMITTED = result.status == CDRMCommitThread::AQ_DRM_COMMIT_THREAD_SUBMITTED;
+         if (SUBMITTED)
+             data->mgpuAcquired = false;
+-        atomicImpl->finalizeAsync(*data->request, data->connector, data->commitData, SUBMITTED);
+ 
+         const auto OUTPUT    = data->output;
+         const auto CONNECTOR = data->connector;
+         const auto CRTC      = CONNECTOR ? CONNECTOR->crtc : nullptr;
+ 
+-        if (SUBMITTED && CONNECTOR && OUTPUT && CONNECTOR->output == OUTPUT) {
++        const auto slot        = data->slot;
++        const bool matches     = slot && result.request->queueKey == slot->id && slot->pendingFlip.id == data->flipID && slot->pendingFlip.commitID == result.request->id;
++        const bool sameRequest = OUTPUT && result.request->ownerID == OUTPUT->asyncOwnerID && OUTPUT->pendingAsyncCommit == result.request->id;
++        const bool current     = sameRequest && matches && crtcByID(slot->id) == slot && CRTC == slot && CONNECTOR->output == OUTPUT;
++        if (current)
++            atomicImpl->finalizeAsync(*data->request, data->connector, data->commitData, SUBMITTED);
++        else {
++            // Only a damage blob can be allocated by the queued property subset.
++            // Never apply or roll back blobs against a reassigned connector.
++            if (data->commitData.atomic.fbDamage)
++                drmModeDestroyPropertyBlob(gpu->fd, data->commitData.atomic.fbDamage);
++            tracking.retire(data->registration);
++        }
++        if (SUBMITTED && current) {
+             OUTPUT->state->internalState.drmFormat = data->commitData.outputState.drmFormat;
+             if (data->commitData.committed & COutputState::AQ_OUTPUT_STATE_EXPLICIT_OUT_FENCE)
+                 OUTPUT->state->internalState.explicitOutFence = data->commitData.outputState.explicitOutFence;
+@@ -536,14 +576,12 @@ void Aquamarine::CDRMBackend::dispatchCommitResults() {
+             data->rollbackMgpu();
+         data->releasePins();
+ 
+-        const bool CURRENT = OUTPUT && result.request->ownerID == OUTPUT->asyncOwnerID && OUTPUT->pendingAsyncCommit == result.request->id;
+-        if (!CURRENT) {
+-            if (!SUBMITTED && CRTC) {
+-                commitThread->releaseQueue(CRTC->id, result.request->id);
+-                if (CRTC->pendingFlip.commitID == result.request->id)
+-                    CRTC->disarmPageFlip();
+-            }
+-            continue;
++        if (!current) {
++            commitThread->releaseQueue(result.request->queueKey, result.request->id);
++            if (matches)
++                slot->disarmPageFlip();
++            if (!sameRequest)
++                continue;
+         }
+ 
+         IOutput::SCommitResult commitResult{
+@@ -554,9 +592,15 @@ void Aquamarine::CDRMBackend::dispatchCommitResults() {
+             .missedTarget = result.missedTarget,
+         };
+ 
+-        if (!SUBMITTED) {
++        if (!current) {
+             OUTPUT->pendingAsyncCommit = 0;
+-            if (data->snapshot)
++            OUTPUT->events.commitResult.emit(commitResult);
++            continue;
++        }
++
++        if (!SUBMITTED || stopping) {
++            OUTPUT->pendingAsyncCommit = 0;
++            if (!SUBMITTED && data->snapshot)
+                 OUTPUT->state->rearm(*data->snapshot);
+             if (CRTC) {
+                 commitThread->releaseQueue(CRTC->id, result.request->id);
+@@ -566,7 +610,8 @@ void Aquamarine::CDRMBackend::dispatchCommitResults() {
+             if (CONNECTOR)
+                 CONNECTOR->sched.onFrameComplete();
+             OUTPUT->events.commitResult.emit(commitResult);
+-            OUTPUT->scheduleFrame(IOutput::AQ_SCHEDULE_NEEDS_FRAME);
++            if (!stopping)
++                OUTPUT->scheduleFrame(IOutput::AQ_SCHEDULE_NEEDS_FRAME);
+             continue;
+         }
+ 
+@@ -1385,7 +1430,7 @@ eBackendGPUDriver Aquamarine::CDRMBackend::gpuDriver() {
+ }
+ 
+ uintptr_t Aquamarine::CDRMBackend::nextPageFlipID() {
+-    return ++m_lastPageFlipID;
++    return Tracking::next(m_lastPageFlipID);
+ }
+ 
+ SP<SDRMCRTC> Aquamarine::CDRMBackend::crtcByID(uint32_t id) {
+@@ -1394,6 +1439,7 @@ SP<SDRMCRTC> Aquamarine::CDRMBackend::crtcByID(uint32_t id) {
+ }
+ 
+ uintptr_t Aquamarine::SDRMCRTC::armPageFlip(CWeakPointer<SDRMConnector> connector, bool async, std::optional<uintptr_t> requestedID, uint64_t commitID, bool resultReady) {
++    Tracking::Registry::Mutation mutation(tracking);
+     if (pendingFlip.id && !(pendingFlip.connector == connector)) {
+         if (const auto PREV = pendingFlip.connector.lock()) {
+             backend->log(AQ_LOG_ERROR, std::format("drm: crtc {} page-flip slot taken from {}, dropping its frame", id, PREV->szName));
+@@ -1401,7 +1447,15 @@ uintptr_t Aquamarine::SDRMCRTC::armPageFlip(CWeakPointer<SDRMConnector> connecto
+         }
+     }
+ 
+-    pendingFlip.id          = requestedID.value_or(backend->nextPageFlipID());
++    if (pendingFlip.id) {
++        if (pendingFlip.commitID && backend->commitThread)
++            backend->commitThread->releaseQueue(id, pendingFlip.commitID);
++        disarmPageFlip();
++    }
++    const auto token = requestedID ? *requestedID : backend->nextPageFlipID();
++    if (!token)
++        return 0;
++    pendingFlip.id          = token;
+     pendingFlip.connector   = connector;
+     pendingFlip.async       = async;
+     pendingFlip.commitID    = commitID;
+@@ -1412,6 +1466,8 @@ uintptr_t Aquamarine::SDRMCRTC::armPageFlip(CWeakPointer<SDRMConnector> connecto
+ }
+ 
+ void Aquamarine::SDRMCRTC::disarmPageFlip() {
++    Tracking::Registry::Mutation mutation(tracking);
++    tracking.retire(tracking.lookup(this, pendingFlip.id.value_or(uintptr_t{0})));
+     pendingFlip.id.reset();
+     pendingFlip.connector.reset();
+     pendingFlip.async       = false;
+@@ -1438,6 +1494,8 @@ void Aquamarine::CDRMBackend::handlePageFlip(uintptr_t flipID, unsigned int seq,
+     }
+ 
+     if (!CRTC->pendingFlip.resultReady) {
++        if (CRTC->pendingFlip.early.valid)
++            return;
+         CRTC->pendingFlip.early = {
+             .valid = true,
+             .seq   = seq,
+@@ -1450,12 +1508,18 @@ void Aquamarine::CDRMBackend::handlePageFlip(uintptr_t flipID, unsigned int seq,
+     const auto CONNECTOR = CRTC->pendingFlip.connector.lock();
+     const auto ASYNC     = CRTC->pendingFlip.async;
+     const auto COMMIT_ID = CRTC->pendingFlip.commitID;
++    Tracking::Registry::Mutation mutation(tracking);
++    const auto                   key = tracking.lookup(CRTC.get(), flipID);
++    if (CONNECTOR && tracking.matches(key, CONNECTOR->output.get(), COMMIT_ID))
++        tracking.bind(key, nullptr, 0, COMMIT_ID);
++    // A mismatched registration stays attached for negative retirement by disarm.
++    CScopeGuard negative([key] { tracking.retire(key); });
+     CRTC->disarmPageFlip();
+ 
+     if (commitThread && COMMIT_ID)
+         commitThread->releaseQueue(crtcID, COMMIT_ID);
+ 
+-    if (!CONNECTOR) {
++    if (!CONNECTOR || CONNECTOR->crtc != CRTC) {
+         log(AQ_LOG_DEBUG, "drm: Ignoring a pf event whose connector is gone");
+         return;
+     }
+@@ -1472,7 +1536,7 @@ void Aquamarine::CDRMBackend::handlePageFlip(uintptr_t flipID, unsigned int seq,
+ 
+     CONNECTOR->sched.onFrameComplete();
+ 
+-    if (CONNECTOR->status != DRM_MODE_CONNECTED || !CONNECTOR->crtc || !CONNECTOR->output) {
++    if (CONNECTOR->status != DRM_MODE_CONNECTED || !CONNECTOR->crtc || !CONNECTOR->output || !CONNECTOR->output->enabledState) {
+         log(AQ_LOG_DEBUG, "drm: Ignoring a pf event from a disabled crtc / connector");
+         return;
+     }
+@@ -1480,7 +1544,10 @@ void Aquamarine::CDRMBackend::handlePageFlip(uintptr_t flipID, unsigned int seq,
+     CFrameRunningGuard frameRunning(CONNECTOR->sched);
+ 
+     if (!ASYNC || COMMIT_ID) {
++        const auto output = CONNECTOR->output;
+         CONNECTOR->onPresent();
++        if (CONNECTOR->output != output || CONNECTOR->crtc != CRTC)
++            return;
+ 
+         uint32_t flags = IOutput::AQ_OUTPUT_PRESENT_HW_CLOCK | IOutput::AQ_OUTPUT_PRESENT_HW_COMPLETION | IOutput::AQ_OUTPUT_PRESENT_ZEROCOPY;
+         if (!ASYNC)
+@@ -1491,17 +1558,22 @@ void Aquamarine::CDRMBackend::handlePageFlip(uintptr_t flipID, unsigned int seq,
+         if (gpuDriver() == AQ_BACKEND_GPU_DRIVER_NVIDIA && seq == 0)
+             flags &= ~IOutput::AQ_OUTPUT_PRESENT_HW_CLOCK;
+ 
+-        CONNECTOR->output->events.present.emit(IOutput::SPresentEvent{
++        IOutput::SPresentEvent event{
+             .presented = sessionActive(),
+             .when      = &presented,
+             .seq       = seq,
+             .refresh   = sc<int>(CONNECTOR->refresh ? (1000000000000LL / CONNECTOR->refresh) : 0),
+             .flags     = flags,
+             .commitID  = COMMIT_ID,
+-        });
++        };
++        tracking.retire(key, &event);
++        tracking.flush();
++        if (CONNECTOR->output != output || CONNECTOR->crtc != CRTC)
++            return;
++        output->events.present.emit(event);
+     }
+ 
+-    if (sessionActive() && CONNECTOR->output->enabledState && !CONNECTOR->sched.frameScheduled())
++    if (sessionActive() && CONNECTOR->output && CONNECTOR->output->enabledState && !CONNECTOR->sched.frameScheduled())
+         CONNECTOR->sched.frameReady.emit();
+ }
+ 
+@@ -2159,16 +2231,30 @@ void Aquamarine::SDRMConnector::disconnect() {
+ 
+     status = DRM_MODE_DISCONNECTED;
+     releaseFBReferences();
++    tracking.cancel(output.get());
++    tracking.flush();
+ 
+     output->events.destroy.emit();
+     output.reset();
+ }
+ 
+ bool Aquamarine::SDRMConnector::commitState(SDRMConnectorCommitData& data) {
++    return commitTrackedState(data, 0);
++}
++
++bool Aquamarine::SDRMConnector::commitTrackedState(SDRMConnectorCommitData& data, uintptr_t registration) {
++    Tracking::Registry::Mutation mutation(tracking);
+     if (status != DRM_MODE_CONNECTED || !output)
+         return false;
+ 
++    const auto before = crtc ? crtc->pendingFlip.id : std::nullopt;
+     const bool ok = backend->impl->commit(self.lock(), data);
++    if (ok && registration) {
++        if (crtc && crtc->pendingFlip.id && crtc->pendingFlip.id != before && crtc->pendingFlip.connector == self)
++            tracking.bind(registration, crtc.get(), *crtc->pendingFlip.id);
++        else
++            tracking.retire(registration, nullptr, Tracking::End::Discarded);
++    }
+ 
+     if (ok && !data.test) {
+         output->state->internalState.drmFormat = data.outputState.drmFormat;
+@@ -2271,6 +2357,7 @@ void Aquamarine::SDRMConnector::applyCommit(SDRMConnectorCommitData& data) {
+ }
+ 
+ void Aquamarine::SDRMConnector::invalidateFrame() {
++    Tracking::Registry::Mutation mutation(tracking);
+     sched.invalidate();
+ 
+     if (crtc && crtc->pendingFlip.connector == self) {
+@@ -2294,6 +2381,7 @@ void Aquamarine::SDRMConnector::invalidateFrame() {
+ }
+ 
+ void Aquamarine::SDRMConnector::setCRTC(SP<SDRMCRTC> newCRTC) {
++    Tracking::Registry::Mutation mutation(tracking);
+     if (crtc == newCRTC)
+         return;
+ 
+@@ -2333,6 +2421,8 @@ void Aquamarine::SDRMConnector::onPresent(bool primary, bool cursor, DRMFBList*
+ }
+ 
+ Aquamarine::CDRMOutput::~CDRMOutput() {
++    tracking.cancel(this);
++    tracking.flush();
+     if (backend)
+         backend->cancelAsyncOutput(this);
+     if (backend && backend->backend)
+@@ -2353,8 +2443,13 @@ void Aquamarine::CDRMOutput::releaseMgpuResources() {
+ }
+ 
+ bool Aquamarine::CDRMOutput::commit() {
++    return commitSync(0);
++}
++
++bool Aquamarine::CDRMOutput::commitSync(uintptr_t registration) {
++    Tracking::Registry::Mutation mutation(tracking);
+     if (!connector->crtc)
+-        return commitState();
++        return commitState(false, registration);
+ 
+     const auto QUEUE_KEY = connector->crtc->id;
+     if (pendingAsyncCommit)
+@@ -2364,10 +2459,11 @@ bool Aquamarine::CDRMOutput::commit() {
+     if (!backend->pauseCommitQueue(QUEUE_KEY))
+         return false;
+     CScopeGuard resume([this, QUEUE_KEY] { backend->resumeCommitQueue(QUEUE_KEY); });
+-    return commitState();
++    return commitState(false, registration);
+ }
+ 
+ bool Aquamarine::CDRMOutput::test() {
++    Tracking::Registry::Mutation mutation(tracking);
+     if (!connector->crtc)
+         return commitState(true);
+ 
+@@ -2513,6 +2609,10 @@ bool Aquamarine::CDRMOutput::prepareAsyncCommitData(const COutputState::CSnapsho
+ }
+ 
+ bool Aquamarine::CDRMOutput::commitState(bool onlyTest) {
++    return commitState(onlyTest, 0);
++}
++
++bool Aquamarine::CDRMOutput::commitState(bool onlyTest, uintptr_t registration) {
+     if (!backend->backend->session->active) {
+         backend->backend->log(AQ_LOG_ERROR, "drm: Session inactive");
+         return false;
+@@ -2834,7 +2934,10 @@ bool Aquamarine::CDRMOutput::commitState(bool onlyTest) {
+     if (shouldSubmitCTM(connector, STATE, data.modeset))
+         data.ctm = STATE.ctm;
+ 
+-    bool ok = connector->commitState(data);
++    // Imports and blits retain the submitted content. A fresh modeset FB does not.
++    const auto primary = !acquiredModesetBuffer && data.enabled && data.mainFB && STATE.buffer && (COMMITTED & COutputState::AQ_OUTPUT_STATE_BUFFER);
++    const auto owner   = primary ? registration : 0;
++    bool       ok      = connector->commitTrackedState(data, owner);
+ 
+     // a buffer acquired only to validate/attempt the modeset isn't consumed by the
+     // consumer: rewind the swapchain so the acquire cursor stays in sync with it.
+@@ -2847,7 +2950,7 @@ bool Aquamarine::CDRMOutput::commitState(bool onlyTest) {
+         data.modeset  = true;
+         data.blocking = true;
+         data.flags    = onlyTest ? 0 : DRM_MODE_PAGE_FLIP_EVENT;
+-        ok            = connector->commitState(data);
++        ok            = connector->commitTrackedState(data, owner);
+ 
+         if (!ok)
+             connector->commitTainted = true;
+@@ -2856,6 +2959,8 @@ bool Aquamarine::CDRMOutput::commitState(bool onlyTest) {
+     if (onlyTest || !ok)
+         return ok;
+ 
++    if (!primary)
++        tracking.retire(registration, nullptr, Tracking::End::Discarded);
+     events.commit.emit();
+     state->consume(SNAPSHOT);
+ 
+@@ -2876,15 +2981,19 @@ bool Aquamarine::CDRMOutput::commitState(bool onlyTest) {
+         timespec presented;
+         clock_gettime(CLOCK_MONOTONIC, &presented);
+ 
+-        connector->output->events.present.emit(IOutput::SPresentEvent{
++        IOutput::SPresentEvent event{
+             .presented = backend->sessionActive(),
+             .when      = &presented,
+             .seq       = 0, /* unknown sequence for tearing */
+             .refresh   = (int)(connector->refresh ? (1000000000000LL / connector->refresh) : 0),
+             .flags     = flags,
+-        });
+-
+-        connector->onPresent();
++        };
++        tracking.retire(owner, &event);
++        tracking.flush();
++        if (connector->output.get() == this) {
++            events.present.emit(event);
++            connector->onPresent();
++        }
+     }
+ 
+     return ok;
+@@ -3123,6 +3232,11 @@ uint32_t Aquamarine::CDRMOutput::commitCapabilities() const {
+ }
+ 
+ Aquamarine::IOutput::SCommitSubmission Aquamarine::CDRMOutput::commitAsync(const SCommitOptions& options) {
++    return enqueueCommit(options, 0);
++}
++
++IOutput::SCommitSubmission CDRMOutput::enqueueCommit(const SCommitOptions& options, uintptr_t registration) {
++    Tracking::Registry::Mutation mutation(tracking);
+     const auto CAPABILITIES = commitCapabilities();
+     if (!(CAPABILITIES & AQ_OUTPUT_COMMIT_CAPABILITY_QUEUED))
+         return {.error = ENOTSUP};
+@@ -3179,6 +3293,9 @@ Aquamarine::IOutput::SCommitSubmission Aquamarine::CDRMOutput::commitAsync(const
+         return {.error = ENOTSUP};
+ 
+     uint32_t atomicFlags   = 0;
++    const auto token         = backend->nextPageFlipID();
++    if (!token || !asyncOwnerID)
++        return {.error = EOVERFLOW};
+     auto     atomicRequest = atomicImpl->prepareAsync(connector, data, atomicFlags);
+     if (!atomicRequest)
+         return {.error = EINVAL};
+@@ -3186,12 +3303,14 @@ Aquamarine::IOutput::SCommitSubmission Aquamarine::CDRMOutput::commitAsync(const
+     auto asyncData           = makeUnique<CDRMAsyncCommitData>(std::move(SNAPSHOT));
+     asyncData->output        = self.lock();
+     asyncData->connector     = connector;
++    asyncData->slot          = connector->crtc;
++    asyncData->registration  = registration;
+     asyncData->commitData    = std::move(data);
+     asyncData->request       = std::move(atomicRequest);
+     asyncData->mainBuffer    = asyncData->commitData.mainFB ? asyncData->commitData.mainFB->buffer.lock() : nullptr;
+     asyncData->cursorBuffer  = asyncData->commitData.cursorFB ? asyncData->commitData.cursorFB->buffer.lock() : nullptr;
+     asyncData->flags         = atomicFlags;
+-    asyncData->flipID        = backend->nextPageFlipID();
++    asyncData->flipID        = token;
+     asyncData->tearing       = asyncData->commitData.flags & DRM_MODE_PAGE_FLIP_ASYNC;
+     asyncData->lateCursor    = options.lateCursor;
+     asyncData->mgpuFence     = std::move(mgpuFence);
+@@ -3229,6 +3348,7 @@ Aquamarine::IOutput::SCommitSubmission Aquamarine::CDRMOutput::commitAsync(const
+     const bool TEARING = asyncDataPtr->commitData.flags & DRM_MODE_PAGE_FLIP_ASYNC;
+     connector->crtc->armPageFlip(connector, TEARING, asyncDataPtr->flipID, *COMMIT_ID, false);
+     pendingAsyncCommit = *COMMIT_ID;
++    tracking.bind(registration, connector->crtc.get(), token, *COMMIT_ID);
+     connector->sched.onFrameSubmitted();
+     state->consume(*asyncDataPtr->snapshot);
+     lastCommitNoBuffer = false;
+diff --git a/src/backend/drm/Ownership.hpp b/src/backend/drm/Ownership.hpp
+new file mode 100644
+index 0000000..c4f97f5
+--- /dev/null
++++ b/src/backend/drm/Ownership.hpp
+@@ -0,0 +1,105 @@
++#pragma once
++#include <aquamarine/output/Tracking.hpp>
++#include <deque>
++#include <map>
++#include <limits>
++
++namespace Aquamarine::Tracking {
++    template <typename T>
++    T next(T& value) {
++        return value == std::numeric_limits<T>::max() ? 0 : ++value;
++    }
++
++    // All mutations run on the dispatch thread. Workers only see their
++    // existing immutable commit request. Slots are unique within a backend.
++    class [[gnu::visibility("hidden")]] Registry {
++      public:
++        struct Registration {
++            const IOutput* output;
++            uintptr_t      handle;
++            Finish         finish;
++            uint64_t       id    = 0;
++            const void*    slot  = nullptr;
++            uintptr_t      token = 0;
++        };
++        struct Notice {
++            Registration owner;
++            Terminal     terminal;
++        };
++        struct Mutation {
++            Registry& registry;
++            explicit Mutation(Registry& registry) : registry(registry) {
++                ++registry.depth;
++            }
++            ~Mutation() {
++                if (--registry.depth == 0)
++                    registry.flush();
++            }
++        };
++
++        uintptr_t reserve(const IOutput* output, uintptr_t handle, Finish finish) {
++            auto key = next(serial);
++            if (key)
++                live.emplace(key, Registration{output, handle, finish});
++            return key;
++        }
++
++        void reject(uintptr_t key) {
++            live.erase(key);
++        }
++
++        void bind(uintptr_t key, const void* slot, uintptr_t token, uint64_t id = 0) {
++            if (auto it = live.find(key); it != live.end()) {
++                it->second.slot  = slot;
++                it->second.token = token;
++                it->second.id    = id;
++            }
++        }
++
++        bool matches(uintptr_t key, const IOutput* output, uint64_t id) const {
++            const auto it = live.find(key);
++            return it != live.end() && it->second.output == output && it->second.id == id;
++        }
++
++        uintptr_t lookup(const void* slot, uintptr_t token) const {
++            for (const auto& [key, owner] : live)
++                if (owner.slot == slot && token && owner.token == token)
++                    return key;
++            return 0;
++        }
++
++        void retire(uintptr_t key, const IOutput::SPresentEvent* event = nullptr, End reason = End::Cancelled) {
++            auto node = live.extract(key);
++            if (!node)
++                return;
++            const auto& owner = node.mapped();
++            Terminal    terminal{reason, owner.id};
++            if (event && event->commitID == owner.id && event->when)
++                terminal = {event->presented ? End::Presented : End::Discarded, owner.id, *event->when, event->seq, event->flags, event->refresh, true};
++            terminal.output = owner.output;
++            ready.push_back({owner, terminal});
++        }
++
++        void cancel(const IOutput* output) {
++            for (auto it = live.begin(); it != live.end();) {
++                auto current = it++;
++                if (current->second.output == output && current->second.slot)
++                    retire(current->first);
++            }
++        }
++
++        void flush() {
++            while (!ready.empty()) {
++                auto notice = ready.front();
++                ready.pop_front();
++                notice.owner.finish(notice.owner.handle, &notice.terminal);
++            }
++        }
++
++      private:
++        uintptr_t                         serial = 0;
++        unsigned                          depth  = 0;
++        std::map<uintptr_t, Registration> live;
++        std::deque<Notice>                ready;
++    };
++}
+diff --git a/src/backend/drm/impl/Atomic.cpp b/src/backend/drm/impl/Atomic.cpp
+index 350dd95..5e24bf5 100644
+--- a/src/backend/drm/impl/Atomic.cpp
++++ b/src/backend/drm/impl/Atomic.cpp
+@@ -362,6 +362,8 @@ bool Aquamarine::CDRMAtomicRequest::commit(uint32_t flagssss) {
+     // a test never flips.
+     const bool WANTSFLIP = conn && conn->crtc && (flagssss & DRM_MODE_PAGE_FLIP_EVENT) && !(flagssss & DRM_MODE_ATOMIC_TEST_ONLY);
+     const auto FLIPID    = WANTSFLIP ? conn->crtc->armPageFlip(conn, flagssss & DRM_MODE_PAGE_FLIP_ASYNC) : uintptr_t{0};
++    if (WANTSFLIP && !FLIPID)
++        return false;
+ 
+     if (auto ret = drmModeAtomicCommit(backend->gpu->fd, req, flagssss, rc<void*>(FLIPID)); ret) {
+         backend->log((flagssss & DRM_MODE_ATOMIC_TEST_ONLY) ? AQ_LOG_DEBUG : AQ_LOG_ERROR,
+@@ -720,6 +722,10 @@ bool Aquamarine::CDRMAtomicImpl::reset() {
+     if (ok) {
+         for (auto const& crtc : backend->crtcs) {
+             crtc->atomic.ctmStateKnown = false;
++            if (auto owner = crtc->pendingFlip.connector.lock())
++                owner->invalidateFrame();
++            else
++                crtc->disarmPageFlip();
+         }
+     }
+ 
+diff --git a/src/backend/drm/impl/Legacy.cpp b/src/backend/drm/impl/Legacy.cpp
+index 5c30486..742646d 100644
+--- a/src/backend/drm/impl/Legacy.cpp
++++ b/src/backend/drm/impl/Legacy.cpp
+@@ -63,6 +63,7 @@ bool Aquamarine::CDRMLegacyImpl::commitInternal(Hyprutils::Memory::CSharedPointe
+             connector->backend->backend->log(AQ_LOG_ERROR, std::format("legacy drm: drmModeSetCrtc failed: {}", strerror(-ret)));
+             return false;
+         }
++        connector->invalidateFrame();
+     }
+ 
+     if (data.committed & COutputState::eOutputStateProperties::AQ_OUTPUT_STATE_ADAPTIVE_SYNC) {
+@@ -131,6 +132,8 @@ bool Aquamarine::CDRMLegacyImpl::commitInternal(Hyprutils::Memory::CSharedPointe
+         return true;
+ 
+     const auto FLIPID = connector->crtc->armPageFlip(connector, data.flags & DRM_MODE_PAGE_FLIP_ASYNC);
++    if (!FLIPID)
++        return false;
+ 
+     if (int ret = drmModePageFlip(connector->backend->gpu->fd, connector->crtc->id, mainFB ? mainFB->id : -1, data.flags, rc<void*>(FLIPID)); ret) {
+         connector->backend->backend->log(AQ_LOG_ERROR, std::format("legacy drm: drmModePageFlip failed: {}", strerror(-ret)));
+@@ -163,7 +166,8 @@ bool Aquamarine::CDRMLegacyImpl::reset() {
+         if (int ret = drmModeSetCrtc(backend->gpu->fd, connector->crtc->id, 0, 0, 0, nullptr, 0, nullptr); ret) {
+             connector->backend->backend->log(AQ_LOG_ERROR, std::format("legacy drm: reset failed: {}", strerror(-ret)));
+             ok = false;
+-        }
++        } else
++            connector->invalidateFrame();
+     }
+ 
+     return ok;

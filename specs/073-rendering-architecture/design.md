@@ -1,5 +1,20 @@
 # Evaluation design
 
+## M5.36 Local coordinated implementation — 2026-12-23
+
+The approved [M5.36 implementation](m5.36.md) uses a versioned optional
+Aquamarine table and a dispatch-thread registry. Correlate the accepted
+attempt to a private physical slot and token, including untracked
+displacement. Copy terminal metadata before release. Hyprland negotiates
+per attachment, retains weak request membership in the sampled batch,
+and validates the receipt before consuming any reentrant terminal.
+
+Build the pinned baseline first. Compare pristine reconstruction and
+patch application against the two isolated trees. Separate device-free
+DRM, Wayland, sanitizer and loader checks from the deterministic adapter.
+Score native results with independent historical workload associations
+and the unchanged M5.32 timing join.
+
 ## M5.35 Coordinated presentation ownership contract — 2026-12-23
 
 The approved [coordinated design](m5.35.md) compares public-ID

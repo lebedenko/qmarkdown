@@ -1,5 +1,20 @@
 # Mapped tasks
 
+## M5.36 Local coordinated implementation — 2026-12-23
+
+The owner approved the [M5.36 plan](m5.36.md) on 2026-12-23.
+
+- [x] Reconstruct the five revisions, build the pristine pair and
+  verify exact local reconstruction of both source patches.
+- [x] Implement optional DRM tracking, displacement, provenance,
+  retry, result and teardown handling without changing public layouts.
+- [x] Bind Hyprland sampled membership to draw, stage, retry and
+  attachment lifetimes. Keep legacy scheduling and compatibility.
+- [x] Exercise controlled DRM operations, private Wayland resources,
+  sanitizers and all four loader and GoogleTest combinations.
+- [x] Compare native schedules against frozen associations, reconstruct
+  the evidence chain and record [verification](verification.md).
+
 ## M5.35 Coordinated presentation ownership contract — 2026-12-23
 
 The owner approved the [M5.35 procedure](m5.35.md).
