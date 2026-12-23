@@ -1,5 +1,52 @@
 # Actual verification
 
+## M5.34 Compositor-side presentation ownership design — 2026-12-23
+
+The [design comparison](m5.34.md) selected ownership candidate C under
+unchanged commit ordering. **Design the minimal coordinated Hyprland and
+Aquamarine change.** The rendering reference remains C and M5.1 failed.
+No compositor changes, builds, acquisition or historical verdict changes.
+
+All 438 M5.33 schedules were reconstructed, including the existing and
+minimal models' 147 and 12 bounded association failures. The inherited
+search visited 5,898 states and merged 737 arrivals. New two-output
+enumeration visited 52 states, merged 33 arrivals and kept two terminal
+representatives. Counts below are schedules with any invariant violation.
+
+| Group | Schedules | A isolated | B local | C backend |
+|---|---:|---:|---:|---:|
+| M5.33 bounded | 411 | 0 | 0 | 0 |
+| M5.33 focused | 24 | 1 | 0 | 0 |
+| Lifecycle extensions | 24 | 3 | 1 | 0 |
+| Two outputs | 2 | 0 | 0 | 0 |
+| M5.33 injected | 3 | 1 | 1 | 0 |
+| Additional injected | 2 | 2 | 2 | 0 |
+
+A left a silent invalidation unaccounted and misassigned replacement
+flips. B rejected ambiguous zero and lost a legitimate retained flip.
+Both policies saw identical state-only success and public completion in
+the paired histories. The separate serialization control passed by delaying
+the state call. It changes the schedule. Driver reachability of a particular
+retry and historical occurrence remain unresolved. C preserved delivery
+and closed all resources across 466 schedules. Injected events did not
+determine selection.
+
+The verified synthetic join retained shared provenance, sequences 301
+and 302, zero residuals and 95/99 ns candidate bounds, rising to 105/109 ns
+including feedback uncertainty. Unproven ownership blocked conversion.
+
+The 13 focused tests and selftest passed. Qualification passed 311 tests
+with private mock sockets outside the sandbox. Desktop passed five.
+Ruff lint and formatting passed across 103 files. Documentation, storage,
+whitespace and task check (99 tests) passed. All three M5.33 pins below
+matched before and after acceptance, including reconstruction through the
+unchanged inherited validators. Both canonical replays matched a fresh
+in-memory reconstruction byte for byte. Ignored build/m534 retains
+3,321,856 allocated bytes.
+
+- Manifest SHA-256 `02fcc6c523022e11ffeb7084880c4d2aef32be15204a03d9a5f63c860e52c447`
+- Both reports SHA-256 `a61129b55dc1f8d216ec4671e8d576f3c5411fdaecb0cb098dcf4486fec938e7`
+
 ## M5.33 Offline presentation feedback association — 2026-12-23
 
 The [offline comparison](m5.33.md) selected strict ownership. **Design the

@@ -1,5 +1,13 @@
 # Evaluation design
 
+## M5.34 Compositor-side presentation ownership design — 2026-12-23
+
+The approved [M5.34 design](m5.34.md) compares isolated queues,
+compositor-local batches and backend identity on identical schedules.
+Separate the information visible to each policy from the workload oracle.
+Reconstruct M5.33, extend lifecycle coverage, preserve M5.32 timing
+requirements and specify the minimum interface and regression checks.
+
 ## M5.33 Offline presentation feedback association — 2026-12-23
 
 The approved [M5.33 design](m5.33.md) compares the existing queue,

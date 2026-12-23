@@ -1,5 +1,15 @@
 # Mapped tasks
 
+## M5.34 Compositor-side presentation ownership design — 2026-12-23
+
+The owner approved the [M5.34 procedure](m5.34.md).
+
+- [x] Trace state, retry and completion visibility at the pinned revisions.
+- [x] Reproduce all M5.33 schedules and compare three ownership designs.
+- [x] Extend lifecycle exploration and verify ambiguity and timing gates.
+- [x] Specify the change boundary and record deterministic replays and
+  local [verification](verification.md).
+
 ## M5.33 Offline presentation feedback association — 2026-12-23
 
 The owner approved the [M5.33 procedure](m5.33.md).

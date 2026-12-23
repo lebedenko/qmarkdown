@@ -1,5 +1,13 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.34 Compositor-side presentation ownership design — 2026-12-23
+
+The owner approved [M5.34](m5.34.md) on 2026-12-23 for read-only
+source analysis, private Python modeling, synthetic verification and
+design only. Find the smallest ownership boundary that preserves valid
+delivery, rejects ambiguous events and accounts for every resource.
+Keep C as reference, M5.1 failed and historical evidence unchanged.
+
 ## M5.33 Offline presentation feedback association — 2026-12-23
 
 The owner approved [M5.33](m5.33.md) for read-only source investigation,
