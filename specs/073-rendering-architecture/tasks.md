@@ -1,5 +1,19 @@
 # Mapped tasks
 
+## M5.48 Presentation measurement readiness — 2026-12-24
+
+Owner approved the [M5.48 plan](m5.48.md), requirements, design and tasks
+for offline analysis, synthetic checks and experiment design only.
+
+1. R1 Replay historical readers, verify inventories, linked profiles,
+   capture seals and report pairs. Test substitutions and missing inputs.
+2. R2 Reconstruct both tracked paths, compare seven words, check
+   ownership conflicts, sequence ambiguity, policy and capacity boundaries.
+3. R3 Design the isolated paired schedule, test controls, medians,
+   individual limits and stop conditions.
+4. R4 Compare independent reports and record focused, suite, style,
+   documentation, storage, whitespace and task results in [verification](verification.md).
+
 ## M5.47 Isolated runtime attribution revalidation — 2026-12-24
 
 Owner approved the [M5.47 plan](m5.47.md), requirements, design and tasks

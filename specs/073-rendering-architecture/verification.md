@@ -1,5 +1,41 @@
 # Actual verification
 
+## M5.48 Presentation measurement readiness — 2026-12-24
+
+**Native timing blocked.** The [readiness matrix and reproduction
+commands](m5.48.md) separate guest attribution from native identity,
+refresh, accuracy and cost. No acquisition, builds, desktop changes or
+overhead measurements occurred. C remains the reference, M5.1 failed.
+
+The frozen readers matched both 53-file M5.26 trees, M5.30 policy,
+M5.31 Intel evidence and M5.32 association reports. The M5.46 manifest,
+image, private dependencies, source trees, linked profiles and earlier
+chain matched. M5.43 and M5.45 reproduced their unchanged failures at
+214 and 39. All four [M5.47 capture sets](qualification/m548/pins.py)
+matched their serial, sidecar and paired report pins and fresh decodes.
+
+Sync and queue each had six commits carrying 12 presented requests,
+four replaced and two withdrawn. One rejection each preceded 24 and
+22 tracked completions including 18 and 16 without new application
+presentations. Zero and 13 early redispatches reconciled. All 46 public
+sequences were zero, with no clock substitution. Seven-word receipt
+matched throughout. No same-run Qt and Intel join or 100/148/350 ns
+accuracy guarantee follows. Observed dispatch occupancy was 1069 and
+1055 of 2559 slots. The 1,684-transaction queued projection requires
+2,047,936 raw bytes even for a subset of probes. No safe upper bound
+or matched disabled control exists. Prepare matched builds and offline
+capacity checks next, subject to separate approval.
+
+Preparation and two fresh isolated replays passed. Ignored build/m548
+retains 86,016 allocated bytes. SHA-256 values follow.
+
+- Manifest `b5d7ec696ceccc6a3208fbf92b7c87ceb93982a98faaff2ac61a8c7a3839bda7`
+- Both reports `db71984002db0021a1537fd69cc1a63b00e5c363a1a82e826a34f71d9ed621e7`
+
+Focused tests passed 12/12, qualification 421/421 and desktop 5/5.
+Ruff lint and formatting passed across 174 files. Wrapper syntax passed.
+Documentation, storage, `git diff --check` and `task check` (99 tests) passed.
+
 ## M5.47 Isolated runtime attribution revalidation — 2026-12-24
 
 ### Offline gates

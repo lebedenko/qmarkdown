@@ -1,0 +1,30 @@
+#!/bin/bash
+# Run from checkout root with the M5.47 recovered dependency set.
+set -euo pipefail
+case "$*" in
+    "m548 prepare"|"m548 selftest"|"m548 replay one"|"m548 replay two"|"unittest discover"|"unittest discover -s ../desktop") ;;
+    *) exit 2 ;;
+esac
+root=$PWD
+out=$root/build/m546
+dest=$root/build/m548
+[[ ! -L $dest && ! -L $root/build ]]
+mkdir -p "$dest"
+unset DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+k=/usr/lib/modules/6.18.70-1-lts
+(cd "$out" && sha256sum --status -c - <<'PINS'
+553cbae24d9260e98ec13531addbb3f3bfd733d43c98ae0c1639ac0411bf5dfc  libsystemd.so.0
+f0ac554534b1c0157945a6f384c0e66e3c2d07019aa56048c91e016270e0b2bf  libudev.so.1
+PINS
+)
+mounts=()
+for lib in libsystemd.so.0 libudev.so.1; do
+    mounts+=(--ro-bind "$out/$lib" "$(readlink -f "/usr/lib/$lib")")
+done
+for suite in m527 m528 m529 m536 m537 m539 m544 m546; do
+    mounts+=(--overlay-src "$root/build/$suite" --tmp-overlay "$root/build/$suite")
+done
+cd specs/073-rendering-architecture/qualification
+exec bwrap --unshare-user --unshare-net --die-with-parent --ro-bind / / \
+    --dev /dev --tmpfs /tmp --tmpfs /usr/lib/modules --ro-bind "$root/build/m543$k" "$k" \
+    "${mounts[@]}" --bind "$dest" "$dest" -- python3 -B -m "$@"

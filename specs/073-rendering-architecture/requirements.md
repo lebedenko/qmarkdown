@@ -1,5 +1,19 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.48 Presentation measurement readiness — 2026-12-24
+
+Owner approved the [M5.48 plan](m5.48.md), requirements, design and tasks
+for offline analysis, synthetic checks and experiment design only.
+
+- R1 Authenticate the frozen M5.26/30–32 and M5.46/47 chains. Preserve
+  both earlier failures and separate requests from presentation ownership.
+- R2 Assess guest and native identity, payload, refresh, provenance,
+  accuracy, overhead, storage and environment independently. Preserve
+  M5.30 plausibility and M5.26 uncertainty and association gates.
+- R3 Specify matched U/I controls and exercise acceptance synthetically.
+- R4 Require repeatable offline evidence and local regression checks.
+  Keep C, failed M5.1 and all existing thresholds unchanged.
+
 ## M5.47 Isolated runtime attribution revalidation — 2026-12-24
 
 Owner approved the [M5.47 plan](m5.47.md), requirements, design and tasks

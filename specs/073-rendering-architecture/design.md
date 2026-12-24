@@ -1,5 +1,17 @@
 # Evaluation design
 
+## M5.48 Presentation measurement readiness — 2026-12-24
+
+Owner approved the [M5.48 plan](m5.48.md), requirements, design and tasks
+for offline analysis, synthetic checks and experiment design only.
+
+Reuse pinned readers under read-only mounts with disposable coverage
+scratch. Join each client resource by process, surface generation and
+commit through the verified physical lanes. Check submission and clock
+lineage before grouping. Keep private flip tokens local to each capture.
+Report projected recorder pressure separately from safe sizing. Use
+exact paired limits and keep synthetic outcomes outside native evidence.
+
 ## M5.47 Isolated runtime attribution revalidation — 2026-12-24
 
 Owner approved the [M5.47 plan](m5.47.md), requirements, design and tasks
