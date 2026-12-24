@@ -1,5 +1,20 @@
 # Evaluation design
 
+## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
+
+Owner approved the [M5.46 plan](m5.46.md), requirements, design and tasks
+for private offline implementation and image preparation only.
+
+Only withdrawal skips XDG setup and frame pacing. Flush and round trip
+before closing with two pending feedbacks. Observe role and mapping at
+creation, commit, application and destruction, plus transitions independently.
+Join by live connection, surface and resource generations. Reject sampling,
+routing and presentation. Allow teardown discard with retirement in either
+destruction order. Preserve submission slots, output behavior and recorder
+capacities. Use private sockets, frozen decoders and separate build/m546
+storage. Preserve reference C, failed M5.1, M5.26 uncertainty and M5.30
+timestamp policy.
+
 ## M5.45 Isolated runtime attribution revalidation — 2026-12-24
 
 Owner approved the [M5.44 handoff](m5.44.md) on 2026-12-24, including

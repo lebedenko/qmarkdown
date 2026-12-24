@@ -1,5 +1,20 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
+
+Owner approved the [M5.46 plan](m5.46.md), requirements, design and tasks
+for private offline implementation and image preparation only.
+
+- R1 Preserve all prior artifacts and reproduce the independent M5.43
+  missing dispatch and M5.45 live presentation failures.
+- R2 Require acknowledged roleless, unmapped withdrawal with both requests
+  on the same applied buffer, no rendering or live terminal, no presentation
+  even during teardown and exactly two retirements before complete closure.
+- R3 Retain client-only reference, unproven fallback presentation attribution,
+  exact tracked ownership, matched payloads and all transport limits.
+- R4 Require offline regression gates and two identical image assemblies.
+  Runtime revalidation requires separate M5.47 approval.
+
 ## M5.45 Isolated runtime attribution revalidation — 2026-12-24
 
 Owner approved the [M5.44 handoff](m5.44.md) on 2026-12-24, including

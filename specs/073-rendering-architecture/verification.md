@@ -1,5 +1,85 @@
 # Actual verification
 
+## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
+
+**M5.46 passed offline.** The [procedure and proposed handoff](m5.46.md)
+require separate M5.47 approval before runtime validation. No guest
+boot, host graphics, physical devices, timing, overhead, system
+installation, production changes or publication were involved.
+
+### Historical and offline results
+
+- The M5.43 sync capture still lacks withdrawal dispatch before destruction
+  at record 214. Both M5.45 report pairs replayed byte for byte. Reference
+  passed. Fallback remained insufficiently evidenced. The prefix through
+  record 38 lacked closure. Record 39 first rejected a live terminal.
+  Presentation attempts at 41 and 44 and retirements at 45–46 preceded
+  teardown at 49. The historical readers used fresh coverage scratch space
+  while preserving original profile paths. All 26 M5.41 scenarios and
+  earlier retained evidence passed their replay checks.
+- Rootless Bubblewrap required namespace access outside the command
+  sandbox. The generated withdrawal client succeeded without an XDG global
+  or frame callback in both forced destruction orders. Immediate disconnect,
+  mapped XDG, early sync output, presentation, discard and failed round trip
+  failed their respective gates as expected. The socket peer models state
+  application. Actual compositor runtime behavior remains unverified.
+- Sync and queue each returned exact attribution, matched payloads and
+  unproven timestamp accuracy for 12 presentations, four replacements and
+  two withdrawals. Queue included teardown-only discards. Reuse, role,
+  mapping, application, rendering, routing, lifetime and ownership mutations
+  passed. The exporter encoded 196,608 raw bytes into 262,144 bytes.
+  All five independent budget checks passed, including 16 KiB framing,
+  240 KiB existing evidence and 512 KiB combined supervisor output.
+- All four compatibility pairs passed with 853 baseline or 854 modified
+  consumer tests per library. ABI layouts agreed, 10,914 symbols remained
+  and 47 were added. DRM regression, ASan, UBSan and isolated TSan passed.
+  Both native replays matched with zero violations across 478 source and
+  11 injected schedules. Both pairs of offline reports were byte-identical.
+- After correcting an inherited reference test to use the new decoder,
+  43 focused, 403 qualification and five desktop tests passed. Ruff lint
+  and formatting, documentation, storage, whitespace and `task check` passed.
+
+### Replacement image and dependency pins
+
+Two fresh staging directories produced the same canonical manifest and
+archive. All 65 input hashes matched. The manifest lists 531 guest files.
+Ignored `build/m546/` occupies 11 GiB including the 758,211,072-byte image.
+Paths below are relative to that directory, with absolute paths denoting
+guest files. The GLib package and kernel were retained local inputs.
+
+| Artifact | SHA-256 |
+|---|---|
+| `guest.json` | `3f4436040476f2a7b867c6f1aa9fd1e2980745959681fea2d4cbf7930cc20b36` |
+| `guest.cpio` | `dba87c1bb51ecba6573a0676a43f2401117eaaf68679c673186545d7dd8f1d64` |
+| `deps.json` | `d97f0c97bef7dbd7b2cb571420c483d0f6523d71ae9aa1fadd209fa720c164c3` |
+| `manifest.json` | `4ac1dc995d6445109d13beb8354aef1cc1f3f40e33da68e0a8d5158c4a4148a9` |
+| `baseline/build.json` | `0f4e3e72f7fee92cc7678c5ec073a7910a37661c7d1c5927c1fa23545af8850d` |
+| `modified/build.json` | `0c1e84b8007029e865d98e1c5a66a58d4b005904d7689e9c82e91fd58dccb30a` |
+| `compatibility.json` | `61762e99bea78a1e5d83c64ad2cddde8122355e481b7766cb4a70fecc54f68e4` |
+| `sanitizers.json` | `5035a3fabd90a317a85aea8c89e4d7b58b5962e6de47a2786bd1fdb1792eb7c1` |
+| `replay/one.json` | `5cd4ded9f3eee3921bffb2eafa22780c2364904f2cc54afab1cfc318cf9cdf3a` |
+| `sync.json` | `8ca88c91d913af24539e78645e1de8981c52eb24daa9086e9346c52137e6e59a` |
+| `queue.json` | `7e85b7076d306153c8b1bf07828b5d6b3ef0dd6a017b3ef73cca75adac7a1cf6` |
+| `one.json` | `0ccbf7de61adeed9135d1e6a1aa90be1bd39f798d47dd4e000155be4b2a00e77` |
+| `/client` | `1088ef23cddbad72b3cc646c77961b7e3111cde44da526326ea077dfd068b5a2` |
+| `/init` | `453c267fe1ed97a77148a0473467623b2928804c6168725ca54b3448b14e369c` |
+| `/usr/lib/libsystemd.so.0` | `553cbae24d9260e98ec13531addbb3f3bfd733d43c98ae0c1639ac0411bf5dfc` |
+| `/usr/lib/libudev.so.1` | `f0ac554534b1c0157945a6f384c0e66e3c2d07019aa56048c91e016270e0b2bf` |
+| `/baseline/Hyprland` | `61642fe794f6a24ae6f57649dd7cb7d9e1fe56f8917dcfed748774466bb8d29b` |
+| `/modified/Hyprland` | `2fc876a64539411a00f0873babd34167c0eac344341ff4de2e2e1bc18b5c636c` |
+| `/baseline/libaquamarine.so.15` | `9dcea3cec03f52b83d37f575364defd95ff84b6a6f1e3569db799e587d228289` |
+| `/modified/libaquamarine.so.15` | `f81142bfad80f24ed636da8d692629036d9036461a3325c2b924fa6edf461c5f` |
+| `glib2-2.90.2-1-x86_64.pkg.tar.zst` | `b395f016a950c9f35a3bc149a2b0828d7c7584ca0d07478fe6fa29eb33a9eba5` |
+| `virtio-gpu.ko.zst` | `575c983d83834e364e7aa8fbae35f8ab857f1b4ff62d2bc042d5fc22d2291a49` |
+| `virtio_dma_buf.ko.zst` | `ccb70612aff2be2589d5bf98252a41552de4da92bc03209b4b40cb6ffceeed6b` |
+| `vmlinuz` | `7bf21cf40f1c5034801d3d3dc807e200d8f02218e48a16b9d386d894ddba94cf` |
+
+All four dry runs retained rootless TCG, four virtual CPUs, 8 GiB RAM,
+one single-output virtio GPU and disabled display and networking. The
+supervisor limits remain 600 seconds and 512 KiB. Guest configuration
+selects llvmpipe and checks atomic DRM. Rendering reference C, failed
+M5.1, M5.26 uncertainty and M5.30 timestamp policy remain unchanged.
+
 ## M5.45 Isolated runtime attribution revalidation — 2026-12-24
 
 **M5.45 did not pass.** Reference passed. Fallback returned

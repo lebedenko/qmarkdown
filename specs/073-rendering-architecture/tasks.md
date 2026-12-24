@@ -1,5 +1,20 @@
 # Mapped tasks
 
+## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
+
+Owner approved the [M5.46 plan](m5.46.md), requirements, design and tasks
+for private offline implementation and image preparation only.
+
+1. R1 Pin and replay prior reports and verify dispatch positions.
+2. R2 Build private probes and client, test real socket exchange, both
+   destruction orders, reuse and negative mutations including mapped XDG.
+3. R3 Check 18 requests on both tracked paths, canonical transport and five
+   budgets, compatibility, ABI, DRM, sanitizers and 489 schedules.
+4. R4 Replay 26 scenarios, run focused and complete suites and repository
+   checks, compare independent assemblies, inspect dry runs and record pins.
+   No guest boots, host graphics, physical devices, timing, overhead,
+   installation, production changes or publication.
+
 ## M5.45 Isolated runtime attribution revalidation — 2026-12-24
 
 Owner approved the [M5.44 handoff](m5.44.md) on 2026-12-24, including
