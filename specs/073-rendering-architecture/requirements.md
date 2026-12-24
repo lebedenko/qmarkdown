@@ -1,5 +1,22 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
+
+Owner approved requirements, design and tasks on 2026-12-24 for private
+instrumentation, builds, local socket fixtures, offline checks and image
+assembly only. No boots, host graphics, physical devices, measurements,
+installation, production changes or publication.
+
+R1. Preserve M5.42 and reproduce all M5.43 verdicts including the missing dispatch.
+R2. Require two pending requests after flush and round trip, independent commit,
+application and teardown evidence, and no delivered terminal for withdrawal.
+R3. Bound raw, encoded, framing, existing and combined output independently
+at 192, 256, 16, 240 and 512 KiB respectively.
+R4. Require complete sync and queue fixtures, unchanged regressions and
+byte-identical independent guest assemblies before proposing runtime validation.
+
+See the [runbook](m5.44.md) and [results](verification.md).
+
 ## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
 
 Owner approved requirements, design and tasks on 2026-12-24 for private

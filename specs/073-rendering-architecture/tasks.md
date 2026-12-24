@@ -1,5 +1,22 @@
 # Mapped tasks
 
+## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
+
+Owner approved requirements, design and tasks on 2026-12-24 for private
+instrumentation, builds, local socket fixtures, offline checks and image
+assembly only. No boots, host graphics, physical devices, measurements,
+installation, production changes or publication.
+
+1. R1 Verify dependency and evidence hashes and replay historical reports.
+2. R2 Instrument withdrawal and teardown, exercise local sockets and mutate
+   lifecycle observations including disconnect, reuse and conflicting delivery.
+3. R3 Test canonical transport, corruption, writer isolation and all limits.
+4. R4 Replay 18 requests per tracked path and 26 contract cases, repeat ABI,
+   DRM, sanitizer and native gates, run local suites and checks, assemble twice
+   and record dry-run configuration, hashes, storage and handoff.
+
+See the [runbook](m5.44.md) and [results](verification.md).
+
 ## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
 
 Owner approved requirements, design and tasks on 2026-12-24 for private

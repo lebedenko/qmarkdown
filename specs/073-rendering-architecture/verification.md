@@ -1,5 +1,93 @@
 # Actual verification
 
+## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
+
+**Offline acceptance passed.** The [runbook](m5.44.md) covers reproduction
+and the proposed M5.45 handoff. No guest boot, host graphics interaction,
+physical device test, measurement, installation or publication occurred.
+
+### Historical evidence and dependencies
+
+The M5.42 manifest and image still match the [M5.43 pins](m5.43.md).
+All three M5.43 serial captures, sidecars and both reports per capture
+matched their original hashes. Replay reproduced the passing controls and
+insufficient sync evidence. Dispatch record 214 destroyed the surface after
+the initial empty commit. No buffer attachment, feedback request or buffered
+commit for PID 169 preceded destruction. Reuse by PID 179 at records 308
+and 376–377 cannot establish receipt. Queue remains unobserved.
+
+The original GLib package and private prefix passed inventory checks.
+The recovered 6.18.70 kernel and both modules matched the hashes below
+in M5.43. Initial historical validation detected additional systemd and
+udev drift. The wrapper recovered both libraries from M5.39 and verified
+them before private read-only binding. Replacement and historical build
+closures, source reconstruction, linked coverage, earlier capture replays
+and all 26 M5.41 contract scenarios passed.
+
+### Offline observations
+
+- Both library choices passed 853 baseline and 854 modified consumer tests
+  each. ABI layouts matched, with 10,914 retained symbols and 47 additions.
+  DRM regression, ASan, UBSan and isolated TSan passed. Both native reports
+  matched across 478 source and 11 injected schedules with zero violations.
+- The local server initially lacked a frame callback handler. After adding it,
+  the generated client completed the acknowledged case and rejected early
+  discard and failed acknowledgement. The old immediate client failed
+  the new evidence gate. A flush alone also failed. The socket peer tests
+  protocol and listener behavior without exercising a display driver.
+- Sync tested resource-first retirement. Queue tested surface-first teardown
+  with discard attempts. Each yielded 12 presented, four replaced and two
+  withdrawn requests, exact attribution, matched payloads and unproven
+  timestamp accuracy. Mutations rejected missing dispatch, duplicate or
+  inconsistent observations, premature delivery and cross-generation joins.
+- The shell exporter and collector round-tripped both inventories. The
+  modified trace encoded 196,608 bytes in 262,144 bytes, down from 262,148.
+  The five independent bounds, overflow, corruption, truncation, hashes
+  and writer ordering checks passed.
+- 31 focused, 379 qualification and five desktop tests passed. The first
+  suite run hit 45 read-only scratch errors. Scoped test mounts for M5.27,
+  M5.28, M5.29 and M5.39 resolved them. M5.41, M5.42 and M5.44 Ruff lint
+  and formatting, documentation, storage, whitespace and `task check` passed.
+
+### Replacement artifacts
+
+Two independent staging directories produced identical canonical manifests
+and images. The manifest binds 50 inputs and 531 guest files. Ignored
+`build/m544` occupies 11 GiB including the 758,207,488-byte archive.
+Paths below are relative to that directory except guest paths starting
+with a slash.
+
+| Artifact | SHA-256 |
+|---|---|
+| `guest.json` | `8cdf5f5c6f623ce1e79faea265196d4e779e5c875a7ae18727ec37f170153eeb` |
+| `guest.cpio` | `58504e7aa9eb32fda9cf20c62ad5853993818e174a34fcb564393c8774f5a8d2` |
+| `deps.json` | `d97f0c97bef7dbd7b2cb571420c483d0f6523d71ae9aa1fadd209fa720c164c3` |
+| `manifest.json` | `6d55e26029a15bd5b574da883a8070dc53c21e6e6be24df08dd512ae034510b7` |
+| `baseline/build.json` | `bce0cb29573c765e44e1ac997c882159545a00a888eb7e8738b1724dd5404719` |
+| `modified/build.json` | `bf0d4e0c30513a5827f6449e80d871951851e6ffe42bd703c4aa34c1aee93168` |
+| `/usr/lib/libsystemd.so.0` | `553cbae24d9260e98ec13531addbb3f3bfd733d43c98ae0c1639ac0411bf5dfc` |
+| `/usr/lib/libudev.so.1` | `f0ac554534b1c0157945a6f384c0e66e3c2d07019aa56048c91e016270e0b2bf` |
+| `/client` | `c32a1cb97c8a50b84b5144377da661a0358d3b9b2fcc4b921dcced26303860e1` |
+| `/init` | `453c267fe1ed97a77148a0473467623b2928804c6168725ca54b3448b14e369c` |
+| `/baseline/Hyprland` | `3a76830cdea01141fe9a4471c705e8d3cff795a07899639d1cc651e0034e7a22` |
+| `/modified/Hyprland` | `191a80c1d8ac27f87f5c248acb920c9409128ac9364552e14b1fc40177203b0b` |
+| `/baseline/libaquamarine.so.15` | `1aea6117ca07ee70624f9ad66cdb825498feb8c36722cbc0e5fbc6e21e0ea652` |
+| `/modified/libaquamarine.so.15` | `7d5e73e5444372988ceae7f11d32dd91719d50c0eef967b2c23d98399b4d1977` |
+| `compatibility.json` | `61762e99bea78a1e5d83c64ad2cddde8122355e481b7766cb4a70fecc54f68e4` |
+| `sanitizers.json` | `9b72a245e7da5e76e67690821cc045e225fbb65452d8d2d8020ed0f4d4f97baa` |
+| `replay/one.json` | `5cd4ded9f3eee3921bffb2eafa22780c2364904f2cc54afab1cfc318cf9cdf3a` |
+| `sync.json` | `90a725b6f73bfb86dcb7d5873ee0398f5cf758fd9a38af1082e11ebf4c5ad9aa` |
+| `queue.json` | `57c0279d68fdc34f9e50d77febd574a5e5e8dd42b75ae00953726bd2d77d31f1` |
+| `one.json` | `e1195f82e61b68b43a8eb9dfb54dd93787a957d3f50fbd1ace8c796add63c4ff` |
+
+Both `two.json` files match their respective `one.json`. Dry-run inspection
+confirmed rootless TCG, four virtual CPUs, 8 GiB RAM, one single-output
+virtio GPU, no host display or network and the 600-second, 512 KiB limits.
+Guest configuration requests llvmpipe and the inherited evidence checks
+require atomic DRM. Their runtime behavior awaits separate M5.45 approval
+against the manifest and image above. Rendering reference C, the failed
+M5.1 verdict, M5.26 uncertainty constraints and M5.30 timestamp policy stand.
+
 ## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
 
 **M5.43 did not pass.** Reference and fallback passed. Sync stopped

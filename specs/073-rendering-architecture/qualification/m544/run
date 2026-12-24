@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+root=$PWD
+out=$root/build/m544
+mkdir -p "$out"
+k=/usr/lib/modules/6.18.70-1-lts
+unset DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+libs=()
+for name in libsystemd.so.0 libudev.so.1; do
+    if [[ ! -f $out/$name ]]; then
+        cpio --quiet -i --to-stdout "usr/lib/$name" <build/m539/guest.cpio >"$out/$name"
+    fi
+    libs+=(--ro-bind "$out/$name" "$(readlink -f "/usr/lib/$name")")
+done
+(cd "$out" && sha256sum -c - <<'PINS'
+553cbae24d9260e98ec13531addbb3f3bfd733d43c98ae0c1639ac0411bf5dfc  libsystemd.so.0
+f0ac554534b1c0157945a6f384c0e66e3c2d07019aa56048c91e016270e0b2bf  libudev.so.1
+PINS
+)
+# Older unit tests create temporary directories under their own build roots.
+if [[ $* == "python3 -B -m unittest discover" ]]; then
+    for suite in m527 m528 m529 m539; do
+        libs+=(--bind "$root/build/$suite" "$root/build/$suite")
+    done
+fi
+cd specs/073-rendering-architecture/qualification
+exec bwrap --unshare-user --unshare-net --die-with-parent --ro-bind / / \
+    --dev /dev --tmpfs /tmp --bind "$out" "$out" \
+    --bind "$root/build/m536" "$root/build/m536" \
+    --bind "$root/build/m537" "$root/build/m537" \
+    --tmpfs /usr/lib/modules --ro-bind "$root/build/m543$k" "$k" "${libs[@]}" -- "$@"

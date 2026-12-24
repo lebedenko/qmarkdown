@@ -1,5 +1,22 @@
 # Evaluation design
 
+## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
+
+Owner approved requirements, design and tasks on 2026-12-24 for private
+instrumentation, builds, local socket fixtures, offline checks and image
+assembly only. No boots, host graphics, physical devices, measurements,
+installation, production changes or publication.
+
+Use a versioned private harness over the frozen M5.42 submission recorder.
+Observe Wayland client creation, early and late destruction and resource
+destruction. Join each active connection to its peer and trace generation.
+Check pending and applied feedback membership before accepting either teardown
+order. Treat sends during teardown separately from live delivery. Keep attribution,
+payload and timestamp decisions independent. Encode ordered writer bytes once
+with individually hashed length descriptors. Stage under ignored build/m544.
+
+See the [runbook](m5.44.md) and [results](verification.md).
+
 ## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
 
 Owner approved requirements, design and tasks on 2026-12-24 for private
