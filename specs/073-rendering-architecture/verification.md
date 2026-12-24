@@ -1,5 +1,106 @@
 # Actual verification
 
+## M5.45 Isolated runtime attribution revalidation — 2026-12-24
+
+**M5.45 did not pass.** Reference passed. Fallback returned
+`insufficiently evidenced` with reason `live terminal`. The [approved
+procedure](m5.45.md) stopped after one boot of each control. No retries,
+sync or queue boots occurred. Tracked attribution and payloads remain
+unverified. No timing or overhead measurement was performed.
+
+### Preconditions and offline checks
+
+The approved M5.44 manifest SHA-256
+`8cdf5f5c6f623ce1e79faea265196d4e779e5c875a7ae18727ec37f170153eeb`
+and image SHA-256
+`58504e7aa9eb32fda9cf20c62ad5853993818e174a34fcb564393c8774f5a8d2`
+matched before launch and in both fresh assemblies. All 50 inputs and
+the historical host inventory matched. All four destinations were absent.
+The host had 32 CPUs, 54 GiB available memory and 266 GiB free storage.
+The inspected commands retained rootless TCG, four guest CPUs, 8 GiB RAM,
+one virtio GPU, no network or display and the 600-second, 512 KiB limits.
+
+Bubblewrap required namespace access outside the command sandbox. The
+initial adapter location added a file to the frozen M5.32 top-level Python
+inventory. Moving the new code into its own package restored the exact
+inventory before any boot. Revalidation passed historical replay, all
+26 contract scenarios, linked profiles, socket and recorder fixtures,
+the four compatibility pairs (853 or 854 consumer tests each), ABI,
+DRM, ASan, UBSan, isolated TSan and two 489-schedule native replays.
+31 focused tests, four adapter tests, 383 qualification tests including
+the adapter and five desktop tests passed. Post-run historical revalidation
+passed and both guest hashes remained unchanged. Ruff lint and formatting,
+documentation, storage, whitespace and `task check` (99 tests) passed.
+
+### Control observations
+
+Both serial seals, sidecars, executable and library pairs, nonce and
+writer identities, protocol, coverage and lane integrity checks passed.
+Each report pair matched byte for byte and an independent offline decode
+reproduced each result. Both guests reported virtio GPU, atomic DRM and
+llvmpipe. Both normal clients recorded 68 observations, including 12
+presentations and four discards. Both withdrawal clients recorded 11
+observations, including flush, acknowledgement with two pending requests,
+withdrawal and close. Neither logged a terminal callback.
+
+| Case | Compositor PID | Withdrawal / normal PIDs | Other profile writers | Coordinator line hits |
+|---|---:|---|---:|---|
+| Reference | 120 | 147 / 153 | 5 | 127 / 141 / 113 = 22 / 21 / 0 |
+| Fallback | 120 | 148 / 154 | 5 | 191 / 212 = 21 / 20, 70 / 163 = 0 / 0 |
+
+Reference supplied only client lanes. Attribution, payload and timestamp
+accuracy were unproven as required. Fallback recorded 267 dispatch events,
+no tracked attempts, no worker records and no overflow. The single encoded
+payload met its limit exactly. All sizes below are bytes.
+
+| Case | Raw | Encoded | Framing | Existing | Serial |
+|---|---:|---:|---:|---:|---:|
+| Reference | 12,288 | 16,384 | 392 | 71,870 | 88,646 |
+| Fallback | 196,608 | 262,144 | 548 | 86,697 | 349,389 |
+
+### First non-pass
+
+Fallback generation 1 belonged to PID 148. Dispatch slot 12 created surface
+3. Slot 21 attached buffer 12. Slots 22–25 created and attached feedback
+IDs 13 and 14. Slots 26–28 committed both. Slots 29–33 queued, scheduled
+and applied the buffer with both resources on the same content. This
+establishes the compositor dispatch that was missing in M5.43.
+
+The compositor drew that content at 35 and queued it at 36. After the
+presentation notification at 38, the first rejected record was **39**
+(`SYNC`, output 8). The two `SYNC/KIND/SEND` sequences at 39–41 and
+42–44 targeted those same resources. Both retired at 45–46, **before**
+the early destruction listener at 49. Surface destruction and late teardown
+followed at 51–52. PID 154 joined generation 2 at 53 and reused the surface
+pointer and ID at 60. Its later feedback IDs cannot explain these sends.
+
+The round trip established dispatch ordering. It did not prevent presentation
+before the server observed disconnect. A send attempt alone cannot establish
+client delivery. Conversely, the absence of client callbacks cannot establish
+teardown retirement. The evidence rules out counting these two resources
+as proven withdrawals. Keep the strict gate and preserve both controls.
+
+### Retained evidence
+
+Ignored storage under `build/m544` used 100 KiB for reference and 356 KiB
+for fallback. Diagnostics used 72 KiB in `build/m545`. Both report sizes and hashes apply to each copy individually.
+
+| Case | File | Bytes | SHA-256 |
+|---|---|---:|---|
+| reference | serial | 88646 | `bc523f28d2d41d7a8733a1000e1241b00166bd1aedbbd761bc4e50487aba8f19` |
+| reference | capture.json | 218 | `e1f6dd90226aa335f56b168130bebe669cc92ec84293f67f8d4ce18b6baa028b` |
+| reference | one.json and two.json | 2025 | `518b1874fc3eed324a82d3cedcbd443e9587bdcd1fe87085cf7353e0b2334282` |
+| fallback | serial | 349389 | `b5e192e6d58b18ac57246b14c407f5a484871a05c2a5b42f818ed025d6f199fa` |
+| fallback | capture.json | 217 | `30df04eabadf88948cece1f938ac19e9b20cb408aa765a48f5130597fd994afb` |
+| fallback | one.json and two.json | 2658 | `7e9d6143ff84777206b575233b0d552b95e83063ba955bafb0d3cde471ce5936` |
+
+For a separately approved next step, evaluate a withdrawal-only surface
+that can apply committed content while remaining ineligible for output
+sampling. Require independent proof of application and retirement, and
+retain this live-send trace as a negative fixture. Preserve the normal
+presentation workload, rendering reference C, the M5.1 failure, M5.26
+uncertainty constraints and M5.30 timestamp policy.
+
 ## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
 
 **Offline acceptance passed.** The [runbook](m5.44.md) covers reproduction

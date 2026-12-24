@@ -1,5 +1,24 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.45 Isolated runtime attribution revalidation — 2026-12-24
+
+Owner approved the [M5.44 handoff](m5.44.md) on 2026-12-24, including
+these requirements, design and tasks for the exact manifest and image
+in [verification](verification.md). No retries, host graphics, physical
+devices, timing or overhead measurements, installation or publication.
+
+R1. Revalidate the M5.44 inputs, offline gates, manifest and image.
+R2. Require fresh destinations and one supervised rootless TCG boot per
+eligible case in reference, fallback, sync and queue order.
+R3. Require matching passing reports and manual evidence review before
+advancing. Controls retain unproven attribution. Tracked cases must show
+exact ownership and matched payloads for the complete workload, including
+two acknowledged withdrawals. Timestamp accuracy stays unproven.
+R4. Stop on drift, inadequate resources, isolation failure or first non-pass.
+Preserve the original observations and investigate discrepancies offline.
+
+See the [M5.45 runbook](m5.45.md) and [results](verification.md).
+
 ## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
 
 Owner approved requirements, design and tasks on 2026-12-24 for private

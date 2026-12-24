@@ -1,5 +1,22 @@
 # Mapped tasks
 
+## M5.45 Isolated runtime attribution revalidation — 2026-12-24
+
+Owner approved the [M5.44 handoff](m5.44.md) on 2026-12-24, including
+these requirements, design and tasks for the exact manifest and image
+in [verification](verification.md). No retries, host graphics, physical
+devices, timing or overhead measurements, installation or publication.
+
+1. R1 Verify pins, repeat offline checks and inspect the dry-run commands.
+2. R2 Adapt the supervisor, check resources and isolation and invoke each
+   eligible case separately.
+3. R3 Reconcile serial, sidecar, both reports, submission and withdrawal
+   observations. Require a successful worker path for queue.
+4. R4 Preserve captures, diagnose the first non-pass offline, record hashes,
+   storage and actual verdicts and run local repository checks.
+
+See the [M5.45 runbook](m5.45.md) and [results](verification.md).
+
 ## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
 
 Owner approved requirements, design and tasks on 2026-12-24 for private

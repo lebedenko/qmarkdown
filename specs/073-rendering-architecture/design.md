@@ -1,5 +1,22 @@
 # Evaluation design
 
+## M5.45 Isolated runtime attribution revalidation — 2026-12-24
+
+Owner approved the [M5.44 handoff](m5.44.md) on 2026-12-24, including
+these requirements, design and tasks for the exact manifest and image
+in [verification](verification.md). No retries, host graphics, physical
+devices, timing or overhead measurements, installation or publication.
+
+Keep the frozen M5.44 inputs unchanged. Bind the M5.39 capture and replay
+functions to the M5.44 command, output directory and report reader for one
+case per invocation. Verify approved hashes, prior reports and destinations
+before launch. Use the M5.44 private namespace with four virtual CPUs, 8 GiB
+RAM, one virtio GPU, no display or network, 600 seconds and 512 KiB combined
+output. Inspect atomic DRM, llvmpipe, process identity, coverage, acknowledgement,
+resource lifetimes and per-request evidence before any subsequent invocation.
+
+See the [M5.45 runbook](m5.45.md) and [results](verification.md).
+
 ## M5.44 Withdrawal attribution correction and offline preparation — 2026-12-24
 
 Owner approved requirements, design and tasks on 2026-12-24 for private
