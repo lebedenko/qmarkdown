@@ -1,5 +1,20 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.49 Matched observer controls — 2026-12-24
+
+Owner approved the [M5.49 plan](m5.49.md), requirements, design and tasks
+for private local builds and offline acceptance only. No live acquisition,
+launches, benchmarking or publication. Native work needs separate approval.
+
+- R1 Authenticate M5.48 and reference C. Build isolated matched Release
+  controls with corrected ownership and no residual observation in U.
+- R2 Bound both writer lanes and listener lifetimes. Reject loss,
+  unauthorized writers, invalid seals and unsupported workloads.
+- R3 Prove unique measured presentation ownership within each synthetic
+  process, preserving secondary feedback, phases and zero sequences.
+- R4 Require equivalent contracts and schedules, separate diagnostics,
+  deterministic replay and the unchanged paired overhead policy.
+
 ## M5.48 Presentation measurement readiness — 2026-12-24
 
 Owner approved the [M5.48 plan](m5.48.md), requirements, design and tasks

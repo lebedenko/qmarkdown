@@ -1,5 +1,18 @@
 # Evaluation design
 
+## M5.49 Matched observer controls — 2026-12-24
+
+Owner approved the [M5.49 plan](m5.49.md), requirements, design and tasks
+for private local builds and offline acceptance only. No live acquisition,
+launches, benchmarking or publication. Native work needs separate approval.
+
+Use the patched M5.36 source itself as U and instrument only I.
+Share one preallocated recorder across executable and library. Seal after
+writer shutdown, authenticate local records and reconcile independent
+viewer and compositor identities before grouping. Distinguish synthetic
+occupancy, enforced capacity and unknown native traffic. Stop first on
+divergence, then control mismatch, recorder loss or ambiguous ownership.
+
 ## M5.48 Presentation measurement readiness — 2026-12-24
 
 Owner approved the [M5.48 plan](m5.48.md), requirements, design and tasks

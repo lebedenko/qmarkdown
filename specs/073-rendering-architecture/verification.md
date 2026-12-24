@@ -1,5 +1,36 @@
 # Actual verification
 
+## M5.49 Matched observer controls — 2026-12-24
+
+**Offline acceptance passed.** See [M5.49](m5.49.md) for reproduction,
+the complete hash manifest, workload envelope and limitations. Both
+corrected Release arms passed the ABI, private loader and ownership
+contracts, 12 surface tests and 489 schedules with zero violations.
+Separate ASan and UBSan diagnostics passed. U had no recorder insertions.
+The M5.48 chain and pinned C binaries validated before building.
+
+| Release artifact | SHA-256 |
+|---|---|
+| U Hyprland | `db2f76566269cc6b94b4a512694ae9cd4dff3679658bd77d4c2f63c4a3102213` |
+| U Aquamarine | `1293c72ed2fac6815f71846fc2a91b0ce2499fe4e71b3dcaa9c4030a07f5541e` |
+| I Hyprland | `3a09179abf6b7b221f5986a10790a5cd9f08a534635ae883278948b19b49ab8f` |
+| I Aquamarine | `70a061ac328d196740d66a36d7fd4731fd257d7cbe6368fac722df7b54b83806` |
+| Both replay reports | `344c3b7a4c684cf9e8c9ac6bcee96e67675ee33d9e8ea368e23348040cc624c6` |
+
+Peak synthetic occupancy was 60,455 dispatch and 3,454 worker records.
+The enforced maxima of 439,880 and 14,496 fit 32 and 4 MiB respectively.
+Exact physical boundaries passed and single-record excesses failed
+closed. Each synthetic process resolved 1,201 measured primaries.
+Zero sequences still prevent hardware refresh attribution. The strict
+synthetic reader does not establish native ordering or traffic bounds.
+
+Focused 13/13, qualification 430/430, desktop 5/5, Ruff lint and format
+(183 files), shell syntax, docs, storage, whitespace and `task check`
+(99 tests) passed. Independent replays matched byte for byte. Retained
+`build/m549/` uses 6.4 GiB. C remains the reference and M5.1 remains
+failed. No live runs or overhead measurements occurred. Native session
+preparation and execution require separate approval.
+
 ## M5.48 Presentation measurement readiness — 2026-12-24
 
 **Native timing blocked.** The [readiness matrix and reproduction

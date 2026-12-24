@@ -1,5 +1,20 @@
 # Mapped tasks
 
+## M5.49 Matched observer controls — 2026-12-24
+
+Owner approved the [M5.49 plan](m5.49.md), requirements, design and tasks
+for private local builds and offline acceptance only. No live acquisition,
+launches, benchmarking or publication. Native work needs separate approval.
+
+1. R1 Verify predecessor replay and pins, inventory sources, compiler
+   commands, preprocessing, maps, symbols, machine code and loader paths.
+2. R2 Budget actual probes and test boundaries, reuse, contention,
+   incomplete publication and evidence corruption.
+3. R3 Exercise startup, two warmup seconds, five measured seconds and
+   drain with pairs, retries, background and conflicting identities.
+4. R4 Compare both arms, ABI and 489 schedules, run sanitizer fixtures,
+   paired policy cases, independent replays and repository checks.
+
 ## M5.48 Presentation measurement readiness — 2026-12-24
 
 Owner approved the [M5.48 plan](m5.48.md), requirements, design and tasks
