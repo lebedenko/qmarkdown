@@ -1,5 +1,23 @@
 # Evaluation design
 
+## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
+
+Owner approved requirements, design and tasks on 2026-12-24 for private
+recovery and up to four sequential guest boots against the [exact M5.42
+manifest](m5.42.md). No host graphics, timing or overhead measurements,
+system installation, production changes or publication.
+
+Bind the verified package subset read-only at the historical module directory
+in a rootless Bubblewrap namespace. Reuse M5.42 unchanged with TCG, four CPUs,
+8 GiB RAM, one virtio GPU, atomic DRM and llvmpipe. Keep the 600 s and 512 KiB
+limits. Review two byte-identical canonical decodes before each progression.
+Cross-check request lifetimes, content and primary buffer lineage, registrations,
+slots, flip tokens, worker outcomes and callback words independently of the
+verdict. Separate ownership, payload and clock conclusions. Preserve reference C,
+M5.1 failure, M5.26 uncertainty limits and M5.30 timestamp policy.
+
+See the [runbook](m5.43.md) and [results](verification.md).
+
 ## M5.42 Private presentation instrumentation — 2026-12-24
 
 Owner approved the M5.42 plan including replacement builds and offline image

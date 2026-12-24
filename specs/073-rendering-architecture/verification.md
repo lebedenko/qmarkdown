@@ -1,4 +1,142 @@
 # Actual verification
+
+## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
+
+**M5.43 did not pass.** Reference and fallback passed. Sync stopped
+progression at surface close. Queue was never booted.
+
+### Recovery and offline gates
+
+The [approved procedure](m5.43.md) restored three files from the verified
+Linux LTS package. The host retained 6.18.71. Initial namespace setup hit
+a sandbox socket restriction, a missing mount point on the read-only root
+and a read-only temporary coverage directory. Private networking, a tmpfs
+module parent and writable build storage resolved these before any boot.
+
+| Recovered file | SHA-256 |
+|---|---|
+| vmlinuz | `7bf21cf40f1c5034801d3d3dc807e200d8f02218e48a16b9d386d894ddba94cf` |
+| virtio_dma_buf.ko.zst | `ccb70612aff2be2589d5bf98252a41552de4da92bc03209b4b40cb6ffceeed6b` |
+| virtio-gpu.ko.zst | `575c983d83834e364e7aa8fbae35f8ab857f1b4ff62d2bc042d5fc22d2291a49` |
+
+Private GLib inventory, historical replays, source reconstruction, retained
+builds and four ABI pairs passed. Each library passed 853 baseline and 854
+modified consumer tests. The symbol inventory stayed at 10,914 plus 47.
+DRM regression, ASan, UBSan, isolated TSan, two 489-schedule native replays,
+26 contract scenarios, linked coverage and both recorder fixtures passed.
+All 34 inputs matched. Assembly and dry-run each reproduced the approved
+manifest and image hashes in the runbook. All four destinations were absent.
+Preflight showed 32 CPUs, 52 GiB available memory and 283 GiB free disk.
+
+### Runtime evidence
+
+- Reference passed. Baseline compositor PID 118 had five excluded profile
+  writers. Coordinator lines 127/141/113 recorded 15/14/0 hits. Withdrawal
+  and normal clients 149/165 published 9/68 records in 12,288 raw bytes.
+  Two normal surface generations each committed four times. The 16 requests
+  yielded 12 presentations and four discards. Two further requests were
+  withdrawn. Attribution, payload and timestamp accuracy remained unproven.
+- Fallback passed. Modified compositor PID 120 with baseline Aquamarine
+  had five excluded writers. Lines 191/212 recorded 23/22 hits. Lines
+  70/163 and tracked acceptance and completion stayed zero. Clients
+  166/174 published 9/68 records with the same outcome counts as reference.
+  Dispatch published 179 records, no TRYH and no worker activity. The
+  196,608 raw bytes show only the initial empty commit for the withdrawing
+  surface before destruction. The fallback gate checks client withdrawal
+  and absence of tracking. It cannot establish server receipt of the two
+  requests. Attribution, payload and timestamp accuracy remained unproven.
+- Sync was **insufficiently evidenced** at `surface close`. Compositor PID
+  119 had five excluded writers. Clients 169/179 published 9/68 records.
+  Dispatch published 869, worker zero, in 196,608 raw bytes including clients.
+  Lines 70/196/212/64 recorded 45/23/22/22 hits. Lines 191 and 163 stayed
+  zero. The 23 attempts include rejection of handle 1 (receipt error 5)
+  and 22 tracked acceptances and completions. No early SAVE or ERLY occurred.
+- Queue was ineligible and never booted. No case was retried.
+
+All three captures passed the inherited protocol, loaded identity, isolated
+profile, atomic virtio DRM, llvmpipe and submission gates. All serial seals,
+sidecars, nonce and writer checks passed. Lane headers showed zero overflow
+and contiguous published slots with zero tails. Each pair of canonical
+reports matched byte for byte. Sizes below are bytes. Raw traces include
+headers and unused capacity. Base64 traces occupied 16,388 bytes for
+reference and 262,148 for each modified case including separate lane padding.
+
+| Case | File | Bytes | SHA-256 |
+|---|---|---:|---|
+| reference | serial | 88619 | `b542c07214a9bae806cf0856cbd16588c3c385aadf138f9910649357c5e98b86` |
+| reference | capture.json | 218 | `b676475e5e463c1bfe0c443fa466914d805250a9e38672b7e7242ad4ca53dcb0` |
+| reference | one.json and two.json each | 2025 | `414923c7743c97ac8ac5875ad440bd90209a95316ede1add58a1c206b0099605` |
+| fallback | serial | 349358 | `b0d9004662c92d11593e54b9443a39301e2ea805068ee6d624acdd254f2e2006` |
+| fallback | capture.json | 217 | `aaf518c1ebeaaa1e7c0016ad28828f1cd342ea6544f12f8d00668f5acf1cd797` |
+| fallback | one.json and two.json each | 2713 | `558b8c9e79d4a82c9ce9625f205bb8c6e9b68808c1fd9138f4d1a4ceaa93c322` |
+| sync | serial | 356844 | `b93d5e253cd14e8d2587660c5a2baeaa372ea7d6ae1f5663f4b532283aa9cb8a` |
+| sync | capture.json | 213 | `b29746526cfa2c7afdeed0ce959a4279ae32d9442b9df6eae896ed1d925909e4` |
+| sync | one.json and two.json each | 2687 | `db5cb943240c9f2bf193ca5cd925bc5eadbf698702a8858deb52abcbdf3f2815` |
+
+### Offline diagnosis and proposed correction
+
+The [decoder](qualification/m542/decode.py)
+first rejected dispatch slot 214 (DEST). Client 169 slots 4–9 recorded
+buffer 12, feedback IDs 13 and 14 on surface 3, commit 1, withdrawal and
+close. Dispatch slots 147–151 recorded that peer's surface and applied
+its initial empty commit. Before destruction there was no ATCH, FBRQ,
+buffered CMIT or FREE. The unmatched client commit was still queued in
+the decoder. PID 179 later reused surface ID 3, both pointer values and
+feedback IDs 13/14 at slots 308 and 376–377. Joining those across client
+lifetimes would fabricate receipt.
+
+The [client](qualification/m537/client.c) flushes and disconnects immediately.
+There is no server acknowledgement. The fixture assumes dispatched requests.
+The intact serial transport gives no indication of corruption. It cannot
+distinguish undispatched client traffic from missing server observations.
+The decoder requires complete server-side withdrawal and correctly stops.
+There is no demonstrated ownership violation.
+
+For diagnosis only, an independent slot comparison followed PID 179's two
+surfaces (3 and 11). Both second commits were superseded by the third.
+Discards at 534–535 and 742–743 match labels 2–3 and 10–11. For ordinals
+1, 3 and 4 in each generation, the applied content, draw, sample and two
+members matched the following synchronous paths.
+
+| Sample slot | Request labels | Handle / registration / private token | Plane framebuffer |
+|---|---|---|---|
+| 398 | 0–1 | 13 / 13 / 13 | 44 |
+| 552 | 4–5 | 17 / 17 / 17 | 43 |
+| 601 | 6–7 | 18 / 18 / 18 | 48 |
+| 688 | 8–9 | 20 / 20 / 20 | 43 |
+| 746 | 12–13 | 21 / 21 / 21 | 48 |
+| 795 | 14–15 | 22 / 22 / 22 | 44 |
+
+Each captured primary matched the plane buffer on controller 37. The same
+slot was armed, bound, looked up and disarmed per token. Each successful
+ioctl and resolved receipt led to a callback enclosing both sends. All
+12 client payloads matched. Raw microseconds converted to nanoseconds,
+no clock substitution occurred, sequence was zero, refresh was
+`floor(10^12 / 74994) = 13334400` ns and flags mapped from 15 to 7.
+These partial checks cannot certify the whole trace. Sync attribution
+and overall payload remain unproven. Timestamp accuracy stays unproven.
+
+Separate Base64 encoding added four bytes above the documented 256 KiB
+estimate for each modified case. Framing used 509 bytes. The combined
+512 KiB cap held. The harness checks raw, framing and combined bounds
+without a separate encoded-length check. This discrepancy emerged during
+offline review and did not trigger the decoder stop.
+
+Propose separately approved withdrawal instrumentation that distinguishes
+flush, server dispatch and resource retirement. Test immediate disconnect
+and acknowledged delivery, pointer reuse and missing records. Preserve the
+strict gate and account for per-lane padding in the transport budget before
+a new image and runtime approval. Defer overhead assessment. Reference C,
+the M5.1 failure and M5.26 and M5.30 constraints remain unchanged.
+
+### Local verification
+
+Post-run historical revalidation passed, as did 19 focused, 367 qualification
+and five desktop tests. M5.41/M5.42 Ruff lint and formatting passed.
+Documentation, storage, `git diff --check` and all 99 `task check` tests passed.
+Ignored storage occupied 11 GiB for M5.42 including 100/356/364 KiB for
+reference/fallback/sync and 16 MiB for M5.43 recovery and diagnostics.
+
 ## M5.42 Private presentation instrumentation — 2026-12-24
 
 **Offline acceptance passed.** The owner approved private builds and

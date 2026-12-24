@@ -1,5 +1,26 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
+
+Owner approved requirements, design and tasks on 2026-12-24 for private
+recovery and up to four sequential guest boots against the [exact M5.42
+manifest](m5.42.md). No host graphics, timing or overhead measurements,
+system installation, production changes or publication.
+
+R1. Restore only the pinned kernel and two virtio modules privately. Require
+unchanged historical evidence, replacement checks, manifest and image.
+
+R2. Run at most one supervised boot per eligible case in order. Stop on drift,
+unavailable isolation, insufficient resources, existing captures or first non-pass.
+
+R3. Require pristine sync and untracked fallback controls with unproven ownership.
+Tracked sync and queue must establish exact per-request ownership and matching
+payloads, including successful worker completion for queue. Accuracy stays unproven.
+
+R4. Preserve evidence, diagnose discrepancies offline and record local acceptance.
+
+See the [runbook](m5.43.md) and [results](verification.md).
+
 ## M5.42 Private presentation instrumentation — 2026-12-24
 
 Owner approved the M5.42 plan including replacement builds and offline image

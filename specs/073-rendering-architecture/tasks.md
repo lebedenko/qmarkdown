@@ -1,5 +1,23 @@
 # Mapped tasks
 
+## M5.43 Isolated runtime presentation attribution validation — 2026-12-24
+
+Owner approved requirements, design and tasks on 2026-12-24 for private
+recovery and up to four sequential guest boots against the [exact M5.42
+manifest](m5.42.md). No host graphics, timing or overhead measurements,
+system installation, production changes or publication.
+
+1. R1 Verify package and pins, replay history, validate builds, ABI, sanitizers,
+   native and recorder fixtures, repeat assembly and dry-run.
+2. R2 Check resources and destinations, then gate reference → fallback → sync
+   → queue individually on matching passing reports and evidence review.
+3. R3 Reconcile each eligible trace and coverage. On failure locate the first
+   unsupported observation offline and propose a separate correction.
+4. R4 Record hashes, sizes and results, repeat history and run local suites,
+   lint, documentation, storage, whitespace and task checks.
+
+See the [runbook](m5.43.md) and [results](verification.md).
+
 ## M5.42 Private presentation instrumentation — 2026-12-24
 
 Owner approved the M5.42 plan including replacement builds and offline image
