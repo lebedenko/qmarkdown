@@ -1,5 +1,25 @@
 # Actual verification
 
+## M5.50 Native observer preparation — 2026-12-24
+
+**Native work blocked on isolation.** The [runbook and results](m5.50.md)
+record the independent user-environment import hook, remaining mapping,
+event, CPU and environmental prerequisites, artifact hashes and commands.
+No live inspection, graphics access, acquisition or benchmarking occurred.
+C remains the reference and M5.1 remains failed.
+
+Both 176-entry compositor closures matched M5.49 using private systemd
+and udev. Both retained recorder streams resolved 1,201 measured
+primaries each. The separate historical protocol and corrected guest
+checks passed. The mock completed 22 fresh arms, ten measured pairs
+and a separate interrupted run. Both independent reports matched
+SHA-256 `70e0f991749f07391baadd3abb407ad7fcc21caf28e9d266129068c21738a007`.
+Ignored build/m550 uses 128 MiB including the earlier draft rehearsal.
+
+Focused 14/14, qualification 444/444 and desktop 5/5 passed. Ruff lint
+and format passed for 191 files. Shell and Lua syntax, documentation,
+storage, whitespace and task check passed. No native authorization.
+
 ## M5.49 Matched observer controls — 2026-12-24
 
 **Offline acceptance passed.** See [M5.49](m5.49.md) for reproduction,

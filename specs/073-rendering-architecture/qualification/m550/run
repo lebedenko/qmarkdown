@@ -1,0 +1,16 @@
+#!/bin/bash
+# From checkout root. No host socket, device or user-manager access required.
+set -euo pipefail
+case "$*" in
+    prepare|selftest|rehearse|"replay one"|"replay two") ;;
+    *) exit 2 ;;
+esac
+root=$PWD
+dest=$root/build/m550
+[[ ! -L $root/build && ! -L $dest ]]
+mkdir -m 700 -p "$dest"
+cd specs/073-rendering-architecture/qualification
+exec bwrap --unshare-user --unshare-net --unshare-pid --die-with-parent \
+    --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
+    --bind "$dest" "$dest" --clearenv --setenv PATH /usr/bin \
+    -- /usr/bin/python3 -B -m m550 "$@"

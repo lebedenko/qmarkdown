@@ -1,5 +1,17 @@
 # Mapped tasks
 
+## M5.50 Native observer preparation — 2026-12-24
+
+Owner approved the [M5.50 plan](m5.50.md), requirements, design and tasks
+for offline preparation and synthetic rehearsal only. No live inspection,
+launches, graphics access, acquisition, measurement or publication.
+
+1. R1 Check frozen hashes, contracts, loader inventories and both reports.
+2. R2 Review configuration and test interference, interruption and restore.
+3. R3 Replay protocol, corrected fixtures and independent event schedules with corruption tests.
+4. R4 Exercise boundaries, ownership, cadence, stalls and each paired limit.
+5. R5 Compare independent reports, run local suites and record the decision.
+
 ## M5.49 Matched observer controls — 2026-12-24
 
 Owner approved the [M5.49 plan](m5.49.md), requirements, design and tasks

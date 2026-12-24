@@ -1,5 +1,17 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.50 Native observer preparation — 2026-12-24
+
+Owner approved the [M5.50 plan](m5.50.md), requirements, design and tasks
+for offline preparation and synthetic rehearsal only. No live inspection,
+launches, graphics access, acquisition, measurement or publication.
+
+- R1 Preserve and authenticate M5.49 controls, closures and reference C.
+- R2 Protect the original desktop through owner-managed separate VT isolation and restoration.
+- R3 Require original viewer evidence in both arms and unique sealed I lineage.
+- R4 Rehearse all 22 fresh launches and inclusive tree CPU accounting with frozen paired limits.
+- R5 Fail closed on missing prerequisites and retain reproducible offline evidence.
+
 ## M5.49 Matched observer controls — 2026-12-24
 
 Owner approved the [M5.49 plan](m5.49.md), requirements, design and tasks
