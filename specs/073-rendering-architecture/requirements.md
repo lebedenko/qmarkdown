@@ -1,5 +1,21 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.47 Isolated runtime attribution revalidation — 2026-12-24
+
+Owner approved the [M5.47 plan](m5.47.md), requirements, design and tasks
+for offline verification and one supervised boot per eligible case only.
+
+- R1 Preserve all prior artifacts and independently reproduce the M5.43 and
+  M5.45 failures. Require the M5.46 offline gates and both approved pins.
+- R2 Gate each isolated boot on resources, inventories, fresh destinations,
+  command identity and reviewed passing predecessors. Stop on first error.
+- R3 Require acknowledged withdrawal with two pending requests and, on
+  instrumented paths, complete roleless unmapped retirement without rendering
+  or presentation. Require all five transport bounds and deterministic replay.
+- R4 Keep control attribution and payload unproven. Require exact tracked
+  ownership and matched payloads for 12 presented, four replaced and two
+  withdrawn requests, including successful worker completion for queue.
+
 ## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
 
 Owner approved the [M5.46 plan](m5.46.md), requirements, design and tasks

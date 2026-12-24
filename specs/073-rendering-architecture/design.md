@@ -1,5 +1,17 @@
 # Evaluation design
 
+## M5.47 Isolated runtime attribution revalidation — 2026-12-24
+
+Owner approved the [M5.47 plan](m5.47.md), requirements, design and tasks
+for offline verification and one supervised boot per eligible case only.
+
+Use a private adapter over M5.45 progression, the bounded M5.39 capture
+path and frozen M5.46 command and reader. Invoke one case manually. Reserve
+its destination before supervision, compare two reports and decode again
+from the original serial. Reconcile physical records before advancing.
+Preserve reference C, failed M5.1, M5.26 uncertainty and M5.30 timestamp
+policy. Timestamp accuracy stays unproven.
+
 ## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
 
 Owner approved the [M5.46 plan](m5.46.md), requirements, design and tasks

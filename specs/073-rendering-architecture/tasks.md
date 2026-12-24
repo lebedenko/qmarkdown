@@ -1,5 +1,20 @@
 # Mapped tasks
 
+## M5.47 Isolated runtime attribution revalidation — 2026-12-24
+
+Owner approved the [M5.47 plan](m5.47.md), requirements, design and tasks
+for offline verification and one supervised boot per eligible case only.
+
+1. R1 Repeat history, contract, socket, compatibility, ABI, DRM, sanitizer,
+   schedule, profile, replay and independent assembly checks.
+2. R2 Test pins, freshness, ordering, single invocation and capture integrity
+   without boots. Check isolation and resources before each eligible case.
+3. R3–R4 Test verdicts, counts and worker success. Review each serial,
+   transport, withdrawal and submission proof. On non-pass preserve evidence,
+   reproduce offline and identify the earliest supported cause.
+4. R1–R4 Run suites, lint, formatting and repository checks. Recheck pins
+   and history and record actual results in [verification](verification.md).
+
 ## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
 
 Owner approved the [M5.46 plan](m5.46.md), requirements, design and tasks

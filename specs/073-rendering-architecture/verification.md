@@ -1,5 +1,147 @@
 # Actual verification
 
+## M5.47 Isolated runtime attribution revalidation — 2026-12-24
+
+### Offline gates
+
+The [approved procedure](m5.47.md) used the retained builds and fresh
+temporary overlays. Bubblewrap required namespace access outside the
+command sandbox. Both independent assemblies reproduced the approved
+manifest and image. The recovered kernel, private dependencies, linked
+profiles and 65 manifest inputs matched. The original M5.43 missing
+dispatch through destruction at 214 and M5.45 live terminal at 39
+reproduced independently. All 26 contract scenarios, socket fixtures,
+DRM, ASan, UBSan, isolated TSan and both 489-schedule replays passed.
+The compatibility matrix passed 853 baseline and 854 modified tests
+against each library. ABI layouts matched with 10,914 retained symbols
+and 47 additions. Both offline report pairs matched byte for byte.
+
+### Supervised captures
+
+Each invocation used the pinned command, fresh nonce and separate
+destination under `build/m546/`. The wrapper exposed only loopback and
+private devices. Each complete capture passed seal, identity, PID and
+writer checks, atomic virtio DRM, llvmpipe, transcript, linked coverage
+and recorder integrity checks. Both reports matched a separate offline
+decode. The normal client recorded 12 presentations and four discards.
+Withdrawal client records 5–6 requested feedback 11 and 12 on surface 3,
+7 committed, 8 flushed, 9 acknowledged two pending, 10–11 withdrew and
+closed. Timestamp accuracy remains unproven.
+
+| Case | Compositor / withdrawal / normal PIDs | Raw | Encoded | Framing | Existing | Serial bytes |
+|---|---|---:|---:|---:|---:|---:|
+| Reference | 119 / 136 / 151 | 12288 | 16384 | 392 | 71870 | 88646 |
+| Fallback | 117 / 143 / 150 | 196608 | 262144 | 548 | 86699 | 349391 |
+| Sync | 119 / 146 / 152 | 196608 | 262144 | 548 | 94181 | 356873 |
+| Queue | 119 / 145 / 151 | 196608 | 262144 | 548 | 94360 | 357052 |
+
+The combined stdout and stderr cap held during supervision. Serial bytes
+exclude stderr. Both controls passed with unproven attribution and payload.
+Reference used the baseline pair and client lanes only. Coverage lines
+127/141/113 counted 26/25/0. Fallback loaded baseline Aquamarine under
+the modified compositor. Lines 191/212 counted 25/24, with zero tracking
+or queue hits and an empty worker lane.
+
+### Physical withdrawal review
+
+- Fallback (321 dispatch records). PEER 3 bound PID 143 to connection
+  94641869901440 generation 1. SURF 12 identified 94641888255664.
+  Empty commit/application 15/18 preceded attachment 20–21 of buffer
+  94641890379920. MAKE/FBRQ 22–25 identified resources 94641867028096
+  and 94641867102544 in wire order. Commit 27, links 28–29, application
+  32 and LIVE 34–35 joined both to content 94641887230560. Role and
+  mapping were zero at 13, 14, 19, 26, 33 and 45. DOWN 40 preceded
+  DISC 41–42 and REAP 43–44 in wire order. DEST 46 and GONE 47
+  closed the lifetime before pointer reuse by generation 2 at 48.
+- Sync (1069 dispatch records). PEER 32 bound PID 146 to connection
+  94705821796544 generation 1. SURF 148 identified 94705821405376.
+  Empty commit/application 151/154 preceded attachment 156–157 of
+  94705823113760. MAKE/FBRQ 158–161 identified 94705821407488 and
+  94705800748752. Commit 163, links 164–165, application 168 and LIVE
+  170–171 joined both to content 94705821367600. Role and mapping were
+  zero at 149, 150, 155, 162, 169 and 239. DOWN 234 preceded DISC
+  235–236 and REAP 237–238 in wire order. DEST 240 and GONE 241 closed
+  the lifetime before generation 2 at 242.
+- Queue (1055 dispatch records). PEER 33 bound PID 145 to connection
+  94671514168400 generation 1. SURF 92 identified 94671498613184.
+  Empty commit/application 95/98 preceded attachment 100–101 of
+  94671514016112. MAKE/FBRQ 102–105 identified 94671514467312 and
+  94671493378032. Commit 107, links 108–109, application 112 and LIVE
+  114–115 joined both to content 94671513450320. Role and mapping were
+  zero at 93, 94, 99, 106, 113 and 184. DOWN 179 preceded DISC 180–181
+  and REAP 182–183 in wire order. DEST 185 and GONE 186 closed the
+  lifetime before generation 2 at 190.
+
+All three instrumented paths established dispatch missing in M5.43.
+No withdrawal surface changed mapping, acquired a role, drew, was sampled,
+joined a batch or entered presentation routing. No live terminal or
+presentation attempt occurred, including during teardown. Unlike M5.45,
+the only terminal attempts were discards after connection teardown began,
+with no delivery and exactly one retirement per resource.
+
+### Tracked submissions
+
+Sync passed with exact attribution and matched payloads. The modified
+pair recorded 25 attempts. RJCT 28 rejected registration 1 with matching
+receipt and resolution at 29–30. All 24 accepted attempts completed.
+Lines 196/212 counted 25/24. No compatibility, queue, retry or early
+completion path appeared. On surfaces 652835028993 and 652835028994,
+commits 1, 3 and 4 each presented two requests. In that order the
+buffer/batch/attempt triples were 413/437/13, 587/614/17, 730/739/20,
+834/844/22, 912/925/23 and 977/986/24. Each registration and flip
+matched its attempt. Four requests were replaced before submission and
+two withdrawn, accounting for all 18.
+
+Queue passed with exact attribution and matched payloads. The modified
+pair entered tracked queue 23 times. RJCT 28 and receipt/resolution
+29–30 rejected registration 1. Registrations 2–23 each had a successful
+worker ioctl and matching result. All 22 accepted submissions completed
+(lines 175 and 237 each counted 22). No retry or compatibility fallback
+appeared. Thirteen early flips replayed with the original token and slot.
+For example, records 455–460 show token 12 arriving early, worker success
+and redispatch, followed by lookup 461, retirement 465 and callback 468.
+On surfaces 648540061697 and 648540061698 the same commit pattern yielded
+407/435/12, 560/587/15, 696/719/18, 816/826/20, 895/908/21 and 961/970/22.
+Each queued pair matched its registration and flip. All 18 requests closed
+with 12 presentations, four replacements and two withdrawals.
+
+Both tracked decodes verified applied content, batch membership, framebuffer
+lineage, controller, flip, callback and payload ownership. These observations
+do not establish clock accuracy or performance.
+
+### Retained evidence
+
+SHA-256 values below cover original serial, canonical sidecar and both
+identical reports. The four capture directories occupy 100, 356, 372
+and 372 KiB respectively within the retained 11 GiB M5.46 tree.
+Ignored M5.47 diagnostics occupy less than 1 MiB.
+
+| Case | File | SHA-256 |
+|---|---|---|
+| reference | serial | `675112f438adf71284ce25117af727f4aac21e1ad8f0908061a14b267cefa2eb` |
+| reference | capture.json | `20b384902f75b7210f4bc309f53ad2b3f9d63b45005c369570c682d7db27cc8b` |
+| reference | one.json and two.json | `3aa3ca2567cc5c0f341da5a0ef2af702debda7bcea6f5dae704ded139a8c95d7` |
+| fallback | serial | `fd54d29f66c09c602c13103de00a11d1e805c070031e22a8b5526f6fd9e879a9` |
+| fallback | capture.json | `7da5840e76573e4e784394dc11a1b6c3dd9ea36b200bd41893db9b8cbb200d66` |
+| fallback | one.json and two.json | `3359d6a3beae74f02d4637e963c9878e2b234ae88d42add97841bbc3bc765b93` |
+| sync | serial | `6230ee32b241d2c784e5aef46c7be8651b451133e1aa2831940c4bdc183afc54` |
+| sync | capture.json | `4534213c0ac227ff9461a4ceda0349dab89e93af0d103a9d776af98c176855a0` |
+| sync | one.json and two.json | `95c4221a682e422640795eaf12d7afc71a1c62809a3dde131b5687b86a3b4d3f` |
+| queue | serial | `a16c31c27284bc7dc982c6e5479812a572808d6ecdbf30dbce081f8d6cf5ca17` |
+| queue | capture.json | `a30fdb5df45d080213fc546c25556d64d37e63f75969b2cdb00d50a53d8a5f2e` |
+| queue | one.json and two.json | `68464625e6a77af2eacf0899100419dc453a04c1e9eb4d64fd2433783f5b12bd` |
+
+Postflight historical replay, 37 host inventory entries, 65 guest inputs,
+both profiles and both approved hashes passed. The focused suite passed
+49 tests, qualification 409 and desktop five. Ruff lint and formatting
+passed across 43 files. Documentation, storage and whitespace checks
+passed, as did all 99 tests in `task check`.
+
+**M5.47 passed.** All four authorizations were consumed in order without
+retries. Reference C, failed M5.1, M5.26 uncertainty and M5.30 timestamp
+policy remain unchanged. M5.48 may assess measurement readiness subject
+to separate approval.
+
 ## M5.46 Unmapped withdrawal and offline preparation — 2026-12-24
 
 **M5.46 passed offline.** The [procedure and proposed handoff](m5.46.md)
