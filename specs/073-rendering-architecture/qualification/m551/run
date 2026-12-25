@@ -1,0 +1,20 @@
+#!/bin/bash
+# From the checkout root. Live entry points stay locked even with extra flags.
+set -euo pipefail
+umask 077
+case "$*" in
+    prepare|selftest|rehearse|"replay one"|"replay two") ;;
+    preflight*|pilot*|acquire*|restore*)
+        echo 'Blocked by M5.51A prerequisites and separate owner authorization' >&2
+        exit 77 ;;
+    *) exit 2 ;;
+esac
+dest=$PWD/build/m551
+[[ ! -L build && ! -L $dest && $EUID != 0 ]]
+mkdir -p "$dest"
+[[ -O $dest && $(stat -c %a "$dest") == 700 ]]
+cd specs/073-rendering-architecture/qualification
+exec bwrap --unshare-all --die-with-parent --ro-bind / / --dev /dev \
+    --proc /proc --tmpfs /tmp --tmpfs /run --tmpfs /sys \
+    --bind "$dest" "$dest" --clearenv --setenv PATH /usr/bin \
+    -- /usr/bin/python3 -B -m m551 "$@"

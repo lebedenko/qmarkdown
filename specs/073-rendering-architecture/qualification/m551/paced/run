@@ -1,0 +1,43 @@
+#!/bin/bash
+# From the checkout root. Preserve partial runs and refuse overwrites.
+set -euo pipefail
+umask 077
+set -C
+out=$PWD/build/m551
+[[ $EUID != 0 && ! -L build && ! -L $out && -O $out && $(stat -c %a "$out") == 700 ]]
+cd specs/073-rendering-architecture/qualification
+box=(bwrap --unshare-all --die-with-parent --ro-bind / / --dev /dev
+     --proc /proc --tmpfs /tmp --tmpfs /run --tmpfs /sys --clearenv --setenv PATH /usr/bin --)
+[[ $# == 1 ]]
+case "$1" in
+    collect|interrupt|matched|matched-repeat|stability|decomposition)
+        case "$1" in
+            matched|matched-repeat|stability|decomposition) exec > "$out/$1.log" ;;
+            collect) exec > "$out/paced.log" ;;
+        esac
+        exec "${box[@]}" /bin/bash -ec '
+            umask 077
+            gcc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror m551/paced/fixture.c -o /tmp/paced
+            if [[ $1 == interrupt ]]; then exec /tmp/paced interrupt; fi
+            python3 -B -m m551.paced.schedule > /tmp/times
+            if [[ $1 == stability || $1 == decomposition || $1 == matched ]]; then exec /tmp/paced "$1" < /tmp/times; fi
+            exec /tmp/paced < /tmp/times
+        ' fixture "${1%-repeat}" ;;
+    matched-repeat-history)
+        exec "${box[@]}" python3 -B -m m551.paced.matched --repeat < "$out/matched-repeat.log" | cmp - "$out/matched-repeat-one.json" ;;
+    decomposition-one|decomposition-two)
+        exec "${box[@]}" python3 -B -m m551.paced.decomposition < "$out/decomposition.log" > "$out/$1.json" ;;
+    stability-one|stability-two)
+        exec "${box[@]}" python3 -B -m m551.paced.stability < "$out/stability.log" > "$out/$1.json" ;;
+    history)
+        exec "${box[@]}" python3 -B -m m551.paced.matched < "$out/matched.log" | cmp - "$out/matched-one.json" ;;
+    stability-history)
+        exec "${box[@]}" python3 -B -m m551.paced.stability < "$out/stability.log" | cmp - "$out/stability-one.json" ;;
+    matched-repeat-one|matched-repeat-two)
+        exec "${box[@]}" python3 -B -m m551.paced.matched --repeat < "$out/matched-repeat.log" > "$out/$1.json" ;;
+    matched-one|matched-two)
+        exec "${box[@]}" python3 -B -m m551.paced.matched < "$out/matched.log" > "$out/$1.json" ;;
+    one|two)
+        exec "${box[@]}" python3 -B -m m551.paced.analysis < "$out/paced.log" > "$out/paced-$1.json" ;;
+    *) exit 2 ;;
+esac

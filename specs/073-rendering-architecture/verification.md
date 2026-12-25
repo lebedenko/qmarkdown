@@ -1,5 +1,164 @@
 # Actual verification
 
+## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
+
+Matched, stability and matched repeat independently reproduced both
+retained reports byte for byte before collection. Their hashes are
+recorded below. All 288 window-level historical pair differences
+reconciled to child user, child system and observer CPU.
+
+The single [decomposition attempt](m5.51.md#r2-workload-decomposition-on-2026-12-25)
+stopped in excluded block zero at the midpoint ordering assertion.
+The parent then failed its expected stop check. No competing verification
+ran during collection. Bubblewrap ran outside the outer sandbox after
+the latter denied namespace setup. No native execution or second attempt
+occurred. Replay rejected the partial log with "interrupted arm".
+Neither decomposition-one.json nor decomposition-two.json was produced.
+
+| Ignored file under build/m551 | SHA-256 |
+|---|---|
+| decomposition.log (partial, 17,962 bytes) | `8e0d621dbac9a1ca1f43db8c82805a883a52053888ac024d750bda1df19eb0b7` |
+
+Mode 0600 under mode 0700 build/m551, 84 MiB retained. The revised
+failure path did not run against real samples. A simulated child exit
+with stubbed fork and wait4 preserved both the preceding sample and
+the tied clock before exiting with status 1. A separate serialization
+check confirmed the old six-field format. Focused tests
+passed 38/38, qualification 482/482 and desktop 5/5. Interruption checks,
+GCC C11 -O2 -Wall -Wextra -Werror, shell syntax and Ruff lint and format
+(213 files) passed. Documentation, storage, whitespace and task check
+(99 tests) passed.
+
+## M5.51A Matched repeat — 2026-12-25
+
+Both historical replays matched their retained reports before collection
+and after sharing the grouping code. The [offline repeat](m5.51.md#r2-matched-repeat-on-2026-12-25)
+completed once with 100 unique children, 25 selective candidates and
+164,900 updates, including the excluded block. No competing checks ran
+during collection. Both independent reports matched byte for byte.
+Both CPU comparisons failed in both windows. Reopen baseline stability.
+No native work occurred.
+
+| Ignored file under build/m551 | SHA-256 |
+|---|---|
+| matched-repeat.log | `6ac13ebd354dda36ad4ba9680f5570a897206c374a2ffb7dc5c3c1e927be1e00` |
+| matched-repeat-one.json and matched-repeat-two.json | `c8c3141c9a9cddad2877915794327be935f37716b3c8a03d5fba0048f27b87aa` |
+
+The outer sandbox blocked Bubblewrap namespace setup and private Wayland
+fixture discovery. The device-free wrapper and full suites ran outside it.
+Focused tests passed 33/33, qualification 475/475 and desktop 5/5.
+Both interruption paths, GCC C11 -O2 -Wall -Wextra -Werror, shell syntax,
+Ruff lint and formatting (210 files) passed. All paired CPU contributions
+reconciled. The three files have mode 0600 under mode 0700 build/m551
+(84 MiB retained). Documentation, storage, whitespace and task check
+(99 tests) passed.
+
+## M5.51A Baseline CPU stability and workload attribution — 2026-12-25
+
+The [offline investigation](m5.51.md#r2-baseline-cpu-stability-on-2026-12-25)
+first reproduced the historical matched report byte for byte. The outer
+sandbox denied Bubblewrap network namespace setup. The isolated wrapper
+ran outside that sandbox, retaining device isolation and owner-only files.
+One excluded and 24 measured blocks completed sequentially with 100 unique
+children, 164,900 updates and 82,450 sampled updates. Both controls passed.
+Two independent replays agreed byte for byte. No native run occurred.
+
+| Ignored file under build/m551 | SHA-256 |
+|---|---|
+| stability.log | `6813e6b26fd6e7a31cad5d0a5028770dd35a6e844859f6989e066c1a61140be6` |
+| stability-one.json and stability-two.json | `65c78d6a75b636d5ce21accd7eae2139b6b9d68011b82905bd310273d0f33303` |
+
+Focused tests passed 30/30, qualification 472/472 and desktop 5/5.
+The original paced replay also matched exactly. Both interruption paths,
+GCC C11 -O2 -Wall -Wextra -Werror, runner syntax and Ruff lint and
+formatting for 210 files passed. Documentation, storage, whitespace and
+task check (99 tests) passed. Retained build/m551 uses 81 MiB.
+
+## M5.51A Fixed observer interference and baseline variability — 2026-12-25
+
+The [matched controls](m5.51.md#r2-matched-no-mapping-controls-on-2026-12-25)
+completed in owner-only device-free Bubblewrap. The outer sandbox blocked
+namespace setup, so the isolated wrappers ran outside that sandbox.
+All 100 unique children completed sequentially, including the four
+excluded arms. Both replays authenticated the clock and agreed byte for
+byte. Both CPU screens failed on individual increases. Baseline
+repeatability remains open. No native run took place.
+
+| Owner-only file in ignored build/m551 | SHA-256 |
+|---|---|
+| matched.log | `ec8a52fde9df67cc167b93340bfb5be1742df5fcd37eb90539fd47bbe42e2d23` |
+| matched-one.json and matched-two.json | `d644a8e38e06ce31b66374e90d6cd9693d92554a01d1ec8dda6a5cde2c181d9a` |
+
+Focused tests passed 26/26. Complete qualification and desktop suites
+passed. Both interruption paths and original full and selective probes
+passed with GCC C11 -O2 -Wall -Wextra -Werror. Replaying the original
+110-arm paced log reproduced its retained report exactly. Ruff lint
+and formatting passed for 208 files. Runner syntax, documentation,
+storage, whitespace and task check (99 tests) passed. Ignored
+build/m551 used 72 MiB.
+
+## M5.51A Paced selective observation — 2026-12-25
+
+The [paced diagnostic](m5.51.md#r2-paced-selective-observation-on-2026-12-25)
+completed after explicit owner approval for isolated offline fixtures
+outside the outer sandbox. Both interruption cases passed. All 110 arms
+ran in device-free Bubblewrap. The original full and selective commands
+also passed their analyzers. No desktop access, live measurement or
+system policy changes occurred.
+
+The two observation reports matched byte for byte. All mapping evidence
+reconciled and no update missed its deadline. Only sparse passed all
+limits. The control reached +12.98% measured CPU in one pair, so fixed
+interference needs investigation before advancing. Native work stays
+blocked.
+
+| Owner-only file in ignored build/m551 | SHA-256 |
+|---|---|
+| paced.log | `4045848178d9fca5e29391672c5429cdb89b01b5717a8b54dc2da52e9115bb6b` |
+| paced-one.json and paced-two.json | `df06206cf4eaadedd2a17dbead29b2d12bc5eb10ec8c32a6a6ddbf497504d06c` |
+
+M5.49 authentication and the 480/1,169 split passed. Focused tests
+20/20, qualification 462/462 and desktop 5/5 passed. Ruff lint and
+format passed for 206 files. Both C sources compiled with GCC C11,
+-O2 -Wall -Wextra -Werror. The previous two log hashes and analyzer
+results matched. Runner syntax, documentation, storage, whitespace and
+task check (99 tests) passed. Ignored build/m551 used 70 MiB, including
+the separate paced-test inputs and reports used for analysis tests.
+
+## M5.51A Supervised observer qualification — 2026-12-25
+
+**Blocked before pilot review.** The [offline record](m5.51.md) covers
+the denied child map_files opens, incomplete native monitoring and CPU
+coverage, unsupported recorder paths and conditional owner procedure.
+The isolated startup fixture passed. Both compositor closures and the
+corrected guests replayed successfully. The 22-arm synthetic rehearsal
+and expanded 1,200-frame fixture passed. Two reports matched SHA-256
+`5fa256cf32b9cb03411d3b2e2fd64490ddab75395020daadb0cdeeda44dcefb1`.
+Focused 25/25, qualification 455/455 and desktop 5/5 passed. Ruff lint
+and format passed for 199 files. Shell and Lua syntax passed. All four
+live commands refused execution. Documentation, storage, whitespace and
+task check (99 tests) passed. No native authorization or measurement.
+
+The [R2 owner-permission investigation](m5.51.md#r2-follow-up-on-2026-12-25)
+produced ten identical controlled runs. The held descriptor and inherited
+events identified direct, newly executable and short-lived mappings.
+Separate snapshots confirmed execute removal and unmap with zero records
+for either operation. Complete mapping lifetime evidence remains blocked.
+
+The [owner-only syscall diagnostic](m5.51.md#r2-syscall-observation-on-2026-12-25)
+validated 15,360 entry and exit pairs, including permission removal,
+replacement, unmap and failed changes. Across ten alternating pairs the
+median traced-to-baseline ratio was 16.43× elapsed and 13.88× combined
+CPU. Full syscall tracing is unsuitable for this fixture. Native overhead
+remains unknown and pilot execution stays blocked.
+
+The [selective syscall comparison](m5.51.md#r2-selective-syscall-observation-on-2026-12-25)
+validated 36,864 selected calls in 24 isolated children. In 12 mixed
+triples, selective observation had a median combined CPU ratio of 0.236×
+relative to full tracing and 6.90× relative to baseline. The mapping-only
+loop showed no consistent improvement over full tracing. The original
+command and 13 focused tests passed. R2 remains open.
+
 ## M5.50 Native observer preparation — 2026-12-24
 
 **Native work blocked on isolation.** The [runbook and results](m5.50.md)

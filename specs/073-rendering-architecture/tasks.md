@@ -1,5 +1,72 @@
 # Mapped tasks
 
+## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
+
+The owner approved these offline requirements, design and tasks.
+
+- Compare three historical replays byte for byte and inspect arm costs,
+  contributions, adjacency, order, intervals and eight-block groups.
+- Extend the private runner and test formats, identities, midpoint
+  validation, component accounting, thresholds and mixed outcomes.
+- Collect one excluded and 24 balanced blocks sequentially without other
+  checks. Compare two independent reports and record the decision,
+  hashes, storage, focused and full suite and repository checks.
+
+## M5.51A Matched repeat — 2026-12-25
+
+The owner approved the offline repeat requirements, design and tasks.
+
+- Add three private matched-repeat actions and test isolation of outputs,
+  roles, counts, interruption, malformed evidence, limits and outliers.
+- Confirm both historical replays, collect 100 sequential fresh arms and
+  compare two independent reports byte for byte.
+- Record the comparison and decision in [M5.51](m5.51.md) and verify
+  focused and full suites, compiler warnings, Ruff and repository checks.
+
+## M5.51A Baseline CPU stability and workload attribution — 2026-12-25
+
+The owner approved these tasks with the offline requirements and design.
+
+- Replay matched evidence, then collect one excluded and 24 balanced
+  blocks with fresh children in the existing isolated fixture.
+- Test identities, counts, interruption, corrupt records, timing,
+  placement, phase residuals, outliers and sampling thresholds.
+- Compare independent reports, record attribution and the decision gate,
+  then verify the complete local suites and repository checks.
+
+## M5.51A Fixed observer interference and baseline variability — 2026-12-25
+
+The owner approved these offline tasks with the requirements and design.
+
+- Extend paced collection and replay for 100 matched control arms.
+- Test order, roles, clocks, counts, corruption, interruption, diagnostic
+  boundaries and synthetic outcomes. Recheck historical commands.
+- Collect once, replay twice, compare bytes and record both windows and
+  the resulting decision in [M5.51](m5.51.md). Verify suites and checks.
+
+## M5.51A Paced selective observation — 2026-12-25
+
+Owner approved the paced plan for offline disposable fixtures only.
+
+1. R2 Authenticate the schedule, share mapping checks and run 11 rotated
+   rounds with fresh alternating arms, excluding only round zero.
+2. R4 Validate phases, counts, deadlines and paired limits including bursts.
+3. R5 Test interruption and corrupt evidence, replay twice, compare bytes,
+   run local checks and record the decision and remaining prerequisites.
+
+## M5.51A Supervised observer qualification — 2026-12-25
+
+Owner approved the [M5.51 plan](m5.51.md), requirements, design and tasks
+for offline work only. No live session access or native execution.
+
+1. R1 Verify both source trees, IPC length, guards and canary denial.
+2. R2 Recheck closures and candidate inventories, test owned processes,
+   transient mappings, permissions, cleanup and accounting.
+3. R3 Exercise both corrected guests, binary fixtures and malformed events.
+4. R4 Check timer and CPU limits, final usage and component reconciliation.
+5. R5 Run focused and full local checks, compare independent replays and
+   record blockers before considering a separately approved pilot.
+
 ## M5.50 Native observer preparation — 2026-12-24
 
 Owner approved the [M5.50 plan](m5.50.md), requirements, design and tasks

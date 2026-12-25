@@ -1,5 +1,77 @@
 # Evaluation design
 
+## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
+
+The owner approved these offline requirements, design and tasks.
+
+Reuse stability order, fresh children, barriers and absolute deadlines.
+Add one thread CPU reading after the fenced recurrence in D/D only.
+Subtract adjacent readings for recurrence and syscall regions including
+clock overhead. Reconcile their sum against child CPU within 2 µs per
+phase. Attribute each discrepancy by largest absolute contribution,
+including residual and observer. Use scheduled 250 ms bins and report
+placement, switches and elapsed minus work CPU. Screen total and measured
+separately. Flag D/D mean increases above 5% median or 10% individually.
+Prioritize intrusive sampling over attribution. Unsampled causes remain
+open. Stop on failure without retry, replacement or resumption.
+
+## M5.51A Matched repeat — 2026-12-25
+
+The owner approved the offline repeat requirements, design and tasks.
+
+Replay both histories before one isolated matched collection with fresh
+destinations. Preserve block zero and six repetitions of the four original
+arrangements. Screen both windows independently. Report signed and absolute
+CPU changes, order and eight-block groups, contributions, phase costs,
+timing, mapping and within-block contrasts without baseline correction.
+Resolve A/A failure first, isolate fixed costs on A/S-only failure or plan
+sparse and moderate qualification if both pass. Incomplete evidence stops
+the run without replacement and leaves attribution inconclusive.
+
+## M5.51A Baseline CPU stability and workload attribution — 2026-12-25
+
+Use the matched order with D/D replacing A/S. Sample logical CPU and
+thread CPU inside monotonic work brackets in preallocated shared storage.
+Read cumulative child switches from wait4 and serialize after reap.
+Group by scheduled quarter seconds, reconcile work with each phase and
+compare paired costs and within-block control means in both windows.
+Observed CPUs cannot establish all migrations, frequency or causation.
+Flag median sampling increases above 5% or individual increases above 10%.
+
+## M5.51A Fixed observer interference and baseline variability — 2026-12-25
+
+The owner approved the [matched controls](m5.51.md). Preassign roles
+before each fresh child. Exclude block zero, then repeat the four balanced
+pair and arm orders six times in sequence inside the existing private box.
+Reuse phase and timing checks. Screen signed differences and additionally
+flag either direction above 10% CPU for A/A. Compare absolute A/A deltas
+with 12.98% and summarize within-block A/S minus A/A percentage points.
+Resolve baseline failures first. Missing or inconsistent data is inconclusive.
+
+## M5.51A Paced selective observation — 2026-12-25
+
+Owner approved the paced plan for offline disposable fixtures only.
+
+Use absolute monotonic advance times and evenly spaced mapping groups
+starting at zero, with mappings first on ties. Each update performs
+100,000 unsigned recurrence steps and 24 getpid calls. Sample wait4 and
+observer usage at common stops around warmup and measured work. Screen
+both total and measured pairs against the [offline limits](m5.51.md).
+A miss means starting at least one period late. Reject incomplete runs.
+
+## M5.51A Supervised observer qualification — 2026-12-25
+
+Owner approved the [M5.51 plan](m5.51.md), requirements, design and tasks
+for offline work only. No live session access or native execution.
+
+Use an allowlisted mount tree, separate network and PID namespaces,
+short private runtime, empty PATH and synthetic endpoints. Keep logind
+mediation a separate live prerequisite. Tie pidfds and child subreaping
+to process-scoped inherited mapping evidence and exit usage. Join physical
+events by lifetime before applying the M5.50 viewer checks. Bracket timer
+origins and cumulative CPU conservatively. Only whole-run CPU enters
+the unchanged M5.48 paired analysis. Stop on any missing prerequisite.
+
 ## M5.50 Native observer preparation — 2026-12-24
 
 Owner approved the [M5.50 plan](m5.50.md), requirements, design and tasks

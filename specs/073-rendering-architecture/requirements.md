@@ -1,5 +1,65 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
+
+The owner approved these offline requirements, design and tasks.
+
+Replay matched, stability and matched repeat independently. Characterize
+absolute arm costs and both signs of variability without correcting scores.
+Run one device-free untraced A/A and sampled D/D experiment with the
+authenticated workload and unchanged M5.48 screens. Keep native execution
+blocked and M5.51B and C subject to separate owner approvals.
+
+## M5.51A Matched repeat — 2026-12-25
+
+The owner approved the offline repeat requirements, design and tasks.
+
+Repeat the authenticated matched A/A and A/S experiment once without
+diagnostic sampling or changes to workload, policy, instrumentation or
+screens. Preserve all historical and new evidence. Keep native execution
+blocked, M5.48 unchanged and M5.51B and C separately gated.
+
+## M5.51A Baseline CPU stability and workload attribution — 2026-12-25
+
+The owner approved the offline stability plan for untraced A/A and
+diagnostic D/D controls. Preserve the authenticated workload and all
+screens. Quantify repeatability, placement, work speed, scheduling delay
+and sampling interference without changing scheduling or power policy.
+Keep native work blocked and M5.48 limits and B/C approval gates intact.
+
+## M5.51A Fixed observer interference and baseline variability — 2026-12-25
+
+The owner approved this offline M5.51A extension. Compare untraced
+controls (A/A) with untraced versus selective controls (A/S) under the
+unchanged authenticated paced workload. Require zero mapping cycles,
+calls and mapping stops. Preserve every arm, historical evidence and
+existing limits. Assess both windows independently without adjusting
+overhead for baseline variation. Native execution remains blocked.
+
+## M5.51A Paced selective observation — 2026-12-25
+
+Owner approved the paced plan for offline disposable fixtures only.
+
+R2 requires complete selective mapping evidence at five synthetic loads
+during authenticated seven-second update replay. R4 requires child and
+observer phase costs and paired CPU and deadline diagnostics. R5 requires
+reproducible offline analysis. M5.48 and both native approval gates stand.
+
+## M5.51A Supervised observer qualification — 2026-12-25
+
+Owner approved the [M5.51 plan](m5.51.md), requirements, design and tasks
+for offline work only. No live session access or native execution.
+
+1. R1 Prove startup hook containment without devices or desktop access.
+2. R2 Authenticate unchanged artifacts, scope inherited mapping and process
+   evidence to owned children and reject incomplete observation.
+3. R3 Account for all 84 tags, reject unsupported paths and require unique
+   presentation ownership and complete receipts.
+4. R4 Bound motion origin to 1 ms, boundary sampling to 2 ms and both
+   motion and measured CPU ranges to 1% of their respective lower bounds.
+5. R5 Rehearse interruption, recovery and independent replay. Preserve
+   all M5.50 limits and require separate approvals for pilot and acquisition.
+
 ## M5.50 Native observer preparation — 2026-12-24
 
 Owner approved the [M5.50 plan](m5.50.md), requirements, design and tasks
