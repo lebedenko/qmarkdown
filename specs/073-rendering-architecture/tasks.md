@@ -1,5 +1,18 @@
 # Mapped tasks
 
+## M5.51A Thread CPU clock reliability — 2026-12-25
+
+Owner approved these offline tasks on 2026-12-25.
+
+- Verify the partial hash and historical replay identity before collection.
+- Implement calibration, single-arm preservation and independent replay.
+  Test ties, regressions, prefix boundaries, malformed logs, reconciliation,
+  isolation, interruption and overwrite refusal.
+- Collect once without concurrent checks. Compare reports and record
+  hashes, storage, findings and next gate separately in verification.
+- Run focused and complete qualification, desktop, compiler, Ruff,
+  documentation, storage, whitespace and task checks.
+
 ## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
 
 The owner approved these offline requirements, design and tasks.

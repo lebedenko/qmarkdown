@@ -225,6 +225,9 @@ class Runner(unittest.TestCase):
             box.chmod(0o700)
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}")
             for action, filename, suffix in (
+                ("clock-check", "clock-check.log", "fixture clock-check"),
+                ("clock-check-one", "clock-check-one.json", "m551.paced.clock_check"),
+                ("clock-check-two", "clock-check-two.json", "m551.paced.clock_check"),
                 ("decomposition", "decomposition.log", "fixture decomposition"),
                 (
                     "decomposition-one",
@@ -253,8 +256,21 @@ class Runner(unittest.TestCase):
             ):
                 with self.subTest(action=action):
                     command = ["bash", runner, action]
-                    subprocess.run(command, cwd=root, env=env, check=True)
+                    if action == "clock-check":
+                        box.write_text(box.read_text() + 'kill -TERM "$$"\n')
+                        stopped = subprocess.run(
+                            command, cwd=root, env=env, check=False
+                        )
+                        self.assertLess(stopped.returncode, 0)
+                        box.write_text('#!/bin/bash\necho "$@"\n')
+                    else:
+                        subprocess.run(command, cwd=root, env=env, check=True)
                     path = out / filename
+                    self.assertIn(
+                        "--unshare-all --die-with-parent --ro-bind / / --dev /dev",
+                        path.read_text(),
+                    )
+                    self.assertIn("--tmpfs /sys --clearenv", path.read_text())
                     self.assertTrue(path.read_text().strip().endswith(suffix))
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
                     path.write_text("partial")

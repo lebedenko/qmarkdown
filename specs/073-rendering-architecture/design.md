@@ -1,5 +1,22 @@
 # Evaluation design
 
+## M5.51A Thread CPU clock reliability — 2026-12-25
+
+Approved on 2026-12-25. Use separate disposable children in the existing
+owner-only Bubblewrap runner. Preallocate shared readings and serialize
+after wait. Count equal readings separately from positive increments.
+Neither observed increments nor advertised resolution bounds reliable
+workload duration. Reuse the split arm with all deadlines, synchronization,
+affinity, barriers and timing intact. Keep its 480 warmup and 1,169 measured
+updates over two and five seconds, each with 100,000 recurrence steps,
+24 getpid calls and three thread timestamps.
+
+Require a terminal record and EOF. Validate the schedule, prefix, phase
+and one-based failure index before classifying signed differences at each
+boundary independently. Multiple violations combine. Malformed evidence
+is inconclusive. Reuse strict phase and elapsed checks with the existing
+2 µs accounting allowance for complete arms.
+
 ## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
 
 The owner approved these offline requirements, design and tasks.

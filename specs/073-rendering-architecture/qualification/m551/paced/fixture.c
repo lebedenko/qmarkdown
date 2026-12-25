@@ -13,12 +13,58 @@ struct work {
 
 static struct work *diagnostics;
 static cpu_set_t allowed;
-static int decomposition;
+static int decomposition, clock_check;
 
 static long long thread_time(void) {
     struct timespec ts;
     REQUIRE(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0);
     return ts.tv_sec * second + ts.tv_nsec;
+}
+
+static long long resolution(clockid_t clock) {
+    struct timespec ts;
+    REQUIRE(clock_getres(clock, &ts) == 0);
+    long long ns = ts.tv_sec * second + ts.tv_nsec;
+    REQUIRE(ns > 0);
+    return ns;
+}
+
+static void calibrate(void) {
+    enum { count = 100000 };
+    struct readings {
+        unsigned used;
+        long long ns[count];
+    };
+    alarm(20);
+    struct readings *r = mmap(NULL, sizeof(*r), PROT_READ | PROT_WRITE,
+                              MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    REQUIRE(r != MAP_FAILED);
+    memset(r, 0, sizeof(*r));
+    long long cpu = resolution(CLOCK_THREAD_CPUTIME_ID);
+    long long wall = resolution(CLOCK_MONOTONIC);
+    pid_t owner = getpid(), child = fork();
+    REQUIRE(child >= 0);
+    if (!child) {
+        REQUIRE(prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && getppid() == owner);
+        for (unsigned i = 0; i < count; ++i) {
+            r->ns[i] = thread_time();
+            r->used = i + 1;
+            if (i && r->ns[i] < r->ns[i - 1])
+                _exit(2);
+        }
+        _exit(0);
+    }
+    int status;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    printf("%d %lld %lld\n", child, cpu, wall);
+    for (unsigned i = 0; i < r->used; ++i)
+        printf("%lld ", r->ns[i]);
+    puts("");
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 2)
+        puts("calibration-regression");
+    REQUIRE(!ferror(stdout) && fflush(stdout) == 0);
+    REQUIRE(WIFEXITED(status) && !WEXITSTATUS(status) && r->used == count);
+    REQUIRE(munmap(r, sizeof(*r)) == 0);
 }
 
 struct record {
@@ -176,6 +222,21 @@ static void arm(int round, int scenario, int traced, struct record *r) {
         }
         if (WIFEXITED(status) && r->failed_sample) {
             // Preserve the failed clock triplet and its prefix only after reap.
+            if (clock_check) {
+                REQUIRE(WEXITSTATUS(status) == 1 && (phase == 2 || phase == 3));
+                printf("invalid-midpoint %d %u %d %lld\n", child, r->failed_sample,
+                       phase, r->origin);
+                for (int i = 1; i <= phase; ++i)
+                    printf("%lld %lld\n", i == phase ? now() : samples[i].time,
+                           child_ns(&samples[i]));
+                for (unsigned i = 0; i < r->failed_sample; ++i) {
+                    printf("%lld ", r->actual[i]);
+                    print_work(&diagnostics[i]);
+                }
+                puts("failed");
+                REQUIRE(!ferror(stdout) && fflush(stdout) == 0);
+                _exit(1);
+            }
             printf("invalid-midpoint %d %u\n", child, r->failed_sample);
             for (unsigned i = 0; i < r->failed_sample; ++i)
                 print_work(&diagnostics[i]);
@@ -210,6 +271,8 @@ static void arm(int round, int scenario, int traced, struct record *r) {
         }
     }
     REQUIRE(r->cycles * 6 == o.expected && o.completed == traced * o.expected);
+    if (clock_check)
+        puts("paced");
     printf("%d %d %d %d %lld %u %u\n", round, scenario, traced, child,
            r->origin, r->cycles, r->checksum);
     for (int i = 0; i < 5; ++i) {
@@ -271,7 +334,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     int matched = argc == 2 && !strcmp(argv[1], "matched");
-    decomposition = argc == 2 && !strcmp(argv[1], "decomposition");
+    clock_check = argc == 2 && !strcmp(argv[1], "clock-check");
+    decomposition = clock_check || (argc == 2 && !strcmp(argv[1], "decomposition"));
     int stability = decomposition || (argc == 2 && !strcmp(argv[1], "stability"));
     REQUIRE(argc == 1 || matched || stability);
     for (int i = 0; i < updates; ++i) {
@@ -292,6 +356,15 @@ int main(int argc, char **argv) {
                        MAP_SHARED | MAP_ANONYMOUS, -1, 0);
         REQUIRE(storage != MAP_FAILED);
         memset(storage, 0, bytes);
+    }
+    if (clock_check) {
+        calibrate();
+        REQUIRE(fflush(stdout) == 0);
+        diagnostics = storage;
+        arm(0, 0, 0, r);
+        puts("complete");
+        REQUIRE(!ferror(stdout) && fflush(stdout) == 0);
+        return 0;
     }
     if (matched || stability) {
         // Rows give the first comparison (0 A/A, 1 A/S or D/D) and first role

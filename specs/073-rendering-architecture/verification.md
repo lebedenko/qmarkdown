@@ -1,5 +1,32 @@
 # Actual verification
 
+## M5.51A Thread CPU clock reliability — 2026-12-25
+
+Before collection the 17,962-byte decomposition.log matched its SHA-256
+below. Paced, matched, stability and matched repeat each replayed byte
+for byte against both retained reports. The outer sandbox denied
+Bubblewrap network namespace setup. The isolated runner then ran outside
+that sandbox with the existing private devices and owner permissions.
+
+The [one diagnostic](m5.51.md#r2-thread-cpu-clock-reliability-on-2026-12-25)
+ran without competing verification, retries or replacements. Calibration
+recorded seven equal adjacent pairs and no regressions. All 480 warmup
+and 1,169 measured triplets passed. Both independent reports matched
+byte for byte. The original cause remains unresolved. No full
+decomposition or native collection ran.
+
+| Ignored file in build/m551 | Bytes | SHA-256 |
+|---|---:|---|
+| clock-check.log | 960,234 | `89d935c2a0d679029ea9b17b41d05081d084e6bf2709d9667c9659f4fe7ff5c6` |
+| clock-check-one.json and clock-check-two.json | 43,241 each | `d095c04b8e2ecb8ab5c21e4f2e223c9376f453652bcd72ebdfd92893087e1d0e` |
+
+All three files have mode 0600 under mode 0700 build/m551, now 85 MiB.
+Focused tests passed 45/45, qualification 487/487 and desktop 5/5.
+A synthetic tie in a forked child preserved both samples after reap.
+Interruption and overwrite checks passed. GCC C11 -O2 -Wall -Wextra
+-Werror, shell syntax, Ruff lint and format (215 files), documentation,
+storage, whitespace and task check passed.
+
 ## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
 
 Matched, stability and matched repeat independently reproduced both

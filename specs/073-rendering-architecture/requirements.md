@@ -1,5 +1,15 @@
 # 073 — QMarkdown 2.x rendering architecture
 
+## M5.51A Thread CPU clock reliability — 2026-12-25
+
+The owner approved one offline clock investigation on 2026-12-25.
+Calibrate both resolutions and 100,000 consecutive thread readings.
+Stop on regression or instrumentation failure. Otherwise run exactly one
+fresh sampled untraced child with the original workload. Preserve the
+first invalid triplet and prefix after reap. Require two identical replays
+for complete or explicitly failed evidence. No retries, changed thresholds,
+full decomposition, native execution or authorization for B or C.
+
 ## M5.51A Baseline CPU variability and workload decomposition — 2026-12-25
 
 The owner approved these offline requirements, design and tasks.
